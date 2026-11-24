@@ -102,25 +102,31 @@ def flag_spans(pairs: list, end_s: float) -> list[tuple[float, float]]:
 
 def load_keylog(path) -> dict:
     path = Path(path)
-    data = json.loads(path.read_text(encoding="utf-8"))
+    return parse_keylog(path.name, json.loads(path.read_text(encoding="utf-8")))
+
+
+def parse_keylog(name: str, data: dict) -> dict:
     if data.get("format") != FORMAT:
-        raise ValueError(f"{path.name}: format must be {FORMAT}")
-    m = FILE_NAME.match(path.stem)
+        raise ValueError(f"{name}: format must be {FORMAT}")
+    m = FILE_NAME.match(Path(name).stem)
     if not m:
-        raise ValueError(f"{path.name}: file name must be <annotator code>_<blind_id>.json, e.g. A2_PV01-07.json")
+        raise ValueError(f"{name}: file name must be <annotator code>_<blind_id>.json, e.g. A2_PV01-07.json")
     if (data.get("annotator_id"), data.get("blind_id")) != m.groups():
-        raise ValueError(f"{path.name}: annotator_id/blind_id inside the file do not match the file name")
+        raise ValueError(f"{name}: annotator_id/blind_id inside the file do not match the file name")
     for layer, points in data.get("layers", {}).items():
         if layer not in LABELS:
-            raise ValueError(f"{path.name}: unknown layer {layer}")
+            raise ValueError(f"{name}: unknown layer {layer}")
         bad = sorted({p.get("label") for p in points} - set(LABELS[layer]))
         if bad:
-            raise ValueError(f"{path.name}: {layer} has unknown labels {bad}")
+            raise ValueError(f"{name}: {layer} has unknown labels {bad}")
     return data
 
 
 def keylog_to_records(path, manifest: dict | None = None) -> list[dict]:
-    data = load_keylog(path)
+    return records_from_keylog(load_keylog(path), Path(path).name, manifest)
+
+
+def records_from_keylog(data: dict, name: str, manifest: dict | None = None) -> list[dict]:
     reviewer, blind = data["annotator_id"], data["blind_id"]
     end_s = float(data["media_duration_s"])
     if manifest and blind in manifest:
@@ -131,11 +137,11 @@ def keylog_to_records(path, manifest: dict | None = None) -> list[dict]:
     records = []
     for layer in LABELS:
         if layer not in data.get("layers", {}):
-            raise ValueError(f"{Path(path).name}: layer {layer} is missing")
+            raise ValueError(f"{name}: layer {layer} is missing")
         try:
             spans = change_points_to_spans(data["layers"][layer], end_s, MIN_SPAN_S[layer])
         except ValueError as exc:
-            raise ValueError(f"{Path(path).name} {layer}: {exc}") from None
+            raise ValueError(f"{name} {layer}: {exc}") from None
         for i, s in enumerate(spans, 1):
             records.append({"annotation_id": f"{blind}-{reviewer}-{SHORT[layer]}{i:03d}", **common, "layer": layer,
                             "start_s": _r(s["start_s"]), "end_s": _r(s["end_s"]), "final_label": s["label"],

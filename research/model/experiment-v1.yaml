@@ -1,0 +1,47 @@
+# Starting settings for synthetic tests. Freeze a private copy after the pilot.
+protocol_version: D069-v1.2
+manual_version: null
+seed: 69
+window_s: [1.0, 2.0, 3.0]
+hop_s: 0.5
+inner_folds: 7
+primary_speakers: 15
+gold_scenarios: [S01, S06, S07, S08, S09, S12]  # D-069 fallback removes S12, then S09
+min_speakers_per_class: 5
+bootstrap_replicates: 2000
+event_tolerance_s: 1.0
+
+# Source-schema label -> locked merged label, if required after the pilot.
+label_map:
+  N1_function: {}
+  N2_direction: {}
+
+features:
+  hand_position: [n1_obs, n_hands_landmarked, l_wr_nx, r_wr_nx, l_wr_ny, r_wr_ny, l_wr_out, r_wr_out,
+                  l_el_nx, r_el_nx, l_el_ny, r_el_ny, l_elbow_deg, r_elbow_deg,
+                  l_wr_torso_d, r_wr_torso_d, l_hand_face_d, r_hand_face_d, l_hand_open, r_hand_open,
+                  hands_d, hands_mid_ny, hands_sym]
+  hand_dynamics: [l_wr_speed, r_wr_speed, l_wr_acc, r_wr_acc, l_wr_jerk, r_wr_jerk, l_hand_motion, r_hand_motion, motion_energy]
+  head: [face_ok, yaw, pitch, roll, face_w_frac, face_tz, face_illum]
+  eyes: [iris_x, iris_y, eye_open, eye_l_ok, eye_r_ok, eye_l_u, eye_l_v, eye_r_u, eye_r_v,
+         bs_eyeLookDownLeft, bs_eyeLookUpLeft, bs_eyeLookInLeft, bs_eyeLookOutLeft,
+         bs_eyeLookDownRight, bs_eyeLookUpRight, bs_eyeLookInRight, bs_eyeLookOutRight]
+
+n1_heuristic:
+  gesture_speed: [0.35, 0.55, 0.8]
+  near_distance: [0.2, 0.35, 0.5]
+  adaptor_min_speed: 0.15
+# Frozen production v2.4 N2 baseline settings, used with the existing one-second rule.
+n2_heuristic: {yaw_side_deg: 20, pitch_down_deg: -15, pitch_up_deg: 15, min_face_frames_ratio: 0.5}
+logistic_c: [0.1, 1.0, 10.0]
+tree_leaves: [7, 15]
+tree_min_child_samples: [20, 50]
+tree_estimators: 80
+
+# Agreed before the GOLD evaluation. Null keeps a gate status pending even if window results are available.
+# Optional minimum coverage for an inner-fold abstention search. Null evaluates argmax only.
+minimum_coverage: null
+confidence_thresholds: [0.0, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95]
+gate:
+  N1_function: {min_f1: null, max_share_mae_pp: null}
+  N2_direction: {min_f1: null, max_share_mae_pp: null, max_notes_mae_s: null, max_notes_events_mae_per_min: null}

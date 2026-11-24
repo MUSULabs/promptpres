@@ -66,8 +66,7 @@ from eval.stats import cohen_kappa, confusion
 BIN_S = 0.5
 MIN_LAST_BIN_S = 0.25
 EPS = 1e-9                      # seconds; float tolerance when comparing covered time
-GATE_PASS = 0.70                # §4.1: ≥ 0.70 pass · 0.60–0.69 revise manual · < 0.60 merge/simplify/drop
-GATE_REVISE = 0.60
+GATE_PASS = 0.70                # D-069 / protocol §0: one pilot, simplify the layer below this
 MIN_SPEAKERS = 5                # §4.5 pilot gate: < 5 speakers per class → merge or descriptive only
 DEFAULT_OUT = Path("data/research/agreement_pilot")
 
@@ -361,9 +360,7 @@ def gate_verdict(kappa: float) -> str:
         return "undefined (no variation or no bins)"
     if kappa >= GATE_PASS:
         return "pass (≥ 0.70)"
-    if kappa >= GATE_REVISE:
-        return "revise manual, repeat pilot on new items (0.60–0.69)"
-    return "merge / simplify / drop optional label (< 0.60)"
+    return "merge / simplify the affected layer (< 0.70, D-069)"
 
 
 # ---------------------------------------------------------------- class coverage (§4.5)
@@ -435,17 +432,18 @@ def md_table(header: list[str], rows: list[list]) -> list[str]:
 BIN_SETS = {"primary": "all_bins", "sensitivity": "ambiguous_excluded"}
 
 
-def summary_rows(layers: dict) -> list[dict]:
+def summary_rows(layers: dict, stage: str = "pilot") -> list[dict]:
     rows = []
     for layer, res in layers.items():
         for key, bin_set in BIN_SETS.items():
             agr = res[key]
             base = {"layer": layer, "bin_set": bin_set, "rater_a": "", "rater_b": "", "class": ""}
-            for measure in ("fleiss_kappa", "mean_pairwise_agreement", "all_agree"):
-                rows.append({**base, "measure": measure, "value": agr[measure], "n_bins": agr["n_bins"]})
-            for cls, kappa in zip(res["classes"], agr["fleiss_kappa_class"]):
-                rows.append({**base, "class": cls, "measure": "fleiss_kappa_class", "value": float(kappa),
-                             "n_bins": agr["n_bins"]})
+            if stage == "pilot":
+                for measure in ("fleiss_kappa", "mean_pairwise_agreement", "all_agree"):
+                    rows.append({**base, "measure": measure, "value": agr[measure], "n_bins": agr["n_bins"]})
+                for cls, kappa in zip(res["classes"], agr["fleiss_kappa_class"]):
+                    rows.append({**base, "class": cls, "measure": "fleiss_kappa_class", "value": float(kappa),
+                                 "n_bins": agr["n_bins"]})
             for pair in agr["pairs"]:
                 who = {"rater_a": pair["rater_a"], "rater_b": pair["rater_b"]}
                 for measure in ("cohen_kappa", "percent_agreement"):
@@ -483,17 +481,20 @@ def write_csv(path: Path, rows: list[dict]) -> None:
             writer.writerow({k: csv_value(v) for k, v in row.items()})
 
 
-def markdown(layers: dict, inputs: list[str], skipped: Counter, have_speakers: bool, n_clips: int) -> str:
+def markdown(layers: dict, inputs: list[str], skipped: Counter, have_speakers: bool, n_clips: int,
+             stage: str = "pilot") -> str:
+    pilot = stage == "pilot"
     lines = [
-        "# N1/N2 pilot agreement and class coverage",
+        f"# N1/N2 {'pilot' if pilot else 'GOLD'} agreement and class coverage",
         "",
-        "Pilot κ is used only to refine the manual (EXPERIMENT_PROTOCOL_V1 §4.1); it is not the dataset's reliability.",
-        "Items were chosen for codebook coverage, so κ is not a population estimate.",
+        ("Pilot κ is used only to refine the manual (EXPERIMENT_PROTOCOL_V1 §4.1); it is not the dataset's reliability."
+         if pilot else "GOLD reliability uses independent labels collected before adjudication. The two raters may differ by clip."),
         "",
         f"- Inputs: {', '.join(inputs)}; {n_clips} clips in the manifest.",
         (f"- Bins: {BIN_S} s over the masked media, majority-overlap label, midpoint tie rule, last partial bin "
          f"kept if ≥ {MIN_LAST_BIN_S} s (§4.3; full rule in research/agreement_report.py)."),
-        "- Fleiss κ uses bins every rater labelled; each pair uses bins both raters labelled.",
+        ("- Fleiss κ uses bins every rater labelled; each pair uses bins both raters labelled."
+         if pilot else "- Cohen κ is reported separately for each pair over the bins both raters labelled."),
         "- Sensitivity: the same, minus bins ambiguous for any rater in the comparison.",
     ]
     if skipped:
@@ -506,7 +507,7 @@ def markdown(layers: dict, inputs: list[str], skipped: Counter, have_speakers: b
         table: BinTable = res["table"]
         prim, sens = res["primary"], res["sensitivity"]
         lines += ["", f"## {layer}", ""]
-        if len(table.raters) != 3:
+        if pilot and len(table.raters) != 3:
             lines += [(f"**Note: {len(table.raters)} raters found ({', '.join(table.raters) or 'none'}), "
                        "the pilot plans 3.**"), ""]
         lines += [(f"{table.clips} clips, {len(table.labels)} bins, raters {', '.join(table.raters)}; "
@@ -514,18 +515,8 @@ def markdown(layers: dict, inputs: list[str], skipped: Counter, have_speakers: b
         lines += md_table(["Rater", "Uncovered bins", "Ambiguous bins", "UNOBSERVABLE bins"],
                           [[r, res["uncovered"][r], res["ambiguous"][r], res["unobservable"][r]] for r in table.raters])
         lines += ["", "### Agreement", ""]
-        lines += md_table(
-            ["Measure", "All bins", "Ambiguous excluded"],
-            [["Fleiss κ", prim["fleiss_kappa"], sens["fleiss_kappa"]],
-             ["Pilot gate (Fleiss κ, all bins)", gate_verdict(prim["fleiss_kappa"]), ""],
-             ["Mean pairwise agreement (Fleiss P̄)", pct(prim["mean_pairwise_agreement"]),
-              pct(sens["mean_pairwise_agreement"])],
-             ["All raters agree", pct(prim["all_agree"]), pct(sens["all_agree"])],
-             ["Bins used", prim["n_bins"], sens["n_bins"]]])
-        lines += ["", "Per-class Fleiss κ (class vs rest):", ""]
-        lines += md_table(["Class", "All bins", "Ambiguous excluded"],
-                          [[cls, float(a), float(b)] for cls, a, b in
-                           zip(res["classes"], prim["fleiss_kappa_class"], sens["fleiss_kappa_class"])])
+        if pilot:
+            lines += _pilot_agreement_rows(res, prim, sens)
         lines += ["", "Pairwise:", ""]
         lines += md_table(["Pair", "Cohen κ", "% agreement", "Bins", "Cohen κ (amb. excl.)", "% (amb. excl.)",
                            "Bins (amb. excl.)"],
@@ -536,40 +527,81 @@ def markdown(layers: dict, inputs: list[str], skipped: Counter, have_speakers: b
             lines += ["", f"Confusion {pair['rater_a']} (rows) × {pair['rater_b']} (columns), all bins:", ""]
             lines += md_table([f"{pair['rater_a']} \\ {pair['rater_b']}"] + res["classes"],
                               [[cls] + [int(v) for v in pair["confusion"][i]] for i, cls in enumerate(res["classes"])])
-        lines += ["", "### Class coverage", "",
-                  ("Seconds from each rater's spans. Speakers = distinct primary-pool speakers with ≥ 1 span of "
-                   f"the class (by any rater / by a majority). Gate: ≥ {MIN_SPEAKERS} speakers by majority (§4.5)."),
-                  ""]
+        lines += ["", "### Class coverage", "", (
+            "Seconds from each rater's spans. Speakers = distinct primary-pool speakers with ≥ 1 span of "
+            f"the class (by any rater / by a majority). Pilot screen: ≥ {MIN_SPEAKERS} speakers by majority (§4.5)."
+            if pilot else "Counts from independent labels. Use consensus coverage from the model report to assess GOLD eligibility."), ""]
         cov = res["coverage"]
+        if not pilot:
+            cov = [{key: value for key, value in row.items() if key != "meets_5_speaker_gate"} for row in cov]
         header = list(cov[0]) if cov else []
         lines += md_table(header, [[row[k] for k in header] for row in cov])
     return "\n".join(lines) + "\n"
 
 
+def _pilot_agreement_rows(res: dict, primary: dict, sensitivity: dict) -> list[str]:
+    rows = md_table(["Measure", "All bins", "Ambiguous excluded"], [
+        ["Fleiss κ", primary["fleiss_kappa"], sensitivity["fleiss_kappa"]],
+        ["Pilot gate (Fleiss κ, all bins)", gate_verdict(primary["fleiss_kappa"]), ""],
+        ["Mean pairwise agreement (Fleiss P̄)", pct(primary["mean_pairwise_agreement"]),
+         pct(sensitivity["mean_pairwise_agreement"])],
+        ["All raters agree", pct(primary["all_agree"]), pct(sensitivity["all_agree"])],
+        ["Bins used", primary["n_bins"], sensitivity["n_bins"]],
+    ])
+    rows += ["", "Per-class Fleiss κ (class vs rest):", ""]
+    rows += md_table(["Class", "All bins", "Ambiguous excluded"], [
+        [cls, float(a), float(b)] for cls, a, b in
+        zip(res["classes"], primary["fleiss_kappa_class"], sensitivity["fleiss_kappa_class"])
+    ])
+    return rows
+
+
 def write_report(layers: dict, out_dir: Path, inputs: list[str], skipped: Counter, have_speakers: bool,
-                 n_clips: int) -> list[Path]:
+                 n_clips: int, stage: str = "pilot") -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     paths = [out_dir / name for name in
              ("agreement_report.md", "agreement_summary.csv", "agreement_confusion.csv", "class_coverage.csv")]
-    paths[0].write_text(markdown(layers, inputs, skipped, have_speakers, n_clips), encoding="utf-8")
-    write_csv(paths[1], summary_rows(layers))
+    paths[0].write_text(markdown(layers, inputs, skipped, have_speakers, n_clips, stage), encoding="utf-8")
+    write_csv(paths[1], summary_rows(layers, stage))
     write_csv(paths[2], confusion_rows(layers))
-    write_csv(paths[3], [{"layer": layer, **row} for layer, res in layers.items() for row in res["coverage"]])
+    write_csv(paths[3], [{"layer": layer, **{key: value for key, value in row.items()
+                                           if stage == "pilot" or key != "meets_5_speaker_gate"}}
+                        for layer, res in layers.items() for row in res["coverage"]])
     return paths
 
 
+def check_gold_reviewers(records: list[dict], clips: dict[str, Clip]) -> None:
+    reviewers = defaultdict(set)
+    for record in records:
+        reviewers[record["blind_id"], record["layer"]].add(record["reviewer_id"])
+    for blind_id, clip in clips.items():
+        for layer in clip.layers:
+            if len(reviewers[blind_id, layer]) != 2:
+                raise ValueError(f"{blind_id} {layer}: GOLD needs two independent raters before reporting agreement")
+
+
 def main(argv=None) -> list[Path]:
-    parser = argparse.ArgumentParser(description="N1/N2 pilot agreement (Fleiss/Cohen κ on 0.5 s bins) "
+    parser = argparse.ArgumentParser(description="N1/N2 agreement (Fleiss/Cohen κ on 0.5 s bins) "
                                                  "and class coverage")
     parser.add_argument("labels", nargs="+", type=Path, help="JSONL files of GOLD independent records")
     parser.add_argument("--manifest", required=True, type=Path, help="private manifest CSV (blind_id, "
                         "masked_media_duration_s, optional participant_id, is_team_member, layers)")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help=f"output folder (default {DEFAULT_OUT})")
+    parser.add_argument("--stage", choices=("pilot", "gold"), default="pilot",
+                        help="report Fleiss and Cohen for pilot, or pairwise Cohen for the rotating GOLD pairs")
     args = parser.parse_args(argv)
     clips, have_speakers = read_manifest(args.manifest)
     records, skipped = read_records(args.labels)
+    if args.stage == "gold":
+        check_gold_reviewers(records, clips)
+        from research.validate_labels import load_manifest, validate
+
+        independent = [{key: value for key, value in record.items() if key != "_where"} for record in records]
+        problems = validate(independent, load_manifest(args.manifest))
+        if problems:
+            raise ValueError(f"GOLD independent labels failed validation: {problems[0]}")
     layers = build_report(records, clips)
-    paths = write_report(layers, args.out, [p.name for p in args.labels], skipped, have_speakers, len(clips))
+    paths = write_report(layers, args.out, [p.name for p in args.labels], skipped, have_speakers, len(clips), args.stage)
     for path in paths:
         print(path)
     return paths

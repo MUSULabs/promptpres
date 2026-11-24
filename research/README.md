@@ -31,7 +31,7 @@ a production fallback for the target design (see `SCOPE_FREEZE_V1.md` §6).
 | [manifests/pilot_manifest_TEMPLATE.csv](manifests/pilot_manifest_TEMPLATE.csv) | Column template with one invented row. The real 15-item pilot manifest is **private research data outside git** |
 | [tests/test_n1_n2_label_schema.py](tests/test_n1_n2_label_schema.py) | Schema test matrix: `python -m pytest research/tests -q` |
 | [validate_labels.py](validate_labels.py) | Phase 2 semantic validator (LABEL_PROVENANCE_V1 §6): time order, media and source times, accepted, consensus, immutability, coverage, audit pairs |
-| [labeler/index.html](labeler/index.html) | D-069 main labelling tool: offline page, plays a masked clip from disk, keys 1–4 at each change, saves `<annotator>_<blind_id>.json` (no network: CSP `default-src 'none'`) |
+| [labeler/index.html](labeler/index.html) | D-069 offline labeller: load one assigned folder, review N1 then N2 per clip and download a ZIP of individual keylogs (CSP `default-src 'none'`) |
 | [keylog_to_records.py](keylog_to_records.py) | D-069: labeller `.json` → JSONL records (same as the ELAN converter), contiguous spans, short spans merged, optional `--manifest` validation and `--times` work minutes |
 | [elan_to_records.py](elan_to_records.py) | Phase 2: ELAN `.eaf` → JSONL records (GOLD independent), then the validator; also writes the template |
 | [elan/n1_n2_template_v1.etf](elan/n1_n2_template_v1.etf) | ELAN template generated from `elan_to_records.py` (tiers and vocabularies = the schema label sets) |
@@ -50,12 +50,14 @@ rules only.
 
 ## วิธีติดป้าย (ผู้ติดป้าย A1–A3, D-069)
 
-1. เปิด `labeler/index.html` ด้วย Chrome หรือ Edge (ดับเบิลคลิกไฟล์ ไม่ต้องต่ออินเทอร์เน็ต) เลือกรหัสผู้ติดป้าย แล้วเลือกคลิป `<blind_id>.mp4` ที่ผู้ดูแลข้อมูลส่งให้ (ห้ามเปลี่ยนชื่อคลิป)
-2. ติดทีละแถว: แถว N1 (มือ) หนึ่งรอบ แล้วกด `N` สลับไปแถว N2 (การมอง) อีกหนึ่งรอบ · ก่อนกดเล่นให้กดป้ายแรกที่ 0 วินาที · ระหว่างเล่นกด `1`–`4` ทันทีที่พฤติกรรมเปลี่ยน · หยุดแล้วใช้ `,` `.` หรือปุ่ม −/+ เลื่อนขอบให้ตรง ตาม[คู่มือ](ANNOTATION_MANUAL_N1_N2_V1.md)
-3. `A` = ช่วงนี้ไม่แน่ใจ (`ambiguous`) · `H` = เริ่ม/จบช่วงถือโน้ต · `Backspace` = ลบจุดเปลี่ยนล่าสุดก่อนเวลานี้ · งานบันทึกในเบราว์เซอร์เองทุกครั้งที่แก้
-4. กด "บันทึกไฟล์ส่งงาน" ได้ไฟล์ `<รหัสผู้ติดป้าย>_<blind_id>.json` เช่น `A2_PV01-07.json` ส่งให้ผู้ดูแลข้อมูลทางไดรฟ์จำกัดสิทธิ์ · หน้าเว็บจับเวลาทำงานให้เอง
-5. ห้ามเปิดไฟล์ของผู้ติดป้ายคนอื่น ห้ามเปิดคลิปต้นฉบับหรือ manifest และห้ามใช้ผลของระบบหรือ AI ระหว่างติดป้าย
+1. เปิด `labeler.html` ในชุดด้วย Chrome แล้วกด **เปิดโฟลเดอร์ชุดงาน** เลือกโฟลเดอร์ A1, A2 หรือ A3 ของตนเอง หน้าเว็บอ่านไฟล์ลำดับและเปิดคลิปแรกที่ยังทำไม่ครบ กด **ลองคลิปฝึก** เพื่อฝึกกับ `PRACTICE-01` แยกจากชุดจริง
+2. ดูคลิปสองรอบตาม[คู่มือ](ANNOTATION_MANUAL_N1_N2_V1.md) กดป้ายแรกที่วินาที 0 แล้วคลิกป้ายหรือกด `1`–`4` ตอนพฤติกรรมเปลี่ยน กด **จบรอบมือ** เพื่อเริ่มรอบการมองที่วินาที 0 แล้วกด **ตรวจแล้ว** เพื่อไปคลิปถัดไป
+3. `A` คือไม่แน่ใจ (`ambiguous`) และ `H` คือเริ่มหรือจบการถือโน้ต ใช้ **ดูและแก้ขอบเวลา** เพื่อย้อนตรวจ หรือ `Ctrl+Z` เพื่อย้อนการแก้ล่าสุด เมื่อกลับมา ให้เปิดหน้าเดิมด้วยเบราว์เซอร์เดิมแล้วเลือกชุดอีกครั้ง
+4. เมื่อครบ 15 คลิป กด **ดาวน์โหลด ZIP** เช่น `A2_pilot_N1N2.zip` แล้วส่งทาง Drive จำกัดสิทธิ์ ใน ZIP มี JSON 15 ไฟล์ชื่อ `<รหัสผู้ติดป้าย>_<blind_id>.json` หากต้องทำทีละไฟล์ ให้ใช้ **เปิดคลิปเดียว** และเลือก **ดาวน์โหลด JSON คลิปนี้** จากเมนูคีย์ลัดและตัวเลือกเมื่อยืนยันครบสองรอบ
+5. ติดป้ายอย่างอิสระโดยใช้คลิปปิดบัง คู่มือ และลำดับในชุดของตนเอง ห้ามเปิดป้ายของผู้อื่น คลิปต้นฉบับ หรือ manifest และห้ามใช้ผลของระบบหรือ AI ระหว่างติดป้าย
 
-ผู้ดูแลข้อมูลแปลงและตรวจด้วย `python -m research.keylog_to_records <ไฟล์ .json> -o <labels.jsonl> --manifest <manifest ส่วนตัว> --times <เวลา.csv>` แล้วรัน `validate_labels.py ... --hashes <ไฟล์ส่วนตัว> --record-hashes` เพื่อบันทึกว่ารับป้ายแล้ว (หลังจากนี้ห้ามแก้ป้าย independent) และ `agreement_report.py` สำหรับ κ
+ผู้ดูแลข้อมูลแตก ZIP รายคน ตรวจให้ครบ 15 ไฟล์ตามลำดับที่แจก แล้วแปลงด้วย `python -m research.keylog_to_records <ไฟล์ .json> -o <labels.jsonl> --manifest <manifest ส่วนตัว> --times <เวลา.csv>` จากนั้นรัน `validate_labels.py ... --hashes <ไฟล์ส่วนตัว> --record-hashes` เพื่อล็อกป้ายอิสระ และ `agreement_report.py` สำหรับ κ
+
+ทดสอบหน้าติดป้ายออฟไลน์จากราก repo ด้วย `node research/labeler/test.cjs` ใช้ Playwright จาก `npm ci --prefix web` พร้อม Chrome, ffmpeg และ dependencies Python ของ research
 
 **ทางสำรอง ELAN:** แม่แบบ `elan/n1_n2_template_v1.etf` บันทึก `<รหัส>_<blind_id>.eaf` แล้วแปลงด้วย `python -m research.elan_to_records` (ติดเฉพาะแถวตาม D-069)

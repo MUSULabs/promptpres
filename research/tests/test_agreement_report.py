@@ -232,7 +232,8 @@ def test_report_files(report):
                                        "class_coverage.csv"]
     text = paths[0].read_text(encoding="utf-8")
     assert "SPK_A" not in text                                             # never writes participant ids
-    assert "merge / simplify / drop optional label (< 0.60)" in text
+    assert "merge / simplify the affected layer (< 0.70, D-069)" in text
+    assert "merge / simplify" in ar.gate_verdict(0.65)
     with open(paths[1], encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
     fleiss = next(r for r in rows if r["layer"] == "N1_function" and r["bin_set"] == "all_bins"
@@ -254,6 +255,22 @@ def test_missing_rater_clip_counts_as_uncovered(tmp_path):
     assert res["primary"]["n_bins"] == 4
     a1_a2 = res["primary"]["pairs"][0]
     assert a1_a2["n_bins"] == 8 and a1_a2["cohen_kappa"] == pytest.approx(1.0)
+
+
+def test_gold_report_uses_only_pairwise_metrics_for_rotating_raters(tmp_path):
+    records = [record(r, 0.0, 2.0, G, blind_id="ZZ00-01") for r in ("A1", "A2")]
+    records += [record(r, 0.0, 2.0, R, blind_id="ZZ00-02") for r in ("A2", "A3")]
+    clips, _ = ar.read_manifest(write_manifest(tmp_path / "m.csv", ["ZZ00-01,S1,false,2.0,N1", "ZZ00-02,S2,false,2.0,N1"]))
+    ar.check_gold_reviewers(records, clips)
+    with pytest.raises(ValueError, match="two independent raters"):
+        ar.check_gold_reviewers(records[:-1], clips)
+    layers = ar.build_report(records, clips)
+    paths = ar.write_report(layers, tmp_path, ["independent.jsonl"], {}, True, len(clips), stage="gold")
+    assert "GOLD agreement" in paths[0].read_text(encoding="utf-8")
+    assert "Pilot gate" not in paths[0].read_text(encoding="utf-8")
+    rows = ar.summary_rows(layers, "gold")
+    assert {r["measure"] for r in rows} == {"cohen_kappa", "percent_agreement"}
+    assert {r["n_bins"] for r in rows if r["layer"] == "N1_function"} == {0, 4}
 
 
 def test_class_coverage_seconds_and_speakers(tmp_path):

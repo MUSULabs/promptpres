@@ -1,0 +1,268 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { execFileSync } = require("node:child_process");
+const { pathToFileURL } = require("node:url");
+const { chromium, expect } = require("../../web/node_modules/@playwright/test");
+
+const repo = path.resolve(__dirname, "../..");
+const pageUrl = pathToFileURL(path.join(__dirname, "index.html")).href;
+const tempRoot = fs.realpathSync(os.tmpdir());
+const root = fs.mkdtempSync(path.join(tempRoot, "promptpres-labeler-"));
+const kit = path.join(root, "A2");
+const clips = ["ZZ00-03", "ZZ00-02", "ZZ00-01", ...Array.from({ length: 12 }, (_, i) =>
+  "ZZ00-" + String(i + 4).padStart(2, "0"))];
+
+function makeKit() {
+  fs.mkdirSync(path.join(kit, "clips"), { recursive: true });
+  fs.mkdirSync(path.join(kit, "practice"));
+  const practice = path.join(kit, "practice", "PRACTICE-01.mp4");
+  execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=0x556477:s=320x180:r=10:d=8",
+    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", practice]);
+  clips.forEach(id => fs.copyFileSync(practice, path.join(kit, "clips", id + ".mp4")));
+  const rows = clips.map((id, i) => (i + 1) + "," + id + ',"บันทึก, ทดสอบ"');
+  fs.writeFileSync(path.join(kit, "A2_order_and_time.csv"), "\uFEFFลำดับ,คลิป,หมายเหตุ\r\n" + rows.join("\r\n"));
+}
+
+async function openKit(page, index) {
+  await page.goto(pageUrl);
+  await page.locator("#folder").setInputFiles(kit);
+  await clipReady(page, index);
+}
+
+async function clipReady(page, index) {
+  await expect(page.locator("#clipName")).toContainText(clips[index]);
+  await expect(page.locator("#play")).toBeEnabled();
+}
+
+async function seek(page, time) {
+  await page.locator("#seek").evaluate((slider, value) => {
+    slider.value = value;
+    slider.dispatchEvent(new Event("input"));
+  }, time);
+  await page.waitForFunction(() => !document.querySelector("video").seeking);
+}
+
+async function saveDownload(page, action, name) {
+  const [download] = await Promise.all([page.waitForEvent("download"), action()]);
+  assert.equal(download.suggestedFilename(), name);
+  const filename = path.join(root, name);
+  await download.saveAs(filename);
+  return filename;
+}
+
+async function finishClip(page) {
+  await page.keyboard.press("2");
+  await expect(page.locator("#current")).toContainText("พัก");
+  await page.locator("#advance").click();
+  await expect(page.locator("#round")).toContainText("การมอง");
+  await page.locator(".label-button").first().click();
+  await page.locator("#advance").click();
+}
+
+const PYTHON_VERIFIER = `
+import json
+from pathlib import Path
+import sys
+from zipfile import ZipFile
+from research.keylog_to_records import keylog_to_records
+from research.validate_labels import validate
+
+archive, practice, baseline, *clips = sys.argv[1:]
+expected = [f"A2_{clip}.json" for clip in clips]
+output = Path(archive).parent / "unzipped"
+output.mkdir()
+manifest = {clip: {"masked_media_duration_s": 8, "source_offset_s": 0, "source_end_s": 8} for clip in clips}
+with ZipFile(archive) as zip_file:
+    assert zip_file.testzip() is None
+    assert zip_file.namelist() == expected, zip_file.namelist()
+    zip_file.extractall(output)
+records = [record for name in expected for record in keylog_to_records(output / name, manifest)]
+assert not validate(records, manifest)
+sample = json.loads((output / expected[0]).read_text(encoding="utf-8"))
+assert sample["layers"]["N1_function"] == [
+    {"t": 0, "label": "REST_OR_HOLD", "ambiguous": False},
+    {"t": 1.8, "label": "GESTURE", "ambiguous": True},
+], sample
+assert sample["layers"]["N2_direction"] == [
+    {"t": 0, "label": "CAMERA_REGION", "ambiguous": False},
+    {"t": 4, "label": "NOTES", "ambiguous": False},
+], sample
+assert sample["holding_notes"] == [[3, 5]], sample
+practice_records = keylog_to_records(practice)
+assert not validate(practice_records)
+assert any(problem.rule == "unknown_blind_id" for problem in validate(practice_records, manifest))
+
+if baseline:
+    def comparable(rows):
+        return [{key: value for key, value in row.items() if key != "created_at"} for row in rows]
+    before = keylog_to_records(baseline, manifest)
+    after = keylog_to_records(output / expected[0], manifest)
+    assert comparable(before) == comparable(after), (before, after)
+`;
+
+async function sampleHand(page, seekTo) {
+  await page.keyboard.press("2");
+  await seekTo(page, 2.14);
+  await page.locator("#video").evaluate(video => Object.defineProperty(video, "paused", {
+    configurable: true, value: false,
+  }));
+  await page.keyboard.press("1");
+  await page.locator("#video").evaluate(video => { delete video.paused; });
+  await seekTo(page, 3);
+  await page.keyboard.press("a");
+  await page.keyboard.press("h");
+  await seekTo(page, 5);
+  await page.keyboard.press("h");
+}
+
+async function legacyReplay(browser, ref) {
+  const legacyDir = path.join(root, "legacy");
+  fs.mkdirSync(legacyDir);
+  const source = path.join(legacyDir, "index.html");
+  fs.writeFileSync(source, execFileSync("git", ["show", ref + ":research/labeler/index.html"], { cwd: repo }));
+  const page = await browser.newPage({ offline: true, acceptDownloads: true });
+  await page.goto(pathToFileURL(source).href);
+  await page.locator("#annotator").selectOption("A2");
+  await page.locator("#file").setInputFiles(path.join(kit, "clips", clips[0] + ".mp4"));
+  await page.waitForFunction(() => Number.isFinite(document.querySelector("video").duration));
+  await page.locator("#file").evaluate(input => input.blur());
+  const legacySeek = async (screen, seconds) => {
+    await screen.locator("#video").evaluate((video, t) => { video.currentTime = t; }, seconds);
+    await screen.waitForFunction(() => !document.querySelector("video").seeking);
+  };
+  await sampleHand(page, legacySeek);
+  await page.keyboard.press("n");
+  await legacySeek(page, 0);
+  await page.keyboard.press("1");
+  await legacySeek(page, 4);
+  await page.keyboard.press("2");
+  const filename = await saveDownload(page, () => page.locator("#export").click(), "A2_" + clips[0] + ".json");
+  await page.context().close();
+  return filename;
+}
+
+async function run() {
+  makeKit();
+  const browser = await chromium.launch({ channel: process.env.PROMPTPRES_TEST_BROWSER_CHANNEL || "chrome" });
+  try {
+    const context = await browser.newContext({ offline: true, acceptDownloads: true, viewport: { width: 1366, height: 768 } });
+    const webRequests = [], errors = [];
+    context.on("request", request => {
+      if (/^https?:/.test(request.url())) webRequests.push(request.url());
+    });
+    context.on("page", page => page.on("pageerror", error => errors.push(error.message)));
+    let page = await context.newPage();
+    const orderPath = path.join(kit, "A2_order_and_time.csv");
+    const order = fs.readFileSync(orderPath, "utf8");
+    await page.goto(pageUrl);
+    fs.writeFileSync(orderPath, "ลำดับ,คลิป\n1,ZZ99-99\n");
+    await page.locator("#folder").setInputFiles(kit);
+    await expect(page.locator("#notice")).toContainText("ZZ99-99.mp4");
+    fs.writeFileSync(orderPath, "ลำดับ,คลิป\n1,ZZ00-03\n2,ZZ00-03\n");
+    await page.locator("#folder").setInputFiles(kit);
+    await expect(page.locator("#notice")).toContainText("ซ้ำ");
+    fs.writeFileSync(orderPath, "ลำดับ,คลิป\n1,ZZ00-03\n");
+    await page.locator("#folder").setInputFiles(kit);
+    await expect(page.locator("#notice")).toContainText("15 รายการ");
+    fs.writeFileSync(orderPath, order);
+
+    await openKit(page, 0);
+    await expect(page.locator("#progress")).toContainText("0 จาก 15");
+    await expect(page.locator("#exportKit")).toBeDisabled();
+    await expect(page.locator("#clipPicker option").nth(1)).toBeDisabled();
+    await page.locator("#practice").click();
+    await expect(page.locator("#clipName")).toHaveText("คลิปฝึก");
+    await expect(page.locator("#play")).toBeEnabled();
+    await page.locator(".label-button").nth(1).click();
+    await page.keyboard.press("Space");
+    await expect(page.locator("#play")).toHaveText("หยุด");
+    await page.keyboard.press("Space");
+    await seek(page, 0);
+    await page.keyboard.press("h");
+    await expect(page.locator("#advance")).toBeDisabled();
+    await page.keyboard.press("h");
+    await finishClip(page);
+    await page.locator("#options summary").click();
+    const practice = await saveDownload(page, () => page.locator("#export").click(), "A2_PR00-01.json");
+    await page.locator("#backToKit").click();
+    await clipReady(page, 0);
+
+    await sampleHand(page, seek);
+    await page.locator("#advance").click();
+    await expect(page.locator("#time")).toHaveText("0:00.0 / 0:08.0");
+    await page.locator(".label-button").first().click();
+    await seek(page, 4);
+    await page.keyboard.press("2");
+    await page.close();
+    page = await context.newPage();
+    await openKit(page, 0);
+    await expect(page.locator("#round")).toContainText("การมอง");
+    await expect(page.locator("#time")).toHaveText("0:04.0 / 0:08.0");
+    await expect(page.locator("#current")).toContainText("มองโน้ต");
+    await page.locator("#advance").click();
+    await clipReady(page, 1);
+
+    await page.locator("#clipPicker").selectOption(clips[0]);
+    await clipReady(page, 0);
+    await page.locator("#layerN1").click();
+    await expect(page.locator("#layerN2")).toContainText("✓");
+    await page.locator("#edit summary").click();
+    await page.getByRole("button", { name: /ลบช่วงถือโน้ต/ }).click();
+    await expect(page.locator("#progress")).toContainText("0 จาก 15");
+    await page.locator("#undo").click();
+    await expect(page.locator("#progress")).toContainText("1 จาก 15");
+    await page.keyboard.press("a");
+    await expect(page.locator("#progress")).toContainText("0 จาก 15");
+    await page.keyboard.press("Control+z");
+    await expect(page.locator("#progress")).toContainText("1 จาก 15");
+    await page.keyboard.press("a");
+    await page.keyboard.press("a");
+    await page.locator("#advance").click();
+    for (let i = 1; i < clips.length; i++) {
+      await clipReady(page, i);
+      await finishClip(page);
+    }
+    await expect(page.locator("#progress")).toContainText("15 จาก 15");
+    const archive = await saveDownload(page, () => page.locator("#exportKit").click(), "A2_pilot_N1N2.zip");
+    const baseline = process.env.PROMPTPRES_LABELER_BASELINE
+      ? await legacyReplay(browser, process.env.PROMPTPRES_LABELER_BASELINE) : "";
+    execFileSync("python", ["-B", "-c", PYTHON_VERIFIER, archive, practice, baseline, ...clips], { cwd: repo, stdio: "inherit" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator("#edit summary").click();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(webRequests, []);
+    await context.close();
+
+    const storageFailure = await browser.newContext({ offline: true, acceptDownloads: true });
+    await storageFailure.addInitScript(() => {
+      Storage.prototype.setItem = () => { throw new DOMException("Storage disabled", "QuotaExceededError"); };
+    });
+    const single = await storageFailure.newPage();
+    await single.goto(pageUrl);
+    await single.locator("#manual summary").click();
+    await single.locator("#annotator").selectOption("A1");
+    await single.locator("#file").setInputFiles(path.join(kit, "practice", "PRACTICE-01.mp4"));
+    await expect(single.locator("#storageNotice")).toBeVisible();
+    await expect(single.locator("#play")).toBeEnabled();
+    await finishClip(single);
+    await saveDownload(single, () => single.locator("#export").click(), "A1_PR00-01.json");
+    await storageFailure.close();
+    console.log("Offline labeller passed: practice, invalid kits, resume, review/undo, 15-file ZIP, converter/validator, and storage fallback.");
+  } finally {
+    await browser.close();
+  }
+}
+
+run().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+}).finally(() => {
+  if (path.dirname(fs.realpathSync(root)) === tempRoot && path.basename(root).startsWith("promptpres-labeler-")) {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

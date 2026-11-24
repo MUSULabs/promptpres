@@ -3,292 +3,835 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- Offline only: no network requests are allowed by this policy; the video is read from the local disk as a blob. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:">
-<title>N1/N2 Labeller</title>
+<title>ติดป้าย N1/N2</title>
 <style>
-  :root { --bg:#f6f6f4; --panel:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#dcdcd6; --accent:#2823ef;
-          --c0:#2f80ed; --c1:#9b9b95; --c2:#e2574c; --c3:#3b3b3b; --hn:#f2b705; }
+  :root { color-scheme:light; --bg:#f6f6f4; --ink:#20201e; --muted:#575752; --line:#d9d9d2;
+          --accent:#2823ef; --active:#eeedff; --warning:#9d281e; }
   * { box-sizing:border-box; }
-  body { margin:0; font-family:"Prompt","Leelawadee UI","Tahoma",sans-serif; background:var(--bg); color:var(--ink); font-size:15px; }
-  header { padding:10px 16px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; border-bottom:1px solid var(--line); background:var(--panel); }
-  header h1 { font-size:16px; margin:0 12px 0 0; }
-  main { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:16px; padding:16px; }
-  @media (max-width:900px){ main{ grid-template-columns:1fr; } }
-  .panel { min-width:0; overflow-x:auto; }
-  select { max-width:100%; }
-  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; }
-  video { width:100%; max-height:58vh; background:#000; border-radius:6px; display:block; }
-  canvas { width:100%; height:96px; display:block; margin-top:10px; cursor:pointer; border-radius:4px; }
-  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px; }
-  button, select, input { font:inherit; }
-  button { border:1px solid var(--line); background:#fff; border-radius:6px; padding:5px 10px; cursor:pointer; }
-  button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
-  button.primary { background:var(--ink); color:#fff; border-color:var(--ink); }
-  .keys { display:grid; grid-template-columns:repeat(2,1fr); gap:6px; margin-top:8px; }
-  .key { border:1px solid var(--line); border-radius:6px; padding:6px 8px; display:flex; gap:8px; align-items:center; }
-  .key b { display:inline-block; min-width:22px; text-align:center; border-radius:4px; color:#fff; padding:1px 4px; }
-  .muted { color:var(--muted); font-size:13px; }
-  .status { font-variant-numeric:tabular-nums; }
-  table { width:100%; border-collapse:collapse; font-size:13px; }
-  td, th { padding:3px 4px; border-bottom:1px solid var(--line); text-align:left; }
-  td.t { font-variant-numeric:tabular-nums; white-space:nowrap; }
-  tr.cur { background:#eef0ff; }
-  .list { max-height:38vh; overflow:auto; margin-top:6px; }
-  .warn { color:#b3261e; font-size:13px; }
-  .ok { color:#1e7d32; font-size:13px; }
-  .help li { margin:2px 0; }
+  [hidden] { display:none !important; }
+  body { margin:0; color:var(--ink); background:var(--bg); font:16px/1.5 "Prompt","Leelawadee UI","Tahoma",sans-serif; }
+  header, main { max-width:1440px; margin:auto; padding:12px clamp(12px,3vw,32px); }
+  h1, h2, p { margin:0; }
+  h1 { font-size:1.35rem; } h2 { font-size:1.05rem; }
+  button, input, select { font:inherit; }
+  button, select { border:1px solid var(--line); border-radius:7px; background:#fff; color:inherit; padding:5px 10px; min-height:36px; }
+  button, summary { cursor:pointer; }
+  button:disabled { cursor:default; color:var(--muted); background:var(--bg); opacity:.74; }
+  .primary:not(:disabled) { background:var(--accent); border-color:var(--accent); color:white; }
+  button[aria-pressed=true] { border-color:var(--accent); color:#2220a8; background:var(--active); }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .bar { justify-content:space-between; }
+  .muted { color:var(--muted); font-size:.875rem; }
+  .panel { min-width:0; background:white; border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .notice { color:var(--warning); overflow-wrap:anywhere; }
+  #setup { max-width:640px; margin:clamp(16px,6vh,64px) auto; padding:24px; display:grid; gap:8px; }
+  #workspace { display:grid; align-items:start; gap:12px; grid-template-columns:minmax(0,2fr) minmax(300px,1fr); }
+  .video-panel, .work-panel { display:grid; gap:8px; }
+  video { display:block; width:100%; height:min(43vh,440px); min-height:160px; background:#151515; border-radius:7px; }
+  .timeline { display:grid; grid-template-columns:max-content 1fr; gap:6px; align-items:center; }
+  .track-labels { display:grid; grid-template-rows:26px 26px 16px; font-size:.77rem; }
+  canvas { display:block; width:100%; height:68px; cursor:pointer; background:var(--bg); border-radius:4px; }
+  input[type=range] { width:100%; margin:0; accent-color:var(--accent); }
+  #time, #work { font-variant-numeric:tabular-nums; }
+  #keys { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .label-button { display:flex; align-items:center; gap:6px; text-align:left; min-height:44px; line-height:1.3; }
+  .label-button kbd { display:inline-grid; place-items:center; width:22px; height:22px; flex:none;
+                      border-radius:4px; color:white; font:inherit; font-weight:600; }
+  #current { min-height:2.25rem; padding:6px 8px; border-left:3px solid var(--accent); background:var(--bg); }
+  #advance { min-height:44px; }
+  #clipPicker, #file { max-width:100%; }
+  .table-wrap { overflow:auto; max-height:36vh; margin-top:8px; }
+  table { width:100%; border-collapse:collapse; text-align:left; font-size:.875rem; }
+  td, th { padding:4px; border-bottom:1px solid var(--line); }
+  td:first-child { white-space:nowrap; }
+  tr.current { background:var(--active); }
+  td select { max-width:100%; }
+  #manual { margin-top:12px; }
+  summary { font-weight:600; }
+  details[open] > summary { margin-bottom:6px; }
+  @media(max-width:830px) {
+    #workspace { grid-template-columns:minmax(0,1fr); }
+    video { height:auto; aspect-ratio:16/9; max-height:36vh; min-height:0; }
+  }
+  @media(max-width:480px) { button { min-height:40px; } #setup { padding:16px; } }
 </style>
 </head>
 <body>
-<header>
-  <h1>ติดป้าย N1/N2</h1>
-  <label>ผู้ติดป้าย
-    <select id="annotator"><option value="">เลือก</option><option>A1</option><option>A2</option><option>A3</option></select>
-  </label>
-  <label>คลิป <input type="file" id="file" accept="video/mp4"></label>
-  <span id="clipName" class="muted"></span>
-  <span class="muted">งานบันทึกอัตโนมัติในเครื่องนี้ · วิดีโอไม่ถูกส่งออกไปไหน</span>
+<header class="row bar">
+  <div>
+    <h1>ติดป้าย N1/N2</h1>
+    <p id="progress" class="muted" role="status">ทำงานออฟไลน์บนเครื่องนี้</p>
+  </div>
+  <div class="row">
+    <input type="file" id="folder" webkitdirectory hidden>
+    <button class="primary" id="pickFolder">เปิดโฟลเดอร์ชุดงาน</button>
+    <button id="practice" hidden>ลองคลิปฝึก</button>
+    <button id="backToKit" hidden>กลับไปชุดงาน</button>
+    <button class="primary" id="exportKit" hidden>ดาวน์โหลด ZIP</button>
+  </div>
 </header>
 <main>
-  <section class="panel">
-    <video id="video" preload="auto"></video>
-    <canvas id="timeline" width="1200" height="96"></canvas>
-    <div class="row status">
-      <span id="time">0:00.0 / 0:00.0</span>
-      <span>· ความเร็ว</span>
-      <button data-rate="0.5">0.5×</button><button data-rate="1" class="on">1×</button><button data-rate="1.5">1.5×</button>
-      <span>· แถวที่กำลังติด</span>
-      <button id="layerN1" class="on">N1 มือ</button><button id="layerN2">N2 การมอง</button>
-      <span class="muted">(กด N สลับ)</span>
-    </div>
-    <div class="row">
-      <label class="muted">ชดเชยเวลากดขณะเล่น <input id="lag" type="number" step="0.1" min="0" max="1" value="0.3" style="width:60px"> วินาที</label>
-      <span class="muted" id="hnState"></span>
-    </div>
-    <div class="keys" id="keys"></div>
-    <ul class="help muted">
-      <li><b>Space</b> เล่น/หยุด · <b>←</b>/<b>→</b> ถอย/เดินหน้า 2 วินาที · <b>,</b>/<b>.</b> ถอย/เดินหน้า 0.1 วินาที</li>
-      <li><b>1–4</b> ป้ายเริ่มที่เวลานี้ (ใช้ไปจนถึงจุดเปลี่ยนถัดไป) · กดซ้ำที่เดิมเพื่อเปลี่ยนป้าย · <b>Backspace</b> ลบจุดเปลี่ยนล่าสุดก่อนเวลานี้</li>
-      <li><b>A</b> สลับ "ไม่แน่ใจ" (ambiguous) ของช่วงที่เวลานี้ · <b>H</b> เริ่ม/จบช่วง "ถือโน้ต" (holding_notes)</li>
-      <li>ทุกแถวต้องมีป้ายที่ 0 วินาที: ก่อนกดเล่น ให้กดป้ายแรกตอนเวลา 0</li>
-    </ul>
+  <p id="notice" class="notice" role="alert" hidden></p>
+  <p id="storageNotice" class="notice" role="alert" hidden>เบราว์เซอร์บันทึกงานในเครื่องไม่ได้ ให้เปิดหน้านี้ค้างไว้และดาวน์โหลดไฟล์ก่อนปิด</p>
+  <section id="setup" class="panel">
+    <h2>เริ่มจากโฟลเดอร์ของคุณ</h2>
+    <p>ดาวน์โหลดชุดจาก Drive แล้วเลือกโฟลเดอร์ A1, A2 หรือ A3 ที่มีไฟล์ลำดับและโฟลเดอร์คลิป</p>
+    <p class="muted">ติดป้ายมือและการมองทีละรอบ กลับมาทำต่อได้บนเบราว์เซอร์เดิม</p>
   </section>
-  <aside class="panel">
-    <div><b id="listTitle">ช่วงของ N1</b> <span class="muted">(คลิกเวลาเพื่อไปที่ช่วงนั้น)</span></div>
-    <div class="list"><table><thead><tr><th>เริ่ม</th><th>ป้าย</th><th>ไม่แน่ใจ</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
-    <div class="row">
-      <span class="muted">เวลาทำงาน <span id="work" class="status">0:00</span></span>
+  <section id="workspace" aria-label="พื้นที่ติดป้าย" tabindex="-1" hidden>
+    <div class="panel video-panel">
+      <div class="row bar">
+        <h2 id="clipName"></h2>
+        <label id="clipNav" class="muted" hidden>ไปที่คลิป <select id="clipPicker"></select></label>
+      </div>
+      <video id="video" preload="auto" playsinline aria-label="วิดีโอสำหรับติดป้าย"></video>
+      <div class="row bar">
+        <div class="row">
+          <button id="play" aria-keyshortcuts="Space">เล่น</button>
+          <button id="back" aria-label="ย้อน 2 วินาที">−2 วิ</button>
+          <button id="forward" aria-label="เดินหน้า 2 วินาที">+2 วิ</button>
+          <label class="muted">ความเร็ว
+            <select id="rate"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option></select>
+          </label>
+        </div>
+        <span id="time" class="muted">0:00.0 / 0:00.0</span>
+      </div>
+      <div class="timeline">
+        <div class="track-labels" aria-hidden="true"><span>มือ</span><span>การมอง</span><span>ถือโน้ต</span></div>
+        <canvas id="timeline" width="1200" height="68" aria-hidden="true"></canvas>
+      </div>
+      <input id="seek" type="range" min="0" max="0" step="any" value="0" aria-label="ตำแหน่งวิดีโอ">
+      <details id="edit">
+        <summary>ดูและแก้ขอบเวลา</summary>
+        <div class="row"><button id="smallBack">ย้อน 0.1 วิ</button><button id="smallForward">เดินหน้า 0.1 วิ</button></div>
+        <div class="table-wrap">
+          <table><thead><tr><th scope="col">เริ่ม</th><th scope="col">ป้าย</th><th scope="col">ไม่แน่ใจ</th><th scope="col">แก้ไข</th></tr></thead><tbody id="rows"></tbody></table>
+        </div>
+        <div id="holdingRows" class="row" aria-label="แก้ช่วงถือโน้ต"></div>
+      </details>
     </div>
-    <div id="checks"></div>
+    <aside class="panel work-panel" aria-label="ป้ายและความคืบหน้า">
+      <div class="row" aria-label="รอบที่กำลังติด">
+        <button id="layerN1" aria-pressed="true">1. มือ</button>
+        <button id="layerN2" aria-pressed="false">2. การมอง</button>
+      </div>
+      <h2 id="round"></h2>
+      <div id="current">เลือกป้ายแรกที่วินาที 0</div>
+      <div id="keys"></div>
+      <div class="row">
+        <button id="ambiguous" aria-keyshortcuts="A" aria-pressed="false">ไม่แน่ใจ <kbd>A</kbd></button>
+        <button id="holding" aria-keyshortcuts="H"><span>เริ่มถือโน้ต</span> <kbd>H</kbd></button>
+        <button id="undo" aria-keyshortcuts="Control+Z">ย้อนการแก้</button>
+      </div>
+      <p id="hnState" class="muted" hidden></p>
+      <p id="checks" class="notice" role="status" hidden></p>
+      <button class="primary" id="advance"></button>
+      <p class="muted">เวลาทำงาน <span id="work">0:00</span></p>
+      <details id="options">
+        <summary>คีย์ลัดและตัวเลือก</summary>
+        <p class="muted">Space เล่น/หยุด · ← / → ขยับ 2 วิ · , / . ขยับ 0.1 วิ · N สลับรอบ · Backspace ลบจุดเปลี่ยนปัจจุบัน · Ctrl+Z ย้อนการแก้ล่าสุด</p>
+        <p class="muted">กดป้ายที่วินาที 0 ก่อนเล่น แล้วกดเมื่อพฤติกรรมเปลี่ยน หากหลักฐานภาพไม่พอให้ใช้ป้าย 4</p>
+        <div class="row">
+          <label class="muted">ชดเชยเวลากด <input id="lag" type="number" step="0.1" min="0" max="1" value="0.3" style="width:4rem"> วิ</label>
+          <button id="export">ดาวน์โหลด JSON คลิปนี้</button>
+        </div>
+      </details>
+    </aside>
+  </section>
+  <details id="manual" class="panel">
+    <summary>เปิดคลิปเดียว</summary>
     <div class="row">
-      <button class="primary" id="export">บันทึกไฟล์ส่งงาน (.json)</button>
-      <button id="reset">ล้างงานคลิปนี้</button>
+      <label>ผู้ติดป้าย <select id="annotator"><option value="">เลือก</option><option>A1</option><option>A2</option><option>A3</option></select></label>
+      <label>คลิป <input type="file" id="file" accept=".mp4"></label>
     </div>
-    <p class="muted">ไฟล์ที่ได้ชื่อ <code>A2_PV01-07.json</code> (ตามผู้ติดป้ายและคลิป) ส่งไฟล์นี้ในโฟลเดอร์ส่งงาน</p>
-  </aside>
+  </details>
 </main>
 <script>
 "use strict";
 const FORMAT = "promptpres-keylog-v1";
 const MANUAL_VERSION = "ANNOTATION_MANUAL_N1_N2_V1.0";
+const HAND = "N1_function", LOOK = "N2_direction";
+const PRACTICE_ID = "PR00-01", PRACTICE_FILE = "PRACTICE-01.mp4";
+const PILOT_SIZE = 15;
 const LAYERS = {
-  N1_function: { title: "N1 มือ", labels: ["GESTURE", "REST_OR_HOLD", "ADAPTOR_MANIPULATION", "UNOBSERVABLE"],
-                 th: ["ท่ามือประกอบการพูด", "พัก / ถือ", "จับ เกา ลูบ (adaptor)", "มองไม่เห็นมือ"] },
-  N2_direction: { title: "N2 การมอง", labels: ["CAMERA_REGION", "NOTES", "OTHER", "UNOBSERVABLE"],
-                  th: ["มองแนวกล้อง", "มองโน้ต", "มองทางอื่น", "มองไม่เห็นหน้า/ตา"] },
+  [HAND]: { labels: ["GESTURE", "REST_OR_HOLD", "ADAPTOR_MANIPULATION", "UNOBSERVABLE"],
+            th: ["ท่ามือประกอบการพูด", "พัก / ถือ", "จับ เกา ลูบ", "เห็นมือทั้งสองข้างไม่พอ"] },
+  [LOOK]: { labels: ["CAMERA_REGION", "NOTES", "OTHER", "UNOBSERVABLE"],
+            th: ["มองแนวกล้อง", "มองโน้ต", "มองทางอื่น", "เห็นหน้า / ตาไม่พอบอกทิศ"] },
 };
-const COLORS = ["var(--c0)", "var(--c1)", "var(--c2)", "var(--c3)"];
-const HEX = ["#2f80ed", "#9b9b95", "#e2574c", "#3b3b3b"];
-const BLIND = /^([A-Z]{2}[0-9]{2}-[0-9]{2})\.mp4$/;
+const COLORS = ["#1762b6", "#535851", "#ae3c32", "#303030"];
+const BLIND_ID = /^[A-Z]{2}[0-9]{2}-[0-9]{2}$/;
 const SAME_POINT_S = 0.15;
-
-const $ = (id) => document.getElementById(id);
+const $ = id => document.getElementById(id);
 const video = $("video"), canvas = $("timeline"), ctx = canvas.getContext("2d");
-let state = null;          // {annotator, blind, duration, layers:{N1_function:[{t,label,ambiguous}],...}, holding:[[a,b]], openHolding, work}
-let layer = "N1_function";
-let lastActive = Date.now();
 
-function store(fn) { try { return fn(); } catch (e) { return null; } }
-function key() { return state ? `labeller:${state.annotator}:${state.blind}` : null; }
-function save() { if (state) store(() => localStorage.setItem(key(), JSON.stringify(state))); }
-function fmt(t) { const m = Math.floor(t / 60), s = (t - m * 60); return `${m}:${s.toFixed(1).padStart(4, "0")}`; }
-function fmtWork(s) { const m = Math.floor(s / 60); return `${m}:${String(Math.floor(s % 60)).padStart(2, "0")}`; }
+let kit = null, mode = "single", state = null, layer = HAND;
+let clipUrl = "", mediaReady = false, mediaError = false, lastChange = null, lastActive = Date.now();
+const drafts = new Map();
 
-function start() {
-  const annotator = $("annotator").value, f = $("file").files[0];
-  if (!annotator || !f) return;
-  const m = BLIND.exec(f.name);
-  if (!m) { alert("ชื่อไฟล์ต้องเป็นรหัสคลิป เช่น PV01-07.mp4 (ห้ามเปลี่ยนชื่อคลิป)"); return; }
-  const blind = m[1];
-  video.src = URL.createObjectURL(f);
-  $("clipName").textContent = blind;
-  const saved = store(() => JSON.parse(localStorage.getItem(`labeller:${annotator}:${blind}`)));
-  state = saved || { annotator, blind, duration: 0, layers: { N1_function: [], N2_direction: [] },
-                     holding: [], openHolding: null, work: 0, created_at: new Date().toISOString() };
-  video.onloadedmetadata = () => { state.duration = video.duration; save(); render(); };
-  render();
+function message(id, text = "") {
+  $(id).textContent = text;
+  $(id).hidden = !text;
 }
-$("annotator").onchange = start;
-$("file").onchange = start;
 
-function now() {
-  const lag = video.paused ? 0 : Math.max(0, parseFloat($("lag").value) || 0);
+function storageWarning() {
+  $("storageNotice").hidden = false;
+  $("options").open = true;
+}
+
+function draftKey(annotator, blind) { return "labeller:" + MANUAL_VERSION + ":" + annotator + ":" + blind; }
+
+function draft(annotator, blind) {
+  const key = draftKey(annotator, blind);
+  if (drafts.has(key)) return drafts.get(key);
+  let saved;
+  try {
+    const legacy = MANUAL_VERSION === "ANNOTATION_MANUAL_N1_N2_V1.0"
+      ? localStorage.getItem("labeller:" + annotator + ":" + blind) : null;
+    saved = JSON.parse(localStorage.getItem(key) ?? legacy);
+  } catch {
+    storageWarning();
+  }
+  const result = {
+    annotator, blind, duration: saved?.duration ?? 0,
+    layers: saved?.layers ?? { [HAND]: [], [LOOK]: [] },
+    holding: saved?.holding ?? [], openHolding: saved?.openHolding ?? null,
+    reviewed: saved?.reviewed ?? { [HAND]: false, [LOOK]: false },
+    positions: saved?.positions ?? { [HAND]: 0, [LOOK]: 0 },
+    layer: saved?.layer === LOOK ? LOOK : HAND, lag: saved?.lag ?? 0.3,
+    work: saved?.work ?? 0, created_at: saved?.created_at ?? null,
+  };
+  drafts.set(key, result);
+  return result;
+}
+
+function save() {
+  if (!state) return;
+  try {
+    localStorage.setItem(draftKey(state.annotator, state.blind), JSON.stringify(state));
+  } catch {
+    storageWarning();
+  }
+}
+
+function fmt(t) {
+  const tenths = Math.round(t * 10);
+  return Math.floor(tenths / 600) + ":" + ((tenths % 600) / 10).toFixed(1).padStart(4, "0");
+}
+function fmtWork(s) { return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+
+function csvRows(text) {
+  const rows = [];
+  let row = [], field = "", quoted = false;
+  text = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n") + "\n";
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (quoted) {
+      if (char !== '"') field += char;
+      else if (text[i + 1] === '"') { field += '"'; i++; }
+      else quoted = false;
+    } else if (char === '"' && !field) {
+      quoted = true;
+    } else if (char === "," || char === "\n") {
+      row.push(field.trim());
+      field = "";
+      if (char === "\n") {
+        if (row.some(Boolean)) rows.push(row);
+        row = [];
+      }
+    } else {
+      field += char;
+    }
+  }
+  if (quoted) throw new Error("ไฟล์ลำดับมีเครื่องหมายคำพูดที่ยังไม่ปิด");
+  return rows;
+}
+
+async function readKit(files) {
+  const byPath = new Map(files.map(file => [file.webkitRelativePath.split("/").slice(1).join("/"), file]));
+  const orderFiles = [...byPath.keys()].filter(path => /^A[123]_order_and_time\.csv$/.test(path));
+  if (orderFiles.length !== 1) {
+    throw new Error("เลือกโฟลเดอร์ A1, A2 หรือ A3 ที่มีไฟล์ลำดับของผู้ติดป้ายคนเดียว");
+  }
+  const orderPath = orderFiles[0], annotator = orderPath.slice(0, 2);
+  const [header = [], ...rows] = csvRows(await byPath.get(orderPath).text());
+  const orderColumn = header.indexOf("ลำดับ"), clipColumn = header.indexOf("คลิป");
+  if (orderColumn < 0 || clipColumn < 0 || !rows.length) {
+    throw new Error(orderPath + " ต้องมีคอลัมน์ลำดับและคลิปพร้อมรายการงาน");
+  }
+  const clips = new Map();
+  const order = rows.map(row => ({ position: Number(row[orderColumn]), blind: row[clipColumn] }))
+    .sort((a, b) => a.position - b.position);
+  for (const [i, { position, blind }] of order.entries()) {
+    if (position !== i + 1) throw new Error(orderPath + " ต้องมีลำดับต่อเนื่องและไม่ซ้ำ");
+    if (!BLIND_ID.test(blind) || blind === PRACTICE_ID || clips.has(blind)) {
+      throw new Error(orderPath + " มีรหัสคลิปซ้ำหรือผิดรูปแบบในลำดับ " + position + " (" + (blind ?? "") + ")");
+    }
+    const file = byPath.get("clips/" + blind + ".mp4");
+    if (!file) throw new Error("ไม่พบไฟล์ clips/" + blind + ".mp4 ในชุด " + annotator);
+    clips.set(blind, file);
+  }
+  if (clips.size !== PILOT_SIZE) throw new Error(orderPath + " ต้องมีคลิป pilot ครบ " + PILOT_SIZE + " รายการ");
+  const practice = byPath.get("practice/" + PRACTICE_FILE);
+  if (!practice) throw new Error("ไม่พบไฟล์ practice/" + PRACTICE_FILE);
+  return { annotator, clips, practice };
+}
+
+
+function problems(d, pass) {
+  const found = [], points = d.layers[pass];
+  if (!points.length || points[0].t > 0.1) found.push("เลือกป้ายแรกที่วินาที 0");
+  if (points.some((point, i) => !Number.isFinite(point.t) || point.t < 0 || point.t >= d.duration ||
+      (i && point.t <= points[i - 1].t) || !LAYERS[pass].labels.includes(point.label))) {
+    found.push("แก้ขอบเวลาหรือป้ายในตารางช่วง");
+  }
+  if (pass === HAND) {
+    if (d.openHolding !== null) found.push("กด H เพื่อปิดช่วงถือโน้ต");
+    if (d.holding.some(([a, b]) => !Number.isFinite(a) || !Number.isFinite(b) || a < 0 || b <= a || b > d.duration)) {
+      found.push("แก้ช่วงถือโน้ต หรือย้อนการแก้ล่าสุด");
+    }
+  }
+  return found;
+}
+
+function ready(d) {
+  return Number.isFinite(d.duration) && d.duration > 0 &&
+    [HAND, LOOK].every(pass => d.reviewed[pass] && !problems(d, pass).length);
+}
+
+function kitDrafts() { return [...kit.clips.keys()].map(blind => draft(kit.annotator, blind)); }
+
+function showClip(file, annotator, blind, newMode) {
+  storePosition();
+  save();
+  mediaReady = false;
+  mediaError = false;
+  video.pause();
+  if (clipUrl) URL.revokeObjectURL(clipUrl);
+  state = draft(annotator, blind);
+  layer = state.layer;
+  mode = newMode;
+  lastChange = null;
+  lastActive = Date.now();
+  $("lag").value = state.lag;
+  $("setup").hidden = true;
+  $("workspace").hidden = false;
+  $("edit").open = false;
+  message("notice");
+
+  const url = URL.createObjectURL(file);
+  clipUrl = url;
+  video.onloadedmetadata = () => {
+    if (video.currentSrc !== url) return;
+    const duration = Math.round(video.duration * 1000) / 1000;
+    if (!Number.isFinite(duration) || duration <= 0) {
+      mediaError = true;
+      render();
+      return;
+    }
+    if (state.duration && Math.abs(state.duration - duration) > 0.001) {
+      state.reviewed[HAND] = state.reviewed[LOOK] = false;
+    }
+    state.duration = duration;
+    state.created_at ??= new Date().toISOString();
+    mediaReady = true;
+    video.playbackRate = Number($("rate").value);
+    seek(state.positions[layer]);
+    save();
+    render();
+  };
+  video.onerror = () => {
+    if (video.currentSrc && video.currentSrc !== url) return;
+    mediaReady = false;
+    mediaError = true;
+    render();
+  };
+  video.src = url;
+  render();
+  $("workspace").focus();
+}
+
+function continueKit() {
+  const pending = kitDrafts().find(d => !ready(d));
+  const blind = pending?.blind ?? kit.clips.keys().next().value;
+  showClip(kit.clips.get(blind), kit.annotator, blind, "kit");
+}
+
+$("pickFolder").onclick = () => $("folder").click();
+$("folder").onchange = async () => {
+  const files = [...$("folder").files];
+  $("folder").value = "";
+  if (!files.length) return;
+  $("pickFolder").disabled = true;
+  try {
+    kit = await readKit(files);
+    $("manual").open = false;
+    continueKit();
+  } catch (error) {
+    message("notice", error.message);
+  } finally {
+    $("pickFolder").disabled = false;
+  }
+};
+$("practice").onclick = () => showClip(kit.practice, kit.annotator, PRACTICE_ID, "practice");
+$("backToKit").onclick = continueKit;
+$("clipPicker").onchange = () => {
+  const blind = $("clipPicker").value;
+  if (kit.clips.has(blind)) showClip(kit.clips.get(blind), kit.annotator, blind, "kit");
+};
+
+function openSingle() {
+  const annotator = $("annotator").value, file = $("file").files[0];
+  if (!annotator || !file) return;
+  const blind = file.name === PRACTICE_FILE ? PRACTICE_ID : file.name.replace(/\.mp4$/, "");
+  if (!file.name.endsWith(".mp4") || !BLIND_ID.test(blind) ||
+      (blind === PRACTICE_ID && file.name !== PRACTICE_FILE)) {
+    message("notice", "เลือกไฟล์ .mp4 ที่มีรหัสคลิป เช่น PV01-07.mp4 หรือ " + PRACTICE_FILE);
+    return;
+  }
+  $("manual").open = false;
+  $("file").value = "";
+  showClip(file, annotator, blind, "single");
+}
+$("file").onchange = openSingle;
+$("annotator").onchange = openSingle;
+
+function eventTime() {
+  const lag = video.paused ? 0 : state.lag;
   return Math.max(0, Math.round((video.currentTime - lag) * 10) / 10);
 }
+
 function points() { return state.layers[layer]; }
-function sortPts(arr) { arr.sort((a, b) => a.t - b.t); }
-function spanAt(arr, t) { let idx = -1; arr.forEach((p, i) => { if (p.t <= t + 1e-6) idx = i; }); return idx; }
+function spanAt(arr, t) { return arr.findLastIndex(point => point.t <= t + 1e-6); }
+
+function change(pass, edit) {
+  lastChange = structuredClone({
+    layers: state.layers, holding: state.holding, openHolding: state.openHolding, reviewed: state.reviewed,
+  });
+  edit();
+  state.reviewed[pass] = false;
+  commitChange();
+}
+
+function commitChange() {
+  lastActive = Date.now();
+  storePosition();
+  save();
+  render();
+}
 
 function setLabel(i) {
-  if (!state) return;
-  const t = points().length === 0 && video.currentTime < 0.5 ? 0 : now();
-  const arr = points(), label = LAYERS[layer].labels[i];
-  const near = arr.find((p) => Math.abs(p.t - t) <= SAME_POINT_S);
-  if (near) near.label = label; else arr.push({ t, label, ambiguous: false });
-  sortPts(arr); save(); render();
+  if (!mediaReady) return;
+  const arr = points();
+  const t = !arr.length && video.currentTime < 0.5 ? 0 : eventTime();
+  const label = LAYERS[layer].labels[i];
+  const near = arr.find(point => Math.abs(point.t - t) <= SAME_POINT_S);
+  if (t >= state.duration || near?.label === label) return;
+  change(layer, () => {
+    if (near) near.label = label;
+    else arr.push({ t, label, ambiguous: false });
+    arr.sort((a, b) => a.t - b.t);
+  });
 }
-function toggleAmbiguous() {
-  if (!state) return;
-  const i = spanAt(points(), video.currentTime);
-  if (i >= 0) { points()[i].ambiguous = !points()[i].ambiguous; save(); render(); }
-}
-function deletePoint() {
-  if (!state) return;
-  const i = spanAt(points(), video.currentTime);
-  if (i >= 0) { points().splice(i, 1); save(); render(); }
-}
-function toggleHolding() {
-  if (!state) return;
-  const t = now();
-  if (state.openHolding === null) state.openHolding = t;
-  else { const a = Math.min(state.openHolding, t), b = Math.max(state.openHolding, t);
-         if (b > a) state.holding.push([a, b]); state.openHolding = null; }
-  save(); render();
-}
-function setLayer(l) { layer = l; render(); }
 
-document.addEventListener("keydown", (e) => {
-  if (["INPUT", "SELECT"].includes(e.target.tagName) && e.target.type !== "checkbox") return;
-  lastActive = Date.now();
-  const k = e.key;
-  if (k === " ") { e.preventDefault(); video.paused ? video.play() : video.pause(); }
-  else if (k === "ArrowLeft") { e.preventDefault(); video.currentTime = Math.max(0, video.currentTime - 2); }
-  else if (k === "ArrowRight") { e.preventDefault(); video.currentTime = Math.min(video.duration || 0, video.currentTime + 2); }
-  else if (k === ",") video.currentTime = Math.max(0, video.currentTime - 0.1);
-  else if (k === ".") video.currentTime = Math.min(video.duration || 0, video.currentTime + 0.1);
-  else if (["1", "2", "3", "4"].includes(k)) setLabel(Number(k) - 1);
-  else if (k === "a" || k === "A" || k === "ฟ") toggleAmbiguous();
-  else if (k === "h" || k === "H" || k === "้") toggleHolding();
-  else if (k === "n" || k === "N" || k === "ื") setLayer(layer === "N1_function" ? "N2_direction" : "N1_function");
-  else if (k === "Backspace") { e.preventDefault(); deletePoint(); }
-});
-document.addEventListener("mousemove", () => { lastActive = Date.now(); });
-document.querySelectorAll("[data-rate]").forEach((b) => b.onclick = () => {
-  video.playbackRate = Number(b.dataset.rate);
-  document.querySelectorAll("[data-rate]").forEach((x) => x.classList.toggle("on", x === b));
-});
-$("layerN1").onclick = () => setLayer("N1_function");
-$("layerN2").onclick = () => setLayer("N2_direction");
-canvas.onclick = (e) => {
-  if (!state || !state.duration) return;
-  const r = canvas.getBoundingClientRect();
-  video.currentTime = (e.clientX - r.left) / r.width * state.duration;
+function toggleAmbiguous(i = spanAt(points(), video.currentTime)) {
+  if (mediaReady && i >= 0) change(layer, () => { points()[i].ambiguous = !points()[i].ambiguous; });
+}
+
+function deletePoint(i = spanAt(points(), video.currentTime)) {
+  if (mediaReady && i >= 0) change(layer, () => points().splice(i, 1));
+}
+
+function toggleHolding() {
+  if (!mediaReady) return;
+  const t = Math.min(state.duration, eventTime());
+  change(HAND, () => {
+    if (state.openHolding === null) state.openHolding = t;
+    else {
+      const a = Math.min(state.openHolding, t), b = Math.max(state.openHolding, t);
+      if (b > a) state.holding.push([a, b]);
+      state.openHolding = null;
+    }
+  });
+}
+
+function undo() {
+  if (!lastChange) return;
+  Object.assign(state, lastChange);
+  lastChange = null;
+  commitChange();
+}
+
+function storePosition() { if (mediaReady) state.positions[layer] = video.currentTime; }
+
+function seek(t) {
+  if (!mediaReady) return;
+  video.currentTime = Math.max(0, Math.min(video.duration, t));
+  updateFrame();
+}
+
+function setLayer(pass, restart = false) {
+  if (!mediaReady || pass === layer) return;
+  video.pause();
+  storePosition();
+  layer = state.layer = pass;
+  seek(restart ? 0 : state.positions[pass]);
+  storePosition();
+  save();
+  render();
+}
+
+function play() {
+  if (!mediaReady) return;
+  if (!video.paused) video.pause();
+  else video.play().catch(error => {
+    if (error.name !== "AbortError") message("notice", "เล่นวิดีโอไม่ได้ ลองเปิดคลิปนี้อีกครั้ง");
+  });
+}
+
+function confirmPass() {
+  if (!mediaReady || problems(state, layer).length || (layer === LOOK && !state.reviewed[HAND])) return;
+  video.pause();
+  storePosition();
+  state.reviewed[layer] = true;
+  lastChange = null;
+  save();
+  if (!state.reviewed[LOOK]) {
+    setLayer(LOOK, layer === HAND);
+    $("workspace").focus();
+  }
+  else if (mode === "kit" && kitDrafts().some(d => !ready(d))) continueKit();
+  else {
+    render();
+    if (mode === "kit") $("exportKit").focus();
+  }
+}
+
+$("advance").onclick = confirmPass;
+$("play").onclick = play;
+$("back").onclick = () => seek(video.currentTime - 2);
+$("forward").onclick = () => seek(video.currentTime + 2);
+$("smallBack").onclick = () => seek(video.currentTime - 0.1);
+$("smallForward").onclick = () => seek(video.currentTime + 0.1);
+$("layerN1").onclick = () => setLayer(HAND);
+$("layerN2").onclick = () => setLayer(LOOK);
+$("ambiguous").onclick = () => toggleAmbiguous();
+$("holding").onclick = toggleHolding;
+$("undo").onclick = undo;
+$("rate").onchange = () => { video.playbackRate = Number($("rate").value); };
+$("seek").oninput = () => seek(Number($("seek").value));
+$("lag").onchange = () => {
+  state.lag = Math.max(0, Math.min(1, Number($("lag").value)));
+  $("lag").value = state.lag;
+  save();
+};
+canvas.onclick = event => {
+  const bounds = canvas.getBoundingClientRect();
+  seek((event.clientX - bounds.left) / bounds.width * video.duration);
 };
 
-setInterval(() => {   // work time: counts while the page is visible and someone used it in the last 2 minutes
-  if (state && document.visibilityState === "visible" && (Date.now() - lastActive < 120000 || !video.paused)) {
-    state.work += 1; $("work").textContent = fmtWork(state.work);
-    if (state.work % 10 === 0) save();
+document.addEventListener("keydown", event => {
+  if (!mediaReady || event.target.closest("input, select, textarea, [contenteditable]") || event.isComposing) return;
+  const key = event.key;
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.code === "KeyZ") {
+    event.preventDefault();
+    if (!event.repeat) undo();
+    return;
   }
-}, 1000);
-video.ontimeupdate = () => drawTimeline();
-video.onplay = video.onpause = () => { lastActive = Date.now(); };
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const number = /^(?:Digit|Numpad)([1-4])$/.exec(event.code)?.[1];
+  const action = {
+    KeyA: () => toggleAmbiguous(), KeyH: toggleHolding,
+    KeyN: () => setLayer(layer === HAND ? LOOK : HAND), Backspace: () => deletePoint(),
+  }[event.code];
+  lastActive = Date.now();
+  if (number || action) {
+    event.preventDefault();
+    if (!event.repeat) {
+      if (number) setLabel(Number(number) - 1);
+      else action();
+    }
+  } else if (key === " " && !event.target.closest("button, summary")) {
+    event.preventDefault();
+    if (!event.repeat) play();
+  } else if (["ArrowLeft", "ArrowRight", ",", "."].includes(key)) {
+    event.preventDefault();
+    seek(video.currentTime + { ArrowLeft: -2, ArrowRight: 2, ",": -0.1, ".": 0.1 }[key]);
+  }
+});
 
-function checks() {
-  const out = [];
-  if (!state || !state.duration) return out;
-  for (const [l, def] of Object.entries(LAYERS)) {
-    const arr = state.layers[l];
-    if (!arr.length) out.push(`${def.title}: ยังไม่มีป้าย`);
-    else if (arr[0].t > 0.1) out.push(`${def.title}: ไม่มีป้ายที่ 0 วินาที`);
-  }
-  if (state.openHolding !== null) out.push("ช่วงถือโน้ตยังไม่ปิด (กด H อีกครั้ง)");
-  return out;
-}
+document.addEventListener("pointerdown", () => { lastActive = Date.now(); });
+document.addEventListener("pointermove", () => { lastActive = Date.now(); });
+window.addEventListener("pagehide", () => { storePosition(); save(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") { storePosition(); save(); }
+});
+video.ontimeupdate = updateFrame;
+video.onseeked = () => { storePosition(); save(); updateFrame(); };
+video.onplay = () => { lastActive = Date.now(); updateFrame(); };
+video.onpause = () => { lastActive = Date.now(); storePosition(); save(); updateFrame(); };
+setInterval(() => {
+  if (!mediaReady || ready(state) || document.visibilityState !== "visible") return;
+  if (Date.now() - lastActive >= 120000 && video.paused) return;
+  $("work").textContent = fmtWork(++state.work);
+  if (state.work % 10 === 0) { storePosition(); save(); }
+}, 1000);
+
 
 function render() {
   if (!state) return;
-  $("layerN1").classList.toggle("on", layer === "N1_function");
-  $("layerN2").classList.toggle("on", layer === "N2_direction");
-  const def = LAYERS[layer];
-  $("keys").innerHTML = def.labels.map((l, i) =>
-    `<div class="key"><b style="background:${COLORS[i]}">${i + 1}</b><span>${def.th[i]}<br><span class="muted">${l}</span></span></div>`).join("");
-  $("listTitle").textContent = `ช่วงของ ${def.title}`;
-  $("hnState").textContent = state.openHolding !== null ? `กำลังจับช่วงถือโน้ต ตั้งแต่ ${fmt(state.openHolding)}` : `ช่วงถือโน้ต ${state.holding.length} ช่วง`;
-  const arr = points(), cur = spanAt(arr, video.currentTime);
-  $("rows").innerHTML = arr.map((p, i) => `<tr class="${i === cur ? "cur" : ""}">
-      <td class="t"><a href="#" data-seek="${p.t}">${fmt(p.t)}</a>
-        <button data-nudge="${i}" data-d="-0.1">−</button><button data-nudge="${i}" data-d="0.1">+</button></td>
-      <td><select data-label="${i}">${def.labels.map((l) => `<option ${l === p.label ? "selected" : ""}>${l}</option>`).join("")}</select></td>
-      <td><input type="checkbox" data-amb="${i}" ${p.ambiguous ? "checked" : ""}></td>
-      <td><button data-del="${i}">ลบ</button></td></tr>`).join("");
-  $("rows").querySelectorAll("[data-seek]").forEach((a) => a.onclick = (e) => { e.preventDefault(); video.currentTime = Number(a.dataset.seek); });
-  $("rows").querySelectorAll("[data-nudge]").forEach((b) => b.onclick = () => {
-    const p = arr[Number(b.dataset.nudge)]; p.t = Math.max(0, Math.round((p.t + Number(b.dataset.d)) * 10) / 10);
-    sortPts(arr); save(); render(); });
-  $("rows").querySelectorAll("[data-label]").forEach((s) => s.onchange = () => { arr[Number(s.dataset.label)].label = s.value; save(); render(); });
-  $("rows").querySelectorAll("[data-amb]").forEach((c) => c.onchange = () => { arr[Number(c.dataset.amb)].ambiguous = c.checked; save(); render(); });
-  $("rows").querySelectorAll("[data-del]").forEach((b) => b.onclick = () => { arr.splice(Number(b.dataset.del), 1); save(); render(); });
-  const problems = checks();
-  $("checks").innerHTML = problems.length ? problems.map((p) => `<div class="warn">• ${p}</div>`).join("")
-                                          : (state.duration ? `<div class="ok">พร้อมบันทึกไฟล์ส่งงาน</div>` : "");
+  const inKit = mode === "kit", practice = state.blind === PRACTICE_ID;
+  $("pickFolder").classList.remove("primary");
+  $("backToKit").hidden = !kit || inKit;
+  $("practice").hidden = !kit || practice;
+  $("exportKit").hidden = !inKit;
+  $("clipNav").hidden = !inKit;
+
+  const assigned = kit ? kitDrafts() : [];
+  const count = assigned.filter(ready).length;
+  $("progress").textContent = kit ? kit.annotator + " · " + count + " จาก " + assigned.length + " คลิปพร้อมส่ง"
+    : state.annotator + " · เปิดคลิปเดียว";
+  $("exportKit").disabled = count !== assigned.length || !mediaReady;
+  const index = assigned.indexOf(state) + 1;
+  if (inKit) {
+    const firstPending = assigned.findIndex(d => !ready(d));
+    $("clipPicker").replaceChildren(...assigned.map((d, i) => {
+      const option = new Option((i + 1) + ". " + d.blind + (ready(d) ? " · พร้อมส่ง" : ""), d.blind);
+      option.disabled = firstPending >= 0 && i > firstPending && !ready(d) && d !== state;
+      option.selected = d === state;
+      return option;
+    }));
+  }
+  $("clipName").textContent = practice ? "คลิปฝึก" : (inKit ? "คลิป " + index + " · " : "") + state.blind;
+  $("round").textContent = layer === HAND ? "รอบ 1 · ดูมือ" : "รอบ 2 · ดูการมอง";
+  for (const [id, pass] of [["layerN1", HAND], ["layerN2", LOOK]]) {
+    $(id).textContent = (pass === HAND ? "1. มือ" : "2. การมอง") + (state.reviewed[pass] ? " ✓" : "");
+    $(id).setAttribute("aria-pressed", String(layer === pass));
+    $(id).disabled = !mediaReady;
+  }
+  document.querySelectorAll(".label-button").forEach((button, i) => {
+    button.querySelector("span").textContent = LAYERS[layer].th[i];
+    button.disabled = !mediaReady;
+  });
+
+  if ($("edit").open) renderRows();
+  $("holding").firstElementChild.textContent = state.openHolding === null ? "เริ่มถือโน้ต" : "จบช่วงถือโน้ต";
+  message("hnState", state.openHolding === null
+    ? (state.holding.length ? "ช่วงถือโน้ต " + state.holding.length + " ช่วง" : "")
+    : "เริ่มถือโน้ตที่ " + fmt(state.openHolding));
   $("work").textContent = fmtWork(state.work);
-  drawTimeline();
+  const issue = mediaReady ? problems(state, layer)[0] : (mediaError
+    ? "เปิดวิดีโอไม่ได้ ลองเลือกโฟลเดอร์หรือไฟล์ใหม่" : "กำลังเปิดวิดีโอ");
+  const handPending = layer === LOOK && !state.reviewed[HAND];
+  message("checks", issue ?? (handPending ? "กลับไปยืนยันรอบมือก่อน" : ""));
+  const complete = ready(state);
+  $("advance").textContent = complete ? "คลิปนี้พร้อมส่ง"
+    : layer === HAND ? (state.reviewed[LOOK] ? "ยืนยันรอบมือ" : "จบรอบมือ ไปต่อรอบการมอง")
+    : inKit && assigned.length - count > 1 ? "ตรวจแล้ว ไปคลิปถัดไป" : "ตรวจแล้ว ยืนยันคลิปนี้";
+  $("advance").disabled = !!issue || complete || handPending;
+  $("export").disabled = !mediaReady || !complete;
+  $("undo").disabled = !mediaReady || !lastChange;
+  for (const id of ["play", "back", "forward", "rate", "seek", "smallBack", "smallForward", "holding", "lag"]) {
+    $(id).disabled = !mediaReady;
+  }
+  updateFrame();
 }
 
-function drawTimeline() {
-  const W = canvas.width, H = canvas.height;
-  ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = "#eeeeea"; ctx.fillRect(0, 0, W, H);
-  if (state && state.duration) {
-    const d = state.duration, x = (t) => t / d * W;
-    const rows = [["N1_function", 4, 34], ["N2_direction", 42, 34]];
-    for (const [l, y, h] of rows) {
-      const arr = state.layers[l];
-      arr.forEach((p, i) => {
-        const end = i + 1 < arr.length ? arr[i + 1].t : d;
-        ctx.fillStyle = HEX[LAYERS[l].labels.indexOf(p.label)];
-        ctx.globalAlpha = p.ambiguous ? 0.45 : 1; ctx.fillRect(x(p.t), y, Math.max(1, x(end) - x(p.t)), h); ctx.globalAlpha = 1;
-      });
-      if (l === layer) { ctx.strokeStyle = "#2823ef"; ctx.lineWidth = 2; ctx.strokeRect(1, y, W - 2, h); }
-    }
-    ctx.fillStyle = "#f2b705";
-    state.holding.forEach(([a, b]) => ctx.fillRect(x(a), 80, x(b) - x(a), 12));
-    if (state.openHolding !== null) ctx.fillRect(x(state.openHolding), 80, Math.max(2, x(video.currentTime) - x(state.openHolding)), 12);
-    ctx.fillStyle = "#000"; ctx.fillRect(x(video.currentTime) - 1, 0, 2, H);
+for (const [i, color] of COLORS.entries()) {
+  const button = document.createElement("button");
+  button.className = "label-button";
+  button.setAttribute("aria-keyshortcuts", String(i + 1));
+  const key = document.createElement("kbd");
+  key.style.background = color;
+  key.textContent = String(i + 1);
+  button.append(key, document.createElement("span"));
+  button.onclick = event => {
+    setLabel(i);
+    if (event.detail) $("workspace").focus({ preventScroll: true });
+  };
+  $("keys").append(button);
+}
+
+function renderRows() {
+  const arr = points(), definition = LAYERS[layer];
+  const focused = document.activeElement?.id;
+  // The values rendered here are numeric timestamps and the fixed label vocabulary.
+  $("rows").innerHTML = arr.map((p, i) => '<tr><td><button id="seek-' + i + '" data-seek="' + i + '">' +
+    fmt(p.t) + '</button></td><td><select id="label-' + i + '" aria-label="ป้ายช่วง ' + fmt(p.t) + '" data-label="' + i + '">' +
+    definition.labels.map((label, index) => '<option value="' + label + '"' + (label === p.label ? " selected" : "") +
+      ">" + definition.th[index] + "</option>").join("") +
+    '</select></td><td><input type="checkbox" id="amb-' + i + '" aria-label="ไม่แน่ใจช่วง ' + fmt(p.t) +
+    '" data-ambiguous="' + i + '"' + (p.ambiguous ? " checked" : "") + '></td><td><div class="row">' +
+    '<button id="less-' + i + '" aria-label="เลื่อนขอบย้อนหลัง 0.1 วินาที" data-nudge="' + i + '" data-delta="-0.1">−</button>' +
+    '<button id="more-' + i + '" aria-label="เลื่อนขอบเดินหน้า 0.1 วินาที" data-nudge="' + i + '" data-delta="0.1">+</button>' +
+    '<button id="delete-' + i + '" data-delete="' + i + '">ลบ</button></div></td></tr>').join("");
+  if (focused && $("rows").contains($(focused))) $(focused).focus();
+  $("holdingRows").replaceChildren(...state.holding.map(([start, end], index) => {
+    const group = document.createElement("div");
+    group.className = "row";
+    const jump = document.createElement("button"), remove = document.createElement("button");
+    jump.textContent = "ถือโน้ต " + fmt(start) + "–" + fmt(end);
+    jump.onclick = () => seek(start);
+    remove.textContent = "ลบช่วง";
+    remove.setAttribute("aria-label", "ลบช่วงถือโน้ต " + fmt(start) + "–" + fmt(end));
+    remove.onclick = () => {
+      if (mediaReady) {
+        change(HAND, () => state.holding.splice(index, 1));
+        $("edit").querySelector("summary").focus();
+      }
+    };
+    group.append(jump, remove);
+    return group;
+  }));
+}
+$("edit").ontoggle = () => { if (state && $("edit").open) { renderRows(); updateFrame(); } };
+$("rows").onclick = event => {
+  const button = event.target.closest("button");
+  if (!button || !mediaReady) return;
+  const { seek: index, nudge, delta, delete: removed } = button.dataset;
+  const arr = points();
+  if (index !== undefined) seek(arr[Number(index)].t);
+  if (removed !== undefined) deletePoint(Number(removed));
+  if (nudge !== undefined) {
+    const i = Number(nudge);
+    const t = Math.round((arr[i].t + Number(delta)) * 10) / 10;
+    const prior = arr[i - 1]?.t, next = arr[i + 1]?.t ?? state.duration;
+    if (t < 0 || t >= next || (i ? t <= prior : t > 0.1)) return;
+    change(layer, () => { arr[i].t = t; });
   }
-  $("time").textContent = `${fmt(video.currentTime || 0)} / ${fmt(state && state.duration ? state.duration : 0)}`;
+};
+$("rows").onchange = event => {
+  if (!mediaReady) return;
+  const { label, ambiguous } = event.target.dataset;
+  if (label !== undefined) change(layer, () => { points()[Number(label)].label = event.target.value; });
+  if (ambiguous !== undefined) toggleAmbiguous(Number(ambiguous));
+};
+
+function updateFrame() {
+  if (!state) return;
+  const currentTime = mediaReady ? video.currentTime : 0;
+  const i = spanAt(points(), currentTime), point = points()[i];
+  const def = LAYERS[layer];
+  $("current").textContent = point && mediaReady
+    ? "ป้ายปัจจุบัน · " + def.th[def.labels.indexOf(point.label)] + (point.ambiguous ? " · ไม่แน่ใจ" : "")
+    : "เลือกป้ายแรกที่วินาที 0";
+  $("ambiguous").disabled = !mediaReady || i < 0;
+  $("ambiguous").setAttribute("aria-pressed", String(!!point?.ambiguous));
+  $("time").textContent = fmt(currentTime) + " / " + fmt(mediaReady ? state.duration : 0);
+  $("seek").max = mediaReady ? state.duration : 0;
+  $("seek").value = currentTime;
+  $("play").textContent = video.paused ? "เล่น" : "หยุด";
+  if ($("edit").open) Array.from($("rows").rows).forEach((row, n) => row.classList.toggle("current", i === n));
+  drawTimeline(currentTime);
+}
+
+function drawTimeline(currentTime) {
+  const w = canvas.width, h = canvas.height;
+  ctx.fillStyle = "#eeeee9";
+  ctx.fillRect(0, 0, w, h);
+  if (!mediaReady) return;
+  const d = state.duration, x = t => t / d * w;
+  for (const [pass, y] of [[HAND, 1], [LOOK, 27]]) {
+    const arr = state.layers[pass];
+    arr.forEach((point, index) => {
+      ctx.fillStyle = COLORS[LAYERS[pass].labels.indexOf(point.label)];
+      ctx.globalAlpha = point.ambiguous ? 0.45 : 1;
+      ctx.fillRect(x(point.t), y, Math.max(1, x((arr[index + 1]?.t ?? d) - point.t)), 23);
+    });
+    ctx.globalAlpha = 1;
+    if (pass === layer) {
+      ctx.strokeStyle = "#2823ef";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, y, w - 2, 23);
+    }
+  }
+  ctx.fillStyle = "#ad7900";
+  for (const [start, end] of state.holding) ctx.fillRect(x(start), 54, x(end - start), 12);
+  if (state.openHolding !== null) ctx.fillRect(x(state.openHolding), 54, Math.max(2, x(currentTime - state.openHolding)), 12);
+  ctx.fillStyle = "#191919";
+  ctx.fillRect(x(currentTime) - 1, 0, 2, h);
+}
+
+function jsonName(d) { return d.annotator + "_" + d.blind + ".json"; }
+function keylog(d) {
+  return JSON.stringify({
+    format: FORMAT, annotator_id: d.annotator, blind_id: d.blind,
+    media_duration_s: d.duration, manual_version: MANUAL_VERSION, created_at: d.created_at,
+    saved_at: new Date().toISOString(), work_seconds: d.work, layers: d.layers, holding_notes: d.holding,
+  }, null, 1);
+}
+
+function download(blob, name) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
 
 $("export").onclick = () => {
-  if (!state || !state.duration) return;
-  const problems = checks();
-  if (problems.length && !confirm("ยังมีเรื่องที่ต้องแก้:\n" + problems.join("\n") + "\n\nบันทึกไฟล์ทั้งที่ยังไม่ครบหรือไม่?")) return;
-  const out = { format: FORMAT, annotator_id: state.annotator, blind_id: state.blind,
-                media_duration_s: Math.round(state.duration * 1000) / 1000, manual_version: MANUAL_VERSION,
-                created_at: state.created_at, saved_at: new Date().toISOString(), work_seconds: state.work,
-                layers: state.layers, holding_notes: state.holding };
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: "application/json" }));
-  a.download = `${state.annotator}_${state.blind}.json`;
-  a.click();
+  if (mediaReady && ready(state)) download(new Blob([keylog(state)], { type: "application/json" }), jsonName(state));
 };
-$("reset").onclick = () => {
-  if (!state || !confirm(`ล้างป้ายทั้งหมดของ ${state.blind}?`)) return;
-  store(() => localStorage.removeItem(key()));
-  state = null; start();
+$("exportKit").onclick = () => {
+  if (mode !== "kit" || !mediaReady) return;
+  const assigned = kitDrafts();
+  if (assigned.every(ready)) download(zipJson(assigned), kit.annotator + "_pilot_N1N2.zip");
 };
+
+// Store-only ZIP with flat ASCII filenames derived from the assigned clip IDs.
+function zipJson(assigned) {
+  const encoder = new TextEncoder();
+  const local = [], directory = [];
+  let offset = 0, directoryLength = 0;
+  for (const draft of assigned) {
+    const name = encoder.encode(jsonName(draft)), data = encoder.encode(keylog(draft));
+    const crc = crc32(data);
+    const file = new Uint8Array(30 + name.length);
+    const entry = new Uint8Array(46 + name.length);
+    const fh = new DataView(file.buffer), ch = new DataView(entry.buffer);
+    fh.setUint32(0, 0x04034b50, true);
+    fh.setUint16(4, 20, true);
+    fh.setUint16(12, 33, true); // DOS date: 1980-01-01
+    fh.setUint32(14, crc, true);
+    fh.setUint32(18, data.length, true);
+    fh.setUint32(22, data.length, true);
+    fh.setUint16(26, name.length, true);
+    file.set(name, 30);
+
+    ch.setUint32(0, 0x02014b50, true);
+    ch.setUint16(4, 20, true);
+    ch.setUint16(6, 20, true);
+    ch.setUint16(14, 33, true);
+    ch.setUint32(16, crc, true);
+    ch.setUint32(20, data.length, true);
+    ch.setUint32(24, data.length, true);
+    ch.setUint16(28, name.length, true);
+    ch.setUint32(42, offset, true);
+    entry.set(name, 46);
+    local.push(file, data);
+    directory.push(entry);
+    offset += file.length + data.length;
+    directoryLength += entry.length;
+  }
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, assigned.length, true);
+  end.setUint16(10, assigned.length, true);
+  end.setUint32(12, directoryLength, true);
+  end.setUint32(16, offset, true);
+  return new Blob([...local, ...directory, end.buffer], { type: "application/zip" });
+}
+
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
 </script>
 </body>
 </html>
