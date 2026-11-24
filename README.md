@@ -6,7 +6,7 @@
 
 **สถานะงานวิจัย N1/N2 (22 พ.ย. 2569, D-067 — OWNER_APPROVED / ADVISOR_APPROVED):** ล็อกขอบเขต (Scope Freeze v1.0) สำหรับออกแบบ N1/N2 ใหม่เป็นแบบจำลองจำแนกพฤติกรรมมือและทิศทางการมองเทียบแนวกล้อง — **ยังไม่ได้ implement** ระบบที่ทำงานอยู่ยังวัด N1/N2 แบบเดิม (Spec v2.4) · คู่มือติดป้าย โปรโตคอลการทดลอง และแบบฟอร์มผู้เชี่ยวชาญอยู่ใน [research/](research/README.md)
 
-**สถานะ (15 พ.ย. 2569, D-050):** เพิ่มบัญชีผู้ใช้ + โหมดทดลองใช้, กราฟเรดาร์ 8 เกณฑ์, S3 เสียงเติมและคำติดปาก, Coach ที่รู้บริบทหัวข้อ และชุดติดตั้ง Cloud ([PILOT_RUNBOOK.md](PILOT_RUNBOOK.md) — ยังไม่ได้เปิดบริการจริง) · ครบ 8 เกณฑ์ + ชุดสถิติ `eval/` + โหมด Pilot ([PILOT.md](PILOT.md)) · ใช้งานผ่านเบราว์เซอร์ได้ครบวงจร — สร้างรอบซ้อม (เลือกแม่แบบการนำเสนอได้) → PDF → แก้/ยืนยันหัวข้อ → อัด/อัปโหลดวิดีโอ → คิว → worker วิเคราะห์ 8 เกณฑ์จริง → หน้าผล (AI Coach ที่ตรวจเวลากับหลักฐาน, แถบระดับ 4 ช่องพร้อมคำอธิบาย, แถบเวลาหลักฐาน, บทพูดที่กดแล้ววิดีโอเลื่อนไป) → ประวัติพร้อมตารางแนวโน้มผลการฝึกซ้อมข้ามรอบ · Result Contract 1.3
+**สถานะ (24 พ.ย. 2569):** เปิดบริการจริงแล้วที่ https://www.promptpres.app ตั้งแต่ D-062 (Vercel + Supabase + Modal, branch `main`) · หน้าเว็บดีไซน์ V2 อยู่บน branch `dev` ที่พรีวิว https://dev.promptpres.app (D-070, ใช้ backend ชุดเดียวกัน รอเจ้าของตรวจก่อนรวมเข้า `main`) · D-050: บัญชีผู้ใช้ + โหมดทดลองใช้, กราฟเรดาร์ 8 เกณฑ์, S3 เสียงเติมและคำติดปาก, Coach ที่รู้บริบทหัวข้อ และชุดติดตั้ง Cloud ([DEPLOY_RUNBOOK.md](DEPLOY_RUNBOOK.md), [PILOT_RUNBOOK.md](PILOT_RUNBOOK.md)) · ครบ 8 เกณฑ์ + ชุดสถิติ `eval/` + โหมด Pilot ([PILOT.md](PILOT.md)) · ใช้งานผ่านเบราว์เซอร์ได้ครบวงจร — สร้างรอบซ้อม (เลือกแม่แบบการนำเสนอได้) → PDF → แก้/ยืนยันหัวข้อ → อัด/อัปโหลดวิดีโอ → คิว → worker วิเคราะห์ 8 เกณฑ์จริง → หน้าผล (AI Coach ที่ตรวจเวลากับหลักฐาน, แถบระดับ 4 ช่องพร้อมคำอธิบาย, แถบเวลาหลักฐาน, บทพูดที่กดแล้ววิดีโอเลื่อนไป) → ประวัติพร้อมตารางแนวโน้มผลการฝึกซ้อมข้ามรอบ · Result Contract 1.3
 
 ## รันในเครื่อง (Windows, ไม่ต้องใช้ Docker)
 
@@ -22,7 +22,7 @@ python dev.py
 |---|---|---|
 | API | `uvicorn api.app.main:app` (พอร์ต 8000, เอกสาร `/docs`) | รับไฟล์, ดึงหัวข้อจาก PDF, เก็บสถานะ, ส่งผล |
 | web | `npm run dev` (พอร์ต 5173) | หน้าเว็บ |
-| worker | `python -m worker.runner` | หยิบรอบซ้อมที่รอคิวมาวิเคราะห์ทีละรอบ (คลิป 1 นาที ≈ 2 นาทีบน GTX 1650) |
+| worker | `python -m worker.runner` | หยิบรอบซ้อมที่รอคิวมาวิเคราะห์ทีละรอบ (ใช้เวลาราว 1.34 เท่าของความยาวคลิปบน GTX 1650 — ชุด SC02 8 คลิป ใน [PERFORMANCE.md](PERFORMANCE.md); คลิปสั้นช้ากว่าต่อวินาทีเล็กน้อย) |
 
 ต้องมี: FFmpeg, โมเดลใน `models/` (Whisper large-v3, MediaPipe face/hand/pose), และ `.env` ที่ตั้ง `OPENROUTER_API_KEY` กับ `OPENROUTER_MODEL` (ดู `.env.example`) — ถ้าไม่มี key ระบบยังวิเคราะห์ได้ 6 เกณฑ์ ส่วน C1 C2 จะ "วิเคราะห์ไม่ได้" พร้อมเหตุผล
 `python dev.py --no-worker` = เปิดแค่ API + เว็บ (เครื่องที่ไม่มีโมเดล)
@@ -35,7 +35,7 @@ python dev.py
 docker compose up --build -d     # API + หน้าเว็บที่ build แล้ว (127.0.0.1:8000), PostgreSQL, worker GPU
 ```
 
-เริ่มจาก [คู่มือเปิด Cloud และ smoke test](DEPLOY_RUNBOOK.md) สำหรับบริการจริง: หน้าเว็บบน Vercel (`https://promptpres.app`), PostgreSQL บน Supabase, API บน Modal CPU และการวิเคราะห์บน Modal GPU T4 ที่เปิดเฉพาะเมื่อมีงาน (`deploy_modal.py`, `web/vercel.json`) หรือ Docker Compose บน VM เดียว (PostgreSQL + HTTPS reverse proxy) · ขั้นตอนสำรองและค่าใช้จ่าย: [PILOT_RUNBOOK.md](PILOT_RUNBOOK.md)
+เริ่มจาก [คู่มือเปิด Cloud และ smoke test](DEPLOY_RUNBOOK.md) สำหรับบริการจริง: หน้าเว็บบน Vercel (`https://www.promptpres.app`; `promptpres.app` ส่งต่อมาที่นี่), PostgreSQL บน Supabase, API บน Modal CPU และการวิเคราะห์บน Modal GPU T4 ที่เปิดเฉพาะเมื่อมีงาน (`deploy_modal.py`, `web/vercel.json`) หรือ Docker Compose บน VM เดียว (PostgreSQL + HTTPS reverse proxy) · ขั้นตอนสำรองและค่าใช้จ่าย: [PILOT_RUNBOOK.md](PILOT_RUNBOOK.md)
 
 ## คิวงานทำงานอย่างไร
 

@@ -1,10 +1,10 @@
 ---
 doc: research/README
-version: v1.0
-date: 2026-11-22
+version: v1.1
+date: 2026-11-24
 status: OWNER_APPROVED / ADVISOR_APPROVED
-decisions: D-067
-implementation: TARGET DESIGN — nothing in this folder is implemented in the pipeline yet
+decisions: D-067, D-069
+implementation: TARGET DESIGN — nothing in this folder is implemented in the production pipeline; research tools only
 owner_approval: approved 2026-11-22
 advisor_approval: approved 2026-11-22 (project title unchanged)
 ---
@@ -29,13 +29,15 @@ a production fallback for the target design (see `SCOPE_FREEZE_V1.md` §6).
 | [EXPERT_MICROVALIDATION_V1.md](EXPERT_MICROVALIDATION_V1.md) | IOC addendum + blind forced-choice clip review (10–15 min) |
 | [schemas/n1_n2_labels_v1.schema.json](schemas/n1_n2_labels_v1.schema.json) | One annotation record (JSON Schema 2020-12) |
 | [manifests/pilot_manifest_TEMPLATE.csv](manifests/pilot_manifest_TEMPLATE.csv) | Column template with one invented row. The real 15-item pilot manifest is **private research data outside git** |
-| [tests/test_n1_n2_label_schema.py](tests/test_n1_n2_label_schema.py) | Schema test matrix: `python -m pytest research/tests -q` |
+| [tests/](tests/) | All research tests (schema matrix, validator, ELAN and keylog converters, pilot intake, masked media, agreement report, extractor v2, model experiment): `python -m pytest research/tests -q`, also run in CI |
 | [validate_labels.py](validate_labels.py) | Phase 2 semantic validator (LABEL_PROVENANCE_V1 §6): time order, media and source times, accepted, consensus, immutability, coverage, audit pairs |
 | [labeler/index.html](labeler/index.html) | D-069 offline labeller: load one assigned folder, review N1 then N2 per clip and download a ZIP of individual keylogs (CSP `default-src 'none'`) |
 | [keylog_to_records.py](keylog_to_records.py) | D-069: labeller `.json` → JSONL records (same as the ELAN converter), contiguous spans, short spans merged, optional `--manifest` validation and `--times` work minutes |
+| [pilot_intake.py](pilot_intake.py) | D-069: checks the three pilot ZIPs (A1–A3, 15 keylogs each, durations vs the private manifest), converts and validates them and writes the private agreement report |
 | [elan_to_records.py](elan_to_records.py) | Phase 2: ELAN `.eaf` → JSONL records (GOLD independent), then the validator; also writes the template |
 | [elan/n1_n2_template_v1.etf](elan/n1_n2_template_v1.etf) | ELAN template generated from `elan_to_records.py` (tiers and vocabularies = the schema label sets) |
 | [features/README.md](features/README.md) | Phase 2 local extractor v2: per-frame feature table on a 10 fps grid, column list, versions (draft, locked before the first outer LOSO run) |
+| [model/README.md](model/README.md) | D-069: speaker-disjoint (nested LOSO) experiment runner, baselines and report; verified on synthetic data only (`python -m research.model --smoke`, gates `synthetic_only`); deps `model/requirements.txt` |
 | [make_masked_media.py](make_masked_media.py) | Phase 2 custodian tool: cuts `<blind_id>.mp4` copies (no metadata) and writes the private manifest with `source_offset_s` |
 | [agreement_report.py](agreement_report.py) | Phase 2: spans → 0.5 s bins, Fleiss/Cohen κ, confusion matrices and class coverage per layer (EXPERIMENT_PROTOCOL_V1 §4.3–§4.5) |
 | [forms/expert_items_v1.csv](forms/expert_items_v1.csv) | 16 expert item slots (segments chosen after the pilot) |

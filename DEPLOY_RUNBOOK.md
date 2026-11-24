@@ -4,6 +4,8 @@
 
 ### ก. Vercel + Supabase + Modal (D-062) — PowerShell 7
 
+> **คำเตือน: เว็บจริง (`main`) และพรีวิว (`dev`, `dev.promptpres.app`) ใช้ backend Modal + Supabase ชุดเดียวกัน** `modal deploy deploy_modal.py` จากโค้ดที่ checkout อยู่จะเปลี่ยน API และ worker ของ**เว็บจริงด้วย**ทันที · ห้าม `modal deploy` จาก branch `dev` ก่อนรวม `dev` เข้า `main` · deploy Modal จาก `main` เท่านั้น (หลังรวมและผ่าน CI)
+
 สถาปัตยกรรม: หน้าเว็บอยู่บน Vercel (`https://promptpres.app` ส่งต่อไป `https://www.promptpres.app`; ที่อยู่เดิม `https://promptpres.vercel.app` ยังใช้ได้, rewrite `/api/*` ไป Modal) ฐานข้อมูล Supabase PostgreSQL ภูมิภาค `us-east-1` ผ่าน Session Pooler พอร์ต 5432 และ Modal สองชั้น: `web` (CPU 1 ตัว, us-east, scale to zero) รับคำขอ API ชิ้นอัปโหลด 8 MB และเสิร์ฟวิดีโอ ส่วน `Analyser` (GPU T4) เปิดเฉพาะเมื่อมีงานวิเคราะห์แล้วปิดเองหลังว่าง 60 วินาที ไฟล์เก็บใน Modal Volume v2 สองชุด: `promptpres-models` (น้ำหนักโมเดล) และ `promptpres-media` (เฉพาะ `playback.mp4` ≤480p กับไฟล์ JSON ขนาดเล็กของแต่ละรอบ) ชั้น CPU ไม่ mount `promptpres-media` และไม่เรียก `volume.reload()` แต่อ่าน/เขียนผ่าน API ของ Volume
 
 `.env` ในโฟลเดอร์ repo ต้องมี `DATABASE_URL` (Supabase Session Pooler, `?sslmode=require`) `PROMPTPRES_SESSION_SECRET` และ `OPENROUTER_API_KEY` สคริปต์ secret อ่านค่าจากไฟล์โดยตรงและไม่พิมพ์ค่าใด ๆ ออกจอ
@@ -13,37 +15,31 @@ python -m pip install modal
 modal setup
 modal volume create promptpres-models --version 2
 modal volume create promptpres-media --version 2
-& ./tools/set_modal_secret.ps1 -Origin "https://www.promptpres.app,https://promptpres.app,https://promptpres.vercel.app" -Replace
+& ./tools/set_modal_secret.ps1 -Origin "https://www.promptpres.app,https://promptpres.app,https://promptpres.vercel.app,https://dev.promptpres.app" -Replace
 $env:PYTHONUTF8 = '1'
 modal deploy deploy_modal.py
 modal run deploy_modal.py::download_models
 ```
 
-นำ URL ของฟังก์ชัน `web` จากผล `modal deploy` (รูป `https://<workspace>--promptpres-web.us-east.modal.run`) ไปใส่ใน `web/vercel.json` (rewrite `/api/:path*`) และตั้งเป็น direct origin แล้ว deploy ใหม่:
+นำ URL ของฟังก์ชัน `web` จากผล `modal deploy` (รูป `https://<workspace>--promptpres-web.us-east.modal.run`) ไปใส่ใน `web/vercel.json` (rewrite `/api/:path*`) และตั้งเป็น direct origin แล้ว deploy Modal ใหม่ หน้าเว็บขึ้นเองเมื่อ push ขึ้น `main` (Vercel deploy จาก GitHub, ดูหัวข้อถัดไป):
 
 ```powershell
 $PT_DIRECT = (Read-Host 'Modal web URL').TrimEnd('/')
-& ./tools/set_modal_secret.ps1 -Origin "https://www.promptpres.app,https://promptpres.app,https://promptpres.vercel.app" -DirectOrigin $PT_DIRECT -Replace
+& ./tools/set_modal_secret.ps1 -Origin "https://www.promptpres.app,https://promptpres.app,https://promptpres.vercel.app,https://dev.promptpres.app" -DirectOrigin $PT_DIRECT -Replace
 modal deploy deploy_modal.py
-Push-Location web
-npm ci
-vercel link --yes --project promptpres
-vercel pull --yes --environment=production
-vercel build --prod
-vercel deploy --prebuilt --prod
-Pop-Location
+git push origin main        # Vercel builds and deploys Production from GitHub
 python deploy_smoke.py https://www.promptpres.app --direct $PT_DIRECT
 ```
 
-**23 พ.ย. 2569: repo เปิดเป็นสาธารณะแล้ว → Vercel deploy จาก GitHub เองอีกครั้ง** (push ขึ้น `main` = deploy Production; `60f08c9` deploy ผ่าน Git สำเร็จ) · ไม่ต้องรันสคริปต์ด้านล่างตามปกติ เก็บไว้ใช้เมื่อ Git deployment ใช้ไม่ได้ · ก่อน commit ทุกครั้ง: repo สาธารณะ ห้ามมี `.env` วิดีโอ ข้อมูลผู้ทดลอง manifest/ป้าย/answer key จริง
+**ทางปกติ: Vercel deploy จาก GitHub** (repo เปิดเป็นสาธารณะ 23 พ.ย. 2569; `60f08c9` deploy ผ่าน Git สำเร็จ) push ขึ้น `main` = deploy Production · push ขึ้น `dev` = Preview ที่ `dev.promptpres.app` · ไม่ต้องรัน Vercel CLI ตามปกติ · ก่อน commit ทุกครั้ง: repo สาธารณะ ห้ามมี `.env` วิดีโอ ข้อมูลผู้ทดลอง manifest/ป้าย/answer key จริง
 
 (สำรอง) **deploy หน้าเว็บด้วย CLI** — ตอน repo `MUSULabs/promptpres` เป็น private ขององค์กร แพ็กเกจ Vercel Hobby จึงไม่ deploy จาก GitHub อีก (สถานะ Vercel บน commit ขึ้น failure: "Cannot deploy from a private GitHub organization repository on the Hobby plan") และ `vercel build` บน Windows ล้มเพราะสร้าง symlink ไม่ได้ · หลัง push ขึ้น `main` แล้วให้รัน `./tools/deploy_web.ps1` จากรากของ repo: สคริปต์ยอม deploy เฉพาะเมื่อ HEAD = `origin/main` และไม่มีงานค้าง เขียน `.vercelignore` ชั่วคราวที่ราก ให้ส่งขึ้นเฉพาะ `web/` (ไม่มี `data/`, `models/`, `.env`, โค้ด Python) แล้ว `vercel deploy --prod` ให้ Vercel build แบบเดียวกับ Git deployment (ครั้งแรก 23 พ.ย.: ส่ง 63 ไฟล์ build 6 วินาที alias `www.promptpres.app`) · ตรวจต่อด้วย `python deploy_smoke.py https://www.promptpres.app --direct <Modal>` · Modal ยัง deploy แยกด้วย `modal deploy deploy_modal.py`
 
 D-065 (ใช้อีกครั้งตั้งแต่ 23 พ.ย.): โปรเจกต์ Vercel เชื่อม GitHub `MUSULabs/promptpres` (Root Directory = `web`) ทุก push ขึ้น `main` deploy ขึ้น Production เอง · `web/vercel.json` ติดตั้งด้วย `npm ci` (Vite รุ่นใน `package-lock.json`) และ build ด้วย `npx --no-install vite build` (ไม่ดาวน์โหลด Vite รุ่นอื่น; `tsc` ตรวจใน CI เพราะอ่าน `contracts/` นอก `web/`) · `web/.vercelignore` เป็นรายการไฟล์ที่ไม่ส่งเท่านั้น ห้ามใช้รูปแบบ `/*` แล้วยกเว้นทีละไฟล์ เพราะ Git deployment อ่านไฟล์นี้จากรากของ repo จึงลบ `web/` ทั้งโฟลเดอร์ ดูผล build ด้วย `vercel ls promptpres` และ `vercel inspect <url> --logs`
 
-ใช้ `vercel deploy --prebuilt` เพื่อส่งเฉพาะไฟล์ที่ build แล้ว (ไม่ส่ง `.env` หรือ `data/`) หากเพิ่มโดเมนอื่นในภายหลัง ให้ใส่เป็นรายการคั่นด้วยจุลภาคใน `-Origin` โดยรายการแรกเป็นที่อยู่หลัก ทุกรายการผ่านการตรวจ Origin และ CORS
+(สำรองสุดท้าย) `vercel build --prod` แล้ว `vercel deploy --prebuilt --prod` ใน `web/` (หลัง `vercel link --yes --project promptpres` และ `vercel pull --yes --environment=production`) ส่งเฉพาะไฟล์ที่ build แล้ว (ไม่ส่ง `.env` หรือ `data/`) แต่**ใช้บน Windows ไม่ได้** เพราะ `vercel build` สร้าง symlink ไม่ได้ (ดูย่อหน้าสำรองด้านบน) ใช้ได้เฉพาะบน Linux/macOS/WSL · หากเพิ่มโดเมนอื่นในภายหลัง ให้ใส่เป็นรายการคั่นด้วยจุลภาคใน `-Origin` โดยรายการแรกเป็นที่อยู่หลัก ทุกรายการผ่านการตรวจ Origin และ CORS
 
-โดเมนจริง (23 พ.ย. 2569): `promptpres.app` บน Vercel ส่งต่อ (308) ไป `https://www.promptpres.app` เบราว์เซอร์จึงส่ง Origin เป็น `www` · ต้องมีครบทั้ง `https://www.promptpres.app`, `https://promptpres.app` และ `https://promptpres.vercel.app` ใน `-Origin` ไม่อย่างนั้นการเข้าสู่ระบบและทุกคำขอเขียนจะได้ 403 "คำขอต้องมาจากหน้าเว็บ PromptPre's" · เปลี่ยน secret แล้วต้อง `modal deploy deploy_modal.py` เพื่อให้เครื่องที่รันอยู่ได้ค่าใหม่
+โดเมนจริง (23 พ.ย. 2569): `promptpres.app` บน Vercel ส่งต่อ (308) ไป `https://www.promptpres.app` เบราว์เซอร์จึงส่ง Origin เป็น `www` · ต้องมีครบทั้ง `https://www.promptpres.app`, `https://promptpres.app`, `https://promptpres.vercel.app` และ `https://dev.promptpres.app` (พรีวิว D-070) ใน `-Origin` ไม่อย่างนั้นการเข้าสู่ระบบและทุกคำขอเขียนจะได้ 403 "คำขอต้องมาจากหน้าเว็บ PromptPre's" · เปลี่ยน secret แล้วต้อง `modal deploy deploy_modal.py` เพื่อให้เครื่องที่รันอยู่ได้ค่าใหม่
 
 **พรีวิว `dev.promptpres.app` (24 พ.ย. 2569, D-070):** branch `dev` ขึ้นเป็น Vercel Preview ที่โดเมน `dev.promptpres.app` (Vercel → Settings → Domains ผูกกับ Git branch `dev` + CNAME `dev` ที่ DNS) ใช้ backend ชุดเดียวกับเว็บจริง (Modal + Supabase เดียวกัน) · `-Origin` มี 4 ที่อยู่:
 

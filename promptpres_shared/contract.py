@@ -1,4 +1,4 @@
-"""Pydantic model of the Result Contract v1.3 (Spec v2.3, D-046 + D-050: 8 criteria in 4 skills, thesis codes).
+"""Pydantic model of the Result Contract v1.3 (Spec v2.4, D-046 + D-050: 8 criteria in 4 skills, thesis codes).
 
 1.2 = 1.1 + coach item `kind` (strength / focus / plan); results stored as 1.1 are upgraded on read
 (`upgrade_result`). 1.3 = 1.2 + optional evidence `label` (S3: the sound or verbal tic that was found).

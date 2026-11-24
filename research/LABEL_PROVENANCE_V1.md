@@ -117,6 +117,10 @@ tests in `tests/test_validate_labels.py`) must pass before any pilot label is ac
 How it is run (repository root; real labels, manifest and hash file stay in `Data/Research_Private/`):
 
 ```
+# main path (D-069): keylogs from the offline labeller
+python -m research.pilot_intake A1_pilot_N1N2.zip A2_pilot_N1N2.zip A3_pilot_N1N2.zip --manifest <private manifest> --out data/research/pilot
+python -m research.keylog_to_records A1_PV01.json ... -o labels.jsonl --manifest <private manifest> --times <private times.csv>
+# fallback: ELAN
 python -m research.elan_to_records A1_PV01-03.eaf ... -o labels.jsonl --manifest <private manifest>
 python -m research.validate_labels labels.jsonl --manifest <private manifest> --hashes <private hashes.json> --record-hashes
 ```

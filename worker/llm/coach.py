@@ -5,7 +5,8 @@
    + หัวข้อ/ลำดับตามแผนและที่พูด/C2/quote และบทพูดเฉพาะช่วงหลักฐาน (ยาวไม่เกิน snippet_max_chars, D-050)
    ไม่ส่งวิดีโอและไม่ส่งบทพูดทั้งหมด; ข้อมูลที่ไม่มีส่งเป็น missing_text
    หลักฐานแต่ละช่วงเขียนเป็น [m:ss] (ปัดเศษวินาทีลง) ให้ LLM คัดลอกตรงตัว
-2. LLM (prompt coach-v2, temperature 0, JSON) ตอบ 3 ส่วน: strengths / focus / plan
+2. LLM (ไฟล์ prompt coach-v2 + coach.speech_guidance = revision coach-v2-speech-v1 ที่บันทึกในผล
+   จาก pipeline-v0.yaml coach.prompt_revision, temperature 0, JSON) ตอบ 3 ส่วน: strengths / focus / plan
 3. verify() — Evidence Verification Guard: ไม่เชื่อ LLM ข้อใดไม่ผ่าน = ทิ้งโค้ชทั้งก้อน (coach = null)
    - จำนวนข้อ: น้อยกว่าขั้นต่ำ = ไม่ผ่าน; เกินจำนวนสูงสุด = ตัดข้อท้าย ๆ ออกและนับใน hidden_count
      (พบจริง 15 พ.ย.: gemini-2.5-flash-lite ตอบจุดแข็ง 6 ข้อเมื่อมี 6 เกณฑ์ระดับ 4) ข้อที่เหลือยังตรวจครบทุกกฎ
@@ -16,6 +17,8 @@
    - เวลาที่เขียนแบบไม่มีวงเล็บ (เช่น 1:05) ตรวจย้อนไม่ได้ -> ไม่ผ่าน
    - ห้ามมีวลีใน banned_phrases (คะแนนรวม เกรด ไม่ผ่าน ... อารมณ์ สบตา) และข้อความยาวไม่เกิน max_text_chars
    - โค้ชไม่เปลี่ยนระดับของการ์ดใด ๆ
+   หลังผ่าน guard ข้อความจุดแข็ง S1-S3 ถูกเขียนใหม่จากค่าที่วัดได้ตามแม่แบบใน feedback-v0.yaml
+   speech_coach_strengths (promptpres_shared/speech_feedback.py) และไม่มีเวลาอ้างอิง (cite_s = [])
 4. cache: coach.json เก็บ cache_key = sha256(model, prompt, ค่าตั้ง, ข้อมูลที่ส่ง) ถ้า key เดิมใช้ผลเดิม
 config: pipeline-v0.yaml coach.* · ใช้ llm.* เดียวกับ C2
 """
@@ -31,7 +34,7 @@ from promptpres_shared.contract import ALL_CODES
 from promptpres_shared.json_files import atomic_json, read_json
 from promptpres_shared.speech_feedback import ground_speech_strengths
 
-PROMPT = "coach-v2"   # D-064: v1 named the banned word itself and let the model cite targets as [m:ss]
+PROMPT = "coach-v2"   # prompt FILE (D-064); the recorded revision is spec["prompt_revision"] = coach-v2-speech-v1
 CLOCK = re.compile(r"\[(\d{1,2}):([0-5]\d)\]")            # [1:05] and [01:05]
 BARE_CLOCK = re.compile(r"(?<![\[\d])\d{1,2}:[0-5]\d(?![\]\d])")   # 1:05 written without brackets
 LIMITS = {"strengths": (0, 3), "focus": (1, 2), "plan": (1, 3)}

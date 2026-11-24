@@ -1,4 +1,4 @@
-// TypeScript mirror of contracts/result.schema.json (contract_version 1.3, Spec v2.3, D-046 + D-050: 8 criteria, thesis codes).
+// TypeScript mirror of contracts/result.schema.json (contract_version 1.3, Spec v2.4, D-046 + D-050: 8 criteria, thesis codes).
 export type CriterionCode = "C1" | "C2" | "S1" | "S2" | "S3" | "N1" | "N2" | "T1";
 export type Skill = "content" | "speech" | "body" | "time";
 export type SessionStatus = "queued" | "processing" | "done" | "failed";

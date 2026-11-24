@@ -1,4 +1,4 @@
-# Thresholds v0 — draft values (Spec v2.3, 8 criteria). Never hard-code thresholds in Python.
+# Thresholds v0 — draft values (Spec v2.4, 8 criteria). Never hard-code thresholds in Python.
 # Source of the numbers: rubric v0.9 sent to 5 experts = vault Tools/ioc_docs/content_v0_9.py (D-050: S3 also
 # counts contextual verbal tics, on-screen names of N1/N2 changed). The numbers are the same as the earlier drafts
 # v0.7-v0.8, so web/src/trend.ts shows v0.7-v0.9 levels together in the trend table.

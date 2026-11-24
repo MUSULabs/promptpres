@@ -3,13 +3,13 @@ doc: research/EXPERIMENT_PROTOCOL_V1
 version: v1.2 (D-069 fast track, 23 Nov 2026; v1.1 = Phase 1.2 + 1.2a corrections within D-067)
 date: 2026-11-23
 status: OWNER_APPROVED / ADVISOR_APPROVED
-decisions: D-067
-implementation: TARGET DESIGN — no extractor v2, features, labels or models exist yet
+decisions: D-067, D-069
+implementation: TARGET DESIGN — extractor v2 (`research/features/`, v2.0.0) and its feature tables exist for all 216 SC02 clips (kept outside git); the experiment runner `research/model/` exists but is verified on synthetic data only (gates `synthetic_only`); no GOLD labels or trained models exist yet
 owner_approval: approved 2026-11-22
 advisor_approval: approved 2026-11-22 (project title unchanged)
 ---
 
-# Experiment protocol v1.1 — N1/N2 (speaker-disjoint)
+# Experiment protocol v1.2 — N1/N2 (speaker-disjoint)
 
 Tags used below: **[SRC]** supported by a verified source (vault `SOURCE_TABLE.md`) · **[DES]** project design decision · **[PILOT]** value pending the annotation pilot · **[EXPERT]** value pending expert review.
 

@@ -1,5 +1,5 @@
 # Template feedback v0.3 — speech wording limited to measured values; not yet reviewed by the IOC experts
-# (the IOC covers the 8 criteria and their bands, not these texts). Spec v2.3, 8 criteria.
+# (the IOC covers the 8 criteria and their bands, not these texts). Spec v2.4, 8 criteria.
 # The web shows these texts by feedback_id. Edit wording here; no re-analysis needed
 # Stored snapshots retain original copy. The result page uses the current speech wording for older rounds too.
 # Each text = what the measured value shows + one concrete thing to change in the next rehearsal.
