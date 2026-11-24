@@ -253,7 +253,7 @@ test("coach times, timeline markers and transcript phrases seek the video", asyn
   await handNote.getByRole("button", { name: "ไปยังเวลา 0:02 ที่โค้ชอ้าง" }).click();
   await expect.poll(now).toBeGreaterThanOrEqual(2);
 
-  await expect(page.getByRole("region", { name: "สิ่งที่ทำได้ดี" })).toContainText("ความเร็วการพูดอยู่ในช่วงแนะนำตลอด");
+  await expect(page.getByRole("region", { name: "สิ่งที่ทำได้ดี" })).toContainText("ระบบวัดอัตราการพูดเฉลี่ยได้ 4.8 พยางค์ต่อวินาที");
   await expect(page.getByRole("region", { name: "เป้าหมายรอบถัดไป" })).toContainText("ซ้อมช่วงเปลี่ยนหัวข้ออีก 2 รอบ");
   now = await videoClock(page);
   await pauseItem.getByRole("button", { name: "ไปยังเวลา 0:02 ที่โค้ชอ้าง" }).press("Enter");
@@ -281,7 +281,7 @@ test("cards show a 4-step level band and a plain-language reading", async ({ pag
   const cards = page.locator("[data-criterion]");
   await expect(cards.getByRole("img", { name: "ระดับ 3 จาก 4" })).toHaveCount(4);
   await expect(cards.getByRole("img", { name: "ระดับ 1 จาก 4" })).toHaveCount(1);
-  await expect(card(page, "S1").locator("[data-reading]")).toContainText("ความเร็วพอดี · อยู่ในช่วงแนะนำ");
+  await expect(card(page, "S1").locator("[data-reading]")).toContainText("อัตราการพูดเฉลี่ย · อยู่ในช่วงของรูบริก");
   await expect(card(page, "C1").locator("[data-reading]")).toContainText("เรียงตามแผนเกือบทั้งหมด");
   const s1 = await openCard(page, "S1");
   await expect(s1.locator("[data-feedback]")).not.toContainText("[ร่าง");

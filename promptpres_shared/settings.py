@@ -112,6 +112,10 @@ def load_thresholds(path: str | Path | None = None) -> dict:
     return yaml.safe_load(Path(path).read_text(encoding="utf-8"))
 
 
+def feedback_config() -> dict:
+    return load_yaml("PROMPTPRES_FEEDBACK", "feedback-v0.yaml") or {}
+
+
 def analysis_settings() -> dict:
     return {"pipeline": pipeline_config(), "thresholds": load_thresholds(),
-            "feedback": load_yaml("PROMPTPRES_FEEDBACK", "feedback-v0.yaml")["feedback"]}
+            "feedback": feedback_config()["feedback"]}

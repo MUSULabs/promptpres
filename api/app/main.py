@@ -27,7 +27,6 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
-import yaml
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -37,9 +36,10 @@ from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from promptpres_shared import storage, store
-from promptpres_shared.contract import CONTRACT_VERSION, Result, validate_result
-from promptpres_shared.settings import (data_root, llm_enabled, load_thresholds, pilot_mode, pipeline_config,
-                                        storage_config)
+from promptpres_shared.contract import CONTRACT_VERSION, CoachItem, Result, validate_result
+from promptpres_shared.settings import (data_root, feedback_config, llm_enabled, load_thresholds, pilot_mode,
+                                        pipeline_config, storage_config)
+from promptpres_shared.speech_feedback import SPEECH_CODES, ground_speech_strengths
 from promptpres_shared.transcript import build_transcript
 
 from .auth import AuthBoundary, direct_origin, grant, public_origins, required as auth_required, router as auth_router
@@ -48,10 +48,8 @@ from .uploads import check_pdf, check_queue, release, router as uploads_router
 
 REPO = store.REPO
 MOCK_DIR = REPO / "contracts" / "mocks"
-CONFIG_DIR = REPO / "config"
 UPLOAD_DIR = Path(os.environ.get("PROMPTPRES_UPLOADS", data_root() / "uploads"))
 RUNS_DIR = Path(os.environ.get("PROMPTPRES_RUNS", REPO / "data" / "runs"))
-FEEDBACK_FILE = os.environ.get("PROMPTPRES_FEEDBACK", "feedback-v0.yaml")
 # Local-only sample video for the mock result pages (never committed). Points at any mp4 on disk.
 MOCK_VIDEO = os.environ.get("PROMPTPRES_MOCK_VIDEO")
 
@@ -171,15 +169,10 @@ def health() -> dict:
     return {"ok": True, "contract_version": CONTRACT_VERSION}
 
 
-def _feedback_config() -> dict:
-    return yaml.safe_load((CONFIG_DIR / FEEDBACK_FILE).read_text(encoding="utf-8")) or {}
-
-
-def _criteria_rows(criteria: dict) -> dict[str, dict]:
+def _criteria_rows(criteria: dict, interpret: dict) -> dict[str, dict]:
     """Card metadata per criterion: level keys, band direction and bounds (thresholds yaml, read-only),
     and the plain-language reading (feedback yaml `interpret`, D-046). The web never computes a level;
     it only places the level the worker gave on a 4-step band and words it."""
-    interpret = _feedback_config().get("interpret") or {}
     return {code: {"scored_values": list(spec.get("scored_values") or []),
                    "direction": spec.get("direction"),
                    "levels": {str(level): bounds for level, bounds in (spec.get("levels") or {}).items()},
@@ -193,13 +186,13 @@ def criteria_meta() -> dict[str, dict]:
 
     Every other key in Result.values is supporting info and is shown apart on the card (D-028).
     """
-    return _criteria_rows(thresholds().get("criteria") or {})
+    return _criteria_rows(thresholds().get("criteria") or {}, feedback_config().get("interpret") or {})
 
 
 @app.get("/api/feedback")
 def feedback() -> dict[str, str]:
     """Template feedback texts keyed by feedback_id (config/feedback-*.yaml)."""
-    return {k: v for k, v in (_feedback_config().get("feedback") or {}).items()}
+    return feedback_config().get("feedback") or {}
 
 
 # --------------------------------------------------------------------------- sessions
@@ -390,7 +383,13 @@ def get_result(request: Request, session_id: str) -> Result:
         stored = store.get_result(session_id)
         if stored:
             result = validate_result(stored)
-            return result.model_copy(update={"video_url": video_link(request, session_id, result.video_url)})
+            coach = result.coach
+            if coach:
+                items = ground_speech_strengths([item.model_dump() for item in coach.items],
+                                                {card.code: card.values for card in result.criteria})
+                coach = coach.model_copy(update={"items": [CoachItem.model_validate(item) for item in items]})
+            return result.model_copy(update={"video_url": video_link(request, session_id, result.video_url),
+                                             "coach": coach})
     failed = s["status"] == "failed"
     return Result(
         contract_version=CONTRACT_VERSION, session_id=session_id,
@@ -422,8 +421,12 @@ def result_metadata(request: Request, session_id: str) -> dict:
     try:
         snapshot = _run_json(session_id, "snapshot.json")
         if snapshot["config"] == result["versions"]["config"]:
-            return {"criteria": _criteria_rows(snapshot["thresholds"]["criteria"]),
-                    "feedback": snapshot["feedback"]}
+            wording = feedback_config()
+            saved_feedback = snapshot["feedback"]
+            speech_feedback = {key: text for key, text in wording["feedback"].items()
+                               if key in saved_feedback and key.partition("_")[0] in SPEECH_CODES}
+            return {"criteria": _criteria_rows(snapshot["thresholds"]["criteria"], wording.get("interpret") or {}),
+                    "feedback": saved_feedback | speech_feedback}
     except (OSError, ValueError, TypeError, KeyError):
         pass
     return {"criteria": None, "feedback": None}

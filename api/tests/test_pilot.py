@@ -115,8 +115,40 @@ def test_metadata_is_tied_to_stored_result(tmp_path):
         assert client.get(url).json() == {"criteria": None, "feedback": None}
         snapshot = main.RUNS_DIR / sid / "snapshot.json"
         snapshot.parent.mkdir(parents=True)
-        snapshot.write_text(json.dumps({"config": result["versions"]["config"], "feedback": {"C1_L4": "old"},
+        snapshot.write_text(json.dumps({"config": result["versions"]["config"],
+                                        "feedback": {"C1_L4": "old", "S3_L4": "การพูดฟังลื่นไหล"},
                                         "thresholds": {"criteria": {"C1": {"scored_values": ["kendall_tau"]}}}}))
         response = client.get(url).json()
-        assert response["feedback"] == {"C1_L4": "old"}
+        assert response["feedback"]["C1_L4"] == "old"
+        assert "บทถอดเสียง" in response["feedback"]["S3_L4"]
         assert response["criteria"]["C1"]["scored_values"] == ["kendall_tau"]
+        assert json.loads(snapshot.read_text())["feedback"]["S3_L4"] == "การพูดฟังลื่นไหล"
+
+
+def test_saved_speech_coach_strengths_show_only_measured_values():
+    with TestClient(main.app) as client:
+        sid = client.post("/api/sessions").json()["session_id"]
+        saved = json.loads((main.REPO / "contracts/mocks/result_ok.json").read_text(encoding="utf-8"))
+        values = {"S1": {"syllables_per_s": 4.21}, "S2": {"long_pauses": 1, "max_pause_s": 2.18},
+                  "S3": {"text_fillers": 0, "acoustic_candidates": 6}}
+        for criterion in saved["criteria"]:
+            if criterion["code"] in values:
+                criterion.update(status="ok", level=4, reason=None, values=values[criterion["code"]],
+                                 feedback_id=f'{criterion["code"]}_L4')
+        strengths = [
+            {"kind": "strength", "code": "S1", "text": "มีความเร็วสม่ำเสมอ", "cite_s": []},
+            {"kind": "strength", "code": "S2", "text": "การพูดต่อเนื่องดี", "cite_s": [202.75]},
+            {"kind": "strength", "code": "S3", "text": "ไม่มีการใช้เสียงเติมหรือคำติดปาก", "cite_s": []},
+            {"kind": "strength", "code": "C1", "text": "ลำดับตามแผน", "cite_s": []},
+        ]
+        saved["coach"] = {"status": "ok", "items": strengths, "hidden_count": 0}
+        store.finish(sid, saved | {"session_id": sid})
+
+        shown = client.get(f"/api/sessions/{sid}/result").json()
+        items = shown["coach"]["items"]
+        assert "4.21 พยางค์ต่อวินาที" in items[0]["text"] and "สม่ำเสมอ" not in items[0]["text"]
+        assert "1 ครั้ง" in items[1]["text"] and "2.18 วินาที" in items[1]["text"] and not items[1]["cite_s"]
+        assert "บทถอดเสียงได้ 0 ครั้ง" in items[2]["text"]
+        assert items[3] == strengths[3] and store.get_result(sid)["coach"]["items"] == strengths
+        stored = main.validate_result(store.get_result(sid)).model_dump(mode="json")
+        assert shown["criteria"] == stored["criteria"]

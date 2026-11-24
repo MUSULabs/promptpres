@@ -29,6 +29,7 @@ from pathlib import Path
 from promptpres_shared import llm_client as client
 from promptpres_shared.contract import ALL_CODES
 from promptpres_shared.json_files import atomic_json, read_json
+from promptpres_shared.speech_feedback import ground_speech_strengths
 
 PROMPT = "coach-v2"   # D-064: v1 named the banned word itself and let the model cite targets as [m:ss]
 CLOCK = re.compile(r"\[(\d{1,2}):([0-5]\d)\]")            # [1:05] and [01:05]
@@ -116,7 +117,7 @@ def verify(answer: dict, criteria: list[dict], duration_s: float, spec: dict) ->
         dropped += max(len(entries) - high, 0)
         for entry in entries[:high]:
             items.append(_check_item(entry, section, by_code, spans, all_spans, duration_s, tol, max_chars, banned))
-    return items, dropped
+    return ground_speech_strengths(items, {c["code"]: c["values"] for c in criteria}), dropped
 
 
 def _check_text(text: str, section: str, max_chars: int, banned: list[str]) -> None:
@@ -180,11 +181,13 @@ def generate(criteria: list[dict], topics: list[dict], duration_s: float | None,
     model = client.model_name()
     system, version = client.load_prompt(PROMPT)
     version = spec.get("prompt_revision", version)
+    if speech_guidance := spec.get("speech_guidance"):
+        system += "\n\n" + speech_guidance
     key = cache_key(model, system, spec, payload)
     if reuse and out_json is not None:
         old = _read_cache(Path(out_json), key)
         if old is not None:
-            return old
+            return old | {"items": ground_speech_strengths(old["items"], {c["code"]: c["values"] for c in criteria})}
     answer, meta = client.chat_json(system, "RESULT\n" + json.dumps(payload, ensure_ascii=False), purpose="coach")
     items, hidden = verify(answer, criteria, float(duration_s), spec)
     result = {"model": model, "prompt": version, "cache_key": key, "usage": [meta], "raw": answer,

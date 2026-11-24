@@ -43,6 +43,16 @@ def test_valid_answer_becomes_contract_items():
     assert all(CoachItem.model_validate(i) for i in items)
 
 
+def test_speech_strength_uses_measured_transcript_count():
+    cards = [c if c["code"] != "S3" else c | {"level": 4, "values": {"text_fillers": 0, "acoustic_candidates": 6}}
+             for c in CARDS]
+    proposed = answer(strengths=[{"code": "S3", "text": "ไม่มีการใช้เสียงเติมและการพูดฟังลื่นไหล"}])
+    items, hidden = coach.verify(proposed, cards, 150.0, SPEC)
+    assert hidden == 0
+    assert "บทถอดเสียงได้ 0 ครั้ง" in items[0]["text"]
+    assert "ลื่นไหล" not in items[0]["text"]
+
+
 def test_input_with_missing_transcript_has_empty_snippets():
     payload = coach.build_input(CARDS, [{"id": "H01", "order": 1, "title": "ที่มา", "coverage": "clear"}], 150.0, 900.0, SPEC)
     blob = json.dumps(payload, ensure_ascii=False)
@@ -107,11 +117,12 @@ def test_generate_caches_and_rejects(tmp_path, monkeypatch):
     def fake(system, user, *, purpose):
         calls.append(purpose)
         assert user.startswith("RESULT") and "coach" == purpose
+        assert SPEC["speech_guidance"].strip() in system
         return answer(), {"model": "vendor/model-a"}
     monkeypatch.setattr(client, "model_name", lambda: "vendor/model-a")
     monkeypatch.setattr(client, "chat_json", fake)
     out = coach.generate(CARDS, [], 150.0, 900.0, tmp_path / "coach.json", SPEC)
-    assert out["prompt"] == "coach-v2" and not out["cached"] and len(out["items"]) == 4 and out["hidden"] == 0
+    assert out["prompt"] == "coach-v2-speech-v1" and not out["cached"] and len(out["items"]) == 4 and out["hidden"] == 0
     again = coach.generate(CARDS, [], 150.0, 900.0, tmp_path / "coach.json", SPEC)
     assert again["cached"] and calls == ["coach"]
     with pytest.raises(coach.CoachRejected, match="ไม่มีเกณฑ์ที่วิเคราะห์ได้"):

@@ -80,7 +80,7 @@ def test_done_result_has_8_real_cards(tmp_path, fakes):
     assert all(c["status"] == "ok" for c in res["criteria"]), [(c["code"], c["reason"]) for c in res["criteria"]]
     assert by["C2"]["values"]["coverage_clear_pct"] == 100.0 and by["C1"]["values"]["kendall_tau"] == 1.0
     assert [t["first_mention_s"] for t in res["topics"]] == [2.0, 15.5, 33.0, 48.5]
-    assert res["versions"]["llm"] == "vendor/model-a" and res["versions"]["prompt"] == "coverage-v1 + coach-v2"
+    assert res["versions"]["llm"] == "vendor/model-a" and res["versions"]["prompt"] == "coverage-v1 + coach-v2-speech-v1"
     assert res["coach"]["status"] == "ok" and {i["kind"] for i in res["coach"]["items"]} == {"strength", "focus", "plan"}
     assert by["N1"]["values"]["max_still_s"] > 60 and by["N2"]["values"]["front_pct"] == 100.0
     assert by["S3"]["values"]["fillers"] == 0 and (tmp_path / "s1" / "fillers.json").exists()
@@ -95,7 +95,7 @@ def test_without_topics_content_cards_are_unanalyzable_and_no_content_llm_call(t
     by = {c["code"]: c for c in res["criteria"]}
     assert all(by[c]["status"] == "unanalyzable" for c in ("C1", "C2")) and "หัวข้อ" in by["C2"]["reason"]
     assert res["topics"] == [] and LLM_CALLS == ["coach"]           # the coach reads the other 6 cards
-    assert res["versions"]["prompt"] == "coach-v2" and res["coach"]["status"] == "ok"
+    assert res["versions"]["prompt"] == "coach-v2-speech-v1" and res["coach"]["status"] == "ok"
 
 
 def test_coach_off_when_llm_not_approved_in_pilot(tmp_path, fakes, monkeypatch):

@@ -683,7 +683,7 @@ function CardViz({ c, result, seek }: { c: Criterion; result: Result; seek: Seek
     case "C2": return result.topics.length ? <CoverageDonut topics={result.topics} size={104} /> : null;
     case "S1": { const band = meta.S1?.levels?.["4"]?.syllables_per_s as [number, number] | undefined; return band ? <SpeedRuler value={c.values.syllables_per_s ?? 0} band={band} /> : null; }
     case "S2": case "S3": return <div><MomentStrip evidence={c.evidence} duration={d} onSeek={seek ?? undefined} />
-      <p className="mt-1.5 text-xs text-muted">{c.code === "S2" ? `${num(c.values.long_pauses_per_min)} ครั้ง/นาที · นานสุด ${num(c.values.max_pause_s)} วินาที` : `${num(c.values.fillers_per_min)} ครั้ง/นาที`}{seek ? " · กดแถบเพื่อดูช่วงนั้น" : ""}</p></div>;
+      <p className="mt-1.5 text-xs text-muted">{c.code === "S2" ? `${num(c.values.long_pauses_per_min)} ครั้ง/นาที · นานสุด ${num(c.values.max_pause_s)} วินาที` : `${num(c.values.fillers_per_min)} ครั้ง/นาที จากบทถอดเสียง`}{seek && c.evidence.length > 0 ? " · กดแถบเพื่อดูช่วงนั้น" : ""}</p></div>;
     case "N1": return <div><MomentStrip evidence={c.evidence} duration={d} onSeek={seek ?? undefined} />
       <p className="mt-1.5 text-xs text-muted">ช่วงมือนิ่งต่อเนื่อง {num(c.values.long_still_per_min)} ครั้ง/นาที · นานสุด {num(c.values.max_still_s)} วินาที</p></div>;
     case "N2": return <HeadShare c={c} />;

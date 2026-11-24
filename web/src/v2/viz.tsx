@@ -151,7 +151,7 @@ export function TimeGauge({ span, target, bands, className }: { span: number; ta
   </div>;
 }
 
-/** S1: speaking rate on a 2–8 syllables/s ruler with the recommended band highlighted. */
+/** S1: speaking rate on a 2–8 syllables/s ruler with the rubric band highlighted. */
 export function SpeedRuler({ value, band, className }: { value: number; band: [number, number]; className?: string }) {
   const min = 2, max = 8, pct = (v: number) => ((Math.max(min, Math.min(max, v)) - min) / (max - min)) * 100;
   return <div className={cn("pt-8", className)}>
@@ -163,7 +163,7 @@ export function SpeedRuler({ value, band, className }: { value: number; band: [n
         <span className="h-6 w-0.5 rounded-full bg-navy" />
       </motion.div>
     </div>
-    <div className="mt-1.5 flex justify-between text-[11px] text-faint"><span>ช้า</span><span>ช่วงแนะนำ {band[0]}–{band[1]} พยางค์/วินาที</span><span>เร็ว</span></div>
+    <div className="mt-1.5 flex justify-between text-[11px] text-faint"><span>ช้า</span><span>ช่วงของรูบริก {band[0]}–{band[1]} พยางค์/วินาที</span><span>เร็ว</span></div>
   </div>;
 }
 

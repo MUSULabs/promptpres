@@ -60,7 +60,13 @@ coach:                              # D-046 evidence-grounded AI coach (worker/l
   enabled: true
   snippet_max_chars: 80             # D-050: transcript text sent per evidence span (characters)
   topic_quote_max_chars: 160        # D-050: verified C2 quote sent per topic (characters)
-  prompt_revision: coach-v2         # recorded in the result and part of the cache key (D-064; was coach-v1-d050)
+  prompt_revision: coach-v2-speech-v1  # coach-v2 plus speech_guidance; recorded in results and cache keys
+  speech_guidance: |
+    ผลด้านการพูดให้อธิบายเฉพาะค่าที่วัดได้ แล้วแยกข้อเสนอฝึกออกจากผลวัด
+    S1 อ้างอัตราการพูดเฉลี่ยจาก syllables_per_s หรือช่วงเร็วและช้าที่มีหลักฐาน ค่าเฉลี่ยบอกอัตราของทั้งรอบ
+    S2 อ้างจำนวนช่วงหยุดยาวจาก long_pauses และเวลาที่นานที่สุดจาก max_pause_s
+    S3 อ้างจำนวนที่ระบบนับจากบทถอดเสียงด้วย text_fillers รวมถึงเมื่อได้ 0 ครั้ง ส่วน acoustic_candidates เป็นเพียงช่วงที่อาจคล้ายเสียงเติม
+    ใช้ค่าทั้งสามเกณฑ์เป็นข้อมูลเฉพาะด้าน คำชมและคำแนะนำให้ผูกกับตัวเลขหรือช่วงที่ตรวจพบในเกณฑ์นั้น
   missing_text: ไม่มีข้อมูล            # sent in place of anything the run does not have (never an empty string)
   coverage_labels: {clear: อธิบายชัดเจน, brief: กล่าวถึงบางส่วน, not_mentioned: ไม่ได้กล่าวถึง}
   max_evidence_per_criterion: 5     # DUMMY_VALUE: evidence spans per criterion shown to the LLM (and allowed as citations)
