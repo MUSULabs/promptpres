@@ -9,7 +9,12 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from promptpres_shared.json_files import atomic_json
-from research.agreement_report import build_report, read_manifest, write_csv, write_report
+from research.agreement_report import (
+    build_report,
+    read_manifest,
+    write_csv,
+    write_report,
+)
 from research.keylog_to_records import parse_keylog, records_from_keylog
 from research.validate_labels import EDGE_TOL_S, load_manifest, record_hashes, validate
 

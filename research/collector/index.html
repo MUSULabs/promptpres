@@ -1,0 +1,1164 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src blob: mediastream:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:">
+<title>เครื่องอัด D-071</title>
+<!--
+  D-071 offline recorder (research/collector/index.html). One page, no network.
+  Structure follows the advisor's CBMI GT Controller: a take is a list of timed steps {code, th, ms}; a
+  transition pause (default 3 s, never a label) comes before each step; a beep marks every cue; onset/offset
+  of every step is logged in video time (seconds from the MediaRecorder start event); state is checkpointed
+  in IndexedDB after every step so the page can resume after a crash (the interrupted take is redone).
+  Export per speaker: video/<id>_<take>_<nn>.webm, steps.csv, markers.csv, session.json.
+  Intake: python -m research.collector_intake <id>_D071.zip
+-->
+<style>
+  :root { color-scheme:light; --bg:#f6f6f4; --ink:#20201e; --muted:#575752; --line:#d9d9d2;
+          --accent:#2823ef; --lime:#c6f432; --active:#eeedff; --warning:#9d281e; --ok:#1d6b35; --stage:#12121a; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; color:var(--ink); background:var(--bg); font:16px/1.5 "Prompt","Leelawadee UI","Tahoma",sans-serif; }
+  header, main { max-width:1440px; margin:auto; padding:12px clamp(12px,3vw,32px); }
+  h1, h2, h3, p { margin:0; }
+  h1 { font-size:1.35rem; } h2 { font-size:1.1rem; } h3 { font-size:1rem; }
+  button, input, select, textarea { font:inherit; }
+  button, select, input[type=text], input[type=number], textarea { border:1px solid var(--line); border-radius:7px; background:#fff; color:inherit; padding:5px 10px; min-height:38px; }
+  button { cursor:pointer; }
+  button:disabled { cursor:default; color:var(--muted); background:var(--bg); opacity:.74; }
+  .primary:not(:disabled) { background:var(--accent); border-color:var(--accent); color:white; }
+  .danger:not(:disabled) { border-color:var(--warning); color:var(--warning); }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .bar { justify-content:space-between; }
+  .stack { display:grid; gap:10px; }
+  .muted { color:var(--muted); font-size:.875rem; }
+  .panel { min-width:0; background:white; border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .notice { color:var(--warning); overflow-wrap:anywhere; }
+  .ok { color:var(--ok); }
+  .testmode { background:#9d281e; color:white; text-align:center; padding:4px; font-weight:600; }
+  label.field { display:grid; gap:2px; }
+  #setup { max-width:720px; margin:clamp(12px,4vh,40px) auto; }
+  fieldset { border:1px solid var(--line); border-radius:8px; padding:8px 12px; margin:0; }
+  legend { padding:0 4px; }
+  .two { display:grid; grid-template-columns:minmax(0,3fr) minmax(280px,2fr); gap:12px; align-items:start; }
+  .preview { position:relative; aspect-ratio:16/9; width:100%; background:#151515; border-radius:8px; overflow:hidden; }
+  .preview video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; transform:scaleX(-1); }
+  .preview video.playback { transform:none; }
+  .preview svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .meter { display:grid; grid-template-columns:5.5rem 1fr 9rem; gap:8px; align-items:center; font-size:.875rem; }
+  .meter .track { height:10px; background:var(--bg); border-radius:5px; overflow:hidden; border:1px solid var(--line); }
+  .meter .fill { display:block; height:100%; width:0; background:var(--accent); }
+  #recMeters .track { background:#2b2b3a; border-color:#444457; }
+  #recMeters .fill { background:var(--lime); }
+  table { width:100%; border-collapse:collapse; text-align:left; font-size:.9rem; }
+  td, th { padding:5px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr.next { background:var(--active); }
+  .pill { display:inline-block; padding:0 8px; border-radius:20px; font-size:.8rem; border:1px solid var(--line); }
+  .pill.accepted { background:#e2f6d0; border-color:#8fc55a; }
+  .pill.rejected, .pill.interrupted { background:#fbe3df; border-color:#e0a49b; }
+  /* recording stage: the speaker reads it from 2-3 m */
+  #rec { position:fixed; inset:0; background:var(--stage); color:#f3f3f6; display:grid; grid-template-rows:auto 1fr auto; z-index:20; }
+  #rec .top, #rec .bottom { display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; padding:10px clamp(12px,3vw,32px); background:#1c1c27; }
+  #rec .centre { display:grid; place-items:center; text-align:center; padding:12px clamp(16px,5vw,80px); gap:14px; align-content:center; }
+  #recDot { width:14px; height:14px; border-radius:50%; background:#e5484d; display:inline-block; }
+  #cueBadge { font-size:clamp(1rem,2.2vw,1.6rem); font-weight:600; padding:2px 16px; border-radius:30px; background:var(--lime); color:#12121a; }
+  #cueText { font-size:clamp(1.8rem,4.6vw,3.8rem); line-height:1.3; font-weight:600; max-width:26ch; }
+  #cueLeft { font-size:clamp(3rem,9vw,7rem); font-weight:700; font-variant-numeric:tabular-nums; line-height:1; }
+  #cueNext { color:#b9b9c8; font-size:clamp(1rem,1.8vw,1.35rem); }
+  #rec.transition .centre { background:#232347; }
+  #rec.transition #cueBadge { background:#f3f3f6; }
+  #rec .mini { width:min(320px,40vw); }
+  #rec button { background:#2b2b3a; color:#f3f3f6; border-color:#444457; }
+  #rec button.primary { background:var(--accent); border-color:var(--accent); }
+  #countdown { position:fixed; inset:0; display:grid; place-items:center; background:rgba(18,18,26,.92); color:white; font-size:clamp(6rem,20vw,14rem); font-weight:700; z-index:30; }
+  #recMeters .meter { grid-template-columns:4rem 1fr 6.5rem; color:#d6d6e0; }
+  .reviewpoints button[aria-pressed=true] { border-color:var(--ok); color:var(--ok); background:#e8f6ea; }
+  @media(max-width:900px) { .two { grid-template-columns:minmax(0,1fr); } }
+</style>
+</head>
+<body>
+<div id="testBanner" class="testmode" hidden>โหมดทดสอบ (เวลาถูกย่อ) ห้ามใช้เก็บข้อมูลจริง</div>
+<header class="row bar">
+  <div>
+    <h1>เครื่องอัด D-071</h1>
+    <p id="status" class="muted" role="status">ทำงานออฟไลน์บนเครื่องนี้ ไม่มีการส่งข้อมูลออกนอกเครื่อง</p>
+  </div>
+  <p id="who" class="muted"></p>
+</header>
+<main>
+  <p id="notice" class="notice" role="alert" hidden></p>
+
+  <!-- 1. session -->
+  <section id="setup" class="panel stack">
+    <h2>เริ่มผู้พูดคนใหม่</h2>
+    <p class="muted">ใช้รหัสผู้พูดเท่านั้น ห้ามพิมพ์ชื่อจริงในหน้านี้ ใบยินยอมเป็นกระดาษแยก</p>
+    <label class="field">รหัสผู้พูด (N01–N15)
+      <input type="text" id="speaker" autocomplete="off" placeholder="N01" maxlength="3" style="max-width:8rem">
+    </label>
+    <fieldset>
+      <legend>ผู้พูดเป็นสมาชิกทีมโครงงานหรือไม่</legend>
+      <label><input type="radio" name="team" value="no"> ไม่ใช่</label>
+      <label><input type="radio" name="team" value="yes"> ใช่ (สมาชิกทีม)</label>
+    </fieldset>
+    <label><input type="checkbox" id="consent"> ผู้พูดลงนามใบยินยอมกระดาษแล้ว และผู้ดูแลเก็บใบไว้แล้ว</label>
+    <label class="field">ชุดข้อมูล
+      <select id="split" style="max-width:22rem">
+        <option value="main">main · ชุดหลัก N01–N15</option>
+        <option value="pilot">pilot · ซ้อมอัด (ไม่เข้าชุดหลัก)</option>
+        <option value="practice">practice · ทดลองเครื่อง (ไม่ใช้)</option>
+      </select>
+    </label>
+    <div class="row">
+      <label class="muted">พักระหว่างขั้น <input type="number" id="transition" value="3" min="0" max="10" step="1" style="width:4.5rem"> วินาที</label>
+      <label class="muted"><input type="checkbox" id="sound" checked> เสียงบี๊บบอกขั้น</label>
+    </div>
+    <div class="row">
+      <button id="pickFolder">เลือกโฟลเดอร์เก็บงาน (แนะนำ)</button>
+      <span id="folderName" class="muted">ยังไม่เลือก · จะใช้การดาวน์โหลดแทน</span>
+    </div>
+    <button class="primary" id="start">เปิดกล้องและตรวจภาพ</button>
+    <div id="resumeBox" class="stack" hidden>
+      <h3>งานที่ค้างในเบราว์เซอร์นี้</h3>
+      <div id="resumeList" class="stack"></div>
+    </div>
+  </section>
+
+  <!-- 2. camera check + 20 s test record -->
+  <section id="check" class="two" hidden>
+    <div class="panel stack">
+      <div class="preview" id="checkPreview">
+        <video id="checkLive" class="live" muted playsinline autoplay aria-label="ภาพจากกล้อง"></video>
+        <video id="testPlay" class="playback" controls playsinline hidden aria-label="คลิปทดสอบ"></video>
+        <svg class="frame" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
+      </div>
+      <div class="row">
+        <label class="muted"><input type="checkbox" class="frameToggle" checked> แสดงกรอบจัดท่า</label>
+        <span class="muted">ภาพพรีวิวกลับซ้าย-ขวาเหมือนกระจก ไฟล์ที่อัดไม่กลับ</span>
+      </div>
+    </div>
+    <div class="panel stack">
+      <h2>ตรวจกล้อง แสง เสียง</h2>
+      <ul class="muted" style="margin:0;padding-left:1.2rem">
+        <li>ผู้พูดยืน ห่างกล้องราว 2–3 เมตร กล้องระดับอก</li>
+        <li>เห็นตั้งแต่ศีรษะถึงเข่า ศีรษะอยู่ในวงบน เข่าอยู่ใกล้เส้นล่าง</li>
+        <li>ยกมือสองข้างระดับไหล่แล้วยังอยู่ในกรอบเหลือง</li>
+        <li>ไม่มีหน้าต่างสว่างหลังผู้พูด ไม่มีคนอื่นเข้าเฟรม</li>
+      </ul>
+      <div class="meters stack">
+        <div class="meter"><span>แสง</span><span class="track"><span class="fill light"></span></span><span class="lightText">–</span></div>
+        <div class="meter"><span>เสียง</span><span class="track"><span class="fill audio"></span></span><span class="audioText">–</span></div>
+      </div>
+      <table id="settings" aria-label="ค่ากล้องและไมค์ที่ใช้จริง"></table>
+      <button class="primary" id="testRecord">อัดทดสอบ 20 วินาที</button>
+      <p id="testState" class="muted" role="status"></p>
+      <label id="testOkBox" hidden><input type="checkbox" id="testOk"> ดูคลิปทดสอบแล้ว ภาพครบตามกรอบ มือเห็นชัด และได้ยินเสียงชัด</label>
+      <button class="primary" id="toBoard" disabled>ไปหน้ารายการเทก</button>
+    </div>
+  </section>
+
+  <!-- 3. take board -->
+  <section id="board" class="stack" hidden>
+    <div class="panel stack">
+      <div class="row bar">
+        <h2 id="boardTitle">รายการเทก</h2>
+        <div class="row">
+          <button id="recheck">ตรวจกล้องอีกครั้ง</button>
+          <button class="primary" id="export" disabled>ส่งออก ZIP ของผู้พูดนี้</button>
+        </div>
+      </div>
+      <p id="boardHint" class="muted"></p>
+      <table>
+        <thead><tr><th scope="col">ลำดับ</th><th scope="col">เทก</th><th scope="col">สถานะ</th><th scope="col">ไฟล์</th><th scope="col"></th></tr></thead>
+        <tbody id="slots"></tbody>
+      </table>
+      <p id="exportState" class="muted" role="status"></p>
+    </div>
+    <details class="panel">
+      <summary>ประวัติการอัดทั้งหมด (รวมเทกที่อัดใหม่)</summary>
+      <table><thead><tr><th>ไฟล์</th><th>สถานะ</th><th>เหตุผล</th><th>ยาว</th></tr></thead><tbody id="history"></tbody></table>
+    </details>
+    <div class="row">
+      <button id="newSpeaker">กลับไปหน้าเริ่ม</button>
+      <button class="danger" id="wipe">ลบข้อมูลผู้พูดนี้ออกจากเบราว์เซอร์</button>
+    </div>
+  </section>
+
+  <!-- 5. review -->
+  <section id="review" class="two" hidden>
+    <div class="panel stack">
+      <h2 id="reviewTitle"></h2>
+      <div class="preview"><video id="reviewVideo" class="playback" controls playsinline aria-label="คลิปที่เพิ่งอัด"></video></div>
+      <div class="row reviewpoints" aria-label="จุดตรวจ">
+        <button data-point="start" aria-pressed="false">ดูต้นเทก</button>
+        <button data-point="middle" aria-pressed="false">ดูกลางเทก</button>
+        <button data-point="end" aria-pressed="false">ดูท้ายเทก</button>
+      </div>
+      <p class="muted">ต้องกดดูครบ 3 จุดก่อนยืนยัน</p>
+    </div>
+    <div class="panel stack">
+      <h3>ตรวจเทกนี้</h3>
+      <ul class="muted" style="margin:0;padding-left:1.2rem">
+        <li>ผู้พูดทำตามคำสั่งแต่ละขั้น</li>
+        <li>ศีรษะถึงเข่าอยู่ในภาพ มือไม่หลุดเฟรม</li>
+        <li>เสียงชัด ไม่มีเสียงรบกวนหนัก</li>
+      </ul>
+      <div id="markerBox" class="stack"></div>
+      <button class="primary" id="accept" disabled>ใช้เทกนี้</button>
+      <fieldset class="stack">
+        <legend>หรืออัดใหม่</legend>
+        <select id="reason">
+          <option value="">เลือกเหตุผล</option>
+          <option value="not_following">ทำไม่ตรงคำสั่ง</option>
+          <option value="out_of_frame">หลุดกรอบ ศีรษะหรือมือไม่อยู่ในภาพ</option>
+          <option value="audio">เสียงไม่ชัดหรือมีเสียงรบกวน</option>
+          <option value="light_blur">แสงไม่พอหรือภาพเบลอ</option>
+          <option value="intrusion">คนหรือสิ่งของเข้าเฟรม</option>
+          <option value="other">อื่น ๆ (เขียนหมายเหตุ)</option>
+        </select>
+        <input type="text" id="reasonNote" maxlength="200" placeholder="หมายเหตุ (ห้ามใส่ชื่อ)">
+        <button class="danger" id="retake" disabled>อัดเทกนี้ใหม่</button>
+      </fieldset>
+    </div>
+  </section>
+</main>
+
+<!-- 4. recording stage -->
+<section id="rec" hidden aria-label="กำลังอัด">
+  <div class="top">
+    <div class="row"><span id="recDot"></span><strong id="recClip"></strong><span id="recClock">0:00</span></div>
+    <span id="recStep"></span>
+  </div>
+  <div class="centre">
+    <span id="cueBadge"></span>
+    <p id="cueText"></p>
+    <p id="cueLeft"></p>
+    <p id="cueNext"></p>
+  </div>
+  <div class="bottom">
+    <div class="preview mini">
+      <video id="recLive" class="live" muted playsinline autoplay aria-label="ภาพจากกล้อง"></video>
+      <svg class="frame" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
+    </div>
+    <div id="recMeters" class="meters stack" style="min-width:240px;flex:1">
+      <div class="meter"><span>แสง</span><span class="track"><span class="fill light"></span></span><span class="lightText">–</span></div>
+      <div class="meter"><span>เสียง</span><span class="track"><span class="fill audio"></span></span><span class="audioText">–</span></div>
+    </div>
+    <div class="row">
+      <button id="mark" aria-keyshortcuts="M">ทำเครื่องหมาย (M)</button>
+      <button id="endTake" class="primary" hidden>จบเทก</button>
+      <button id="abort">ยกเลิกเทกนี้</button>
+    </div>
+  </div>
+</section>
+<div id="countdown" hidden></div>
+
+<script>
+"use strict";
+const TOOL_VERSION = "promptpres-collector-v1.0";
+const SCENARIO_VERSION = "D071-scenario-v1";
+const SESSION_FORMAT = "promptpres-collector-session-v1";
+const query = new URLSearchParams(location.search);
+// ?time_scale=0.05 shortens every duration for automated tests only. session.json records it and the intake
+// refuses such ZIPs unless --allow-test is given.
+const TIME_SCALE = (() => { const v = Number(query.get("time_scale")); return v > 0 && v < 1 ? v : 1; })();
+const TEST_RECORD_S = 20, COUNTDOWN = 3, TAIL_S = 1;
+// Operator guidance only (not measurement thresholds): mean luma 0-255 and audio level in dBFS.
+const LIGHT_OK = [60, 200], AUDIO_CLIP_DB = -1, AUDIO_QUIET_DB = -50;
+const REQUEST = {
+  video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+  audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 1 } },
+};
+const MIME = ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm"]
+  .find(type => window.MediaRecorder && MediaRecorder.isTypeSupported(type)) || "";
+const SPEAKER_ID = /^N[0-9]{2}$/;
+const $ = id => document.getElementById(id);
+
+// ---------------------------------------------------------------- scenario
+// Layers: N1_function and N2_direction use the label codes of ANNOTATION_MANUAL_N1_N2_V1; S3_voice is the
+// D-071 voice layer (SPEECH / PAUSE / FILLER / CONFUSER). scope "span" = the behaviour lasts the whole step;
+// scope "contains" = the event happens somewhere inside the step and a person marks the exact time later.
+const N1 = "N1_function", N2 = "N2_direction", S3 = "S3_voice";
+const step = (code, layer, variant, th, seconds, more = {}) =>
+  ({ code, layer, variant, th, planned_s: seconds, flags: [], scope: "span", ...more });
+const T1_STEPS = {
+  gesture: step("GESTURE", N1, "free", "พูดเรื่องที่เตรียมมาต่อ และใช้มือประกอบการพูดตามสบาย (ผายมือ ชี้ นับนิ้ว)", 10),
+  rest: step("REST_OR_HOLD", N1, "rest", "พูดต่อ แต่ปล่อยมือพักข้างลำตัวหรือกุมมือหน้าท้อง ไม่ขยับมือ", 10),
+  holding: step("REST_OR_HOLD", N1, "holding", "ถือกระดาษโน้ตนิ่ง ๆ ด้วยสองมือระดับเอว แล้วพูดต่อ ไม่ขยับกระดาษ", 10,
+    { flags: ["holding_notes"], prep: "หยิบกระดาษโน้ตขึ้นมาถือด้วยสองมือ" }),
+  adaptor: step("ADAPTOR_MANIPULATION", N1, "self_or_object", "พูดต่อ พร้อมจับเสื้อ ถูมือ ทัดผม หรือม้วนเล่นกระดาษเป็นระยะ", 10),
+};
+const T2_STEPS = {
+  camera: step("CAMERA_REGION", N2, "camera", "มองกล้อง แล้วพูดเรื่องที่เตรียมมาต่อ", 8),
+  headDown: step("NOTES", N2, "head_down", "ก้มหน้าลงอ่านโน้ตในมือ (ก้มทั้งศีรษะ) แล้วอ่านออกเสียง", 8),
+  eyesDown: step("NOTES", N2, "eyes_down", "หน้าตรงเหมือนเดิม แต่เหลือบตาลงมองโน้ต ไม่ก้มศีรษะ", 8),
+  other: step("OTHER", N2, "side", "หันไปมองด้านข้างหรือจอสไลด์ (ไม่ใช่กล้อง ไม่ใช่โน้ต) แล้วพูดต่อ", 8),
+};
+const contains = { scope: "contains" };
+const T3_STEPS = [
+  step("SPEECH", S3, "normal", "พูดเรื่องที่เตรียมมาด้วยความเร็วปกติ", 10),
+  step("SPEECH", S3, "slow", "พูดต่อ ช้าลงอย่างชัดเจน", 10),
+  step("SPEECH", S3, "fast", "พูดต่อ เร็วขึ้นอย่างชัดเจน แต่ยังฟังรู้เรื่อง", 10),
+  step("PAUSE", S3, "long_2s", "พูดหนึ่งประโยค หยุดเงียบนิ่ง ๆ อย่างน้อย 2 วินาที แล้วพูดต่อ ทำ 2 ครั้ง", 12, contains),
+  step("FILLER", S3, "er", "พูดต่อ และใส่เสียง “เอ่อ” ระหว่างประโยค 2–3 ครั้ง", 10, contains),
+  step("FILLER", S3, "aa", "พูดต่อ และใส่เสียง “อ่า” ระหว่างประโยค 2–3 ครั้ง", 10, contains),
+  step("CONFUSER", S3, "um_ack", "พูดสั้น ๆ แล้วพูด “อืม” แบบรับคำ (เหมือนตอบว่าใช่) 2–3 ครั้ง", 10, contains),
+  step("CONFUSER", S3, "repeat_word", "พูดต่อ โดยพูดคำเดิมซ้ำติดกัน เช่น “ระบบ ระบบ” 2–3 ครั้ง ไม่ใส่เอ่อหรืออ่า", 10, contains),
+  step("CONFUSER", S3, "breath", "พูดต่อ และหายใจเข้าให้ได้ยินชัดระหว่างประโยค 2–3 ครั้ง", 10, contains),
+];
+const TAKES = {
+  T0: { title: "T0 นำเสนอตามธรรมชาติ", reps: 1, shuffle: false,
+        intro: "นำเสนอหัวข้อที่เตรียมมาตามปกติ 2–3 นาที ใช้สไลด์หรือโน้ตได้ ไม่มีคำสั่งระหว่างพูด",
+        steps: [step("NATURAL", "", "free", "นำเสนอหัวข้อที่เตรียมมาตามปกติ ไม่ต้องทำตามคำสั่งใด ๆ", 180,
+          { scope: "none", min_s: 120, can_end: true })] },
+  T1: { title: "T1 มือ", reps: 2, shuffle: true,
+        intro: "วางกระดาษโน้ตไว้ใกล้มือ พูดเรื่องที่เตรียมมาไปตลอด และทำมือตามคำสั่งบนจอ",
+        steps: Object.values(T1_STEPS),
+        rapid: { pool: [T1_STEPS.gesture, T1_STEPS.rest, T1_STEPS.adaptor], count: 6, seconds: 3 } },
+  T2: { title: "T2 การมอง", reps: 2, shuffle: true,
+        intro: "ถือกระดาษโน้ตไว้ในมือระดับเอวตลอดเทก พูดเรื่องที่เตรียมมา และมองตามคำสั่งบนจอ",
+        steps: Object.values(T2_STEPS),
+        rapid: { pool: [T2_STEPS.camera, T2_STEPS.headDown, T2_STEPS.other], count: 6, seconds: 3 } },
+  T3: { title: "T3 เสียง", reps: 2, shuffle: true,
+        intro: "มองกล้อง พูดเรื่องที่เตรียมมา และเปลี่ยนวิธีพูดตามคำสั่งบนจอ",
+        steps: T3_STEPS },
+};
+const ORDER = [["T0", 1], ["T1", 1], ["T2", 1], ["T3", 1], ["T1", 2], ["T2", 2], ["T3", 2]];
+const CODE_TH = {
+  NATURAL: "นำเสนอปกติ", GESTURE: "ใช้มือประกอบการพูด", REST_OR_HOLD: "พักมือ / ถือนิ่ง",
+  ADAPTOR_MANIPULATION: "จับตัว / เล่นของ", CAMERA_REGION: "มองกล้อง", NOTES: "มองโน้ต", OTHER: "มองทางอื่น",
+  SPEECH: "พูด", PAUSE: "หยุดเงียบ", FILLER: "เสียงเติม", CONFUSER: "เสียงที่ไม่ใช่เสียงเติม", TRANSITION: "พัก",
+};
+const REASONS = {
+  not_following: "ทำไม่ตรงคำสั่ง", out_of_frame: "หลุดกรอบ", audio: "เสียงไม่ชัด", light_blur: "แสงหรือภาพเบลอ",
+  intrusion: "มีคนหรือของเข้าเฟรม", other: "อื่น ๆ", operator_abort: "ยกเลิกระหว่างอัด",
+  interrupted: "หน้าต่างปิดหรือเครื่องค้างระหว่างอัด",
+};
+
+// Seeded shuffle: the same speaker ID always gets the same order, and the order is saved in session.json.
+function seeded(text) {
+  let h = 2166136261;
+  for (const ch of text) h = Math.imul(h ^ ch.codePointAt(0), 16777619) >>> 0;
+  return () => {
+    h = (h + 0x6d2b79f5) >>> 0;
+    let t = h;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function shuffle(items, random) {
+  for (let i = items.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [items[i], items[j]] = [items[j], items[i]];
+  }
+  return items;
+}
+function rapidSteps(rapid, random) {
+  const out = [];
+  while (out.length < rapid.count) {
+    const round = shuffle([...rapid.pool], random);
+    if (out.length && round[0] === out[out.length - 1].source) round.push(round.shift());
+    for (const s of round) if (out.length < rapid.count) out.push({ source: s });
+  }
+  return out.map(({ source }, i) => ({
+    ...source, block: "rapid", planned_s: rapid.seconds, pause_s: i === 0 ? null : 0,
+    prep: i === 0 ? "ช่วงสลับเร็ว: ทำตามคำสั่งใหม่ทันทีที่ได้ยินเสียงบี๊บ" : undefined,
+  }));
+}
+function buildPlan(speaker) {
+  return ORDER.map(([take, rep]) => {
+    const def = TAKES[take], random = seeded(SCENARIO_VERSION + "|" + speaker + "|" + take + "|" + rep);
+    const steps = def.steps.map(s => ({ ...s, block: "main", pause_s: null }));
+    if (def.shuffle) shuffle(steps, random);
+    if (def.rapid) steps.push(...rapidSteps(def.rapid, random));
+    return { slot: take + "-" + rep, take, rep, steps };
+  });
+}
+
+// ---------------------------------------------------------------- storage (IndexedDB, memory fallback)
+let db = null;
+const memory = { sessions: new Map(), videos: new Map(), handles: new Map() };
+function openDb() {
+  return new Promise(resolve => {
+    try {
+      const request = indexedDB.open("promptpres-collector-d071", 1);
+      request.onupgradeneeded = () => {
+        for (const name of ["sessions", "videos", "handles"]) request.result.createObjectStore(name);
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => resolve(null);
+    } catch { resolve(null); }
+  });
+}
+function store(name, mode, action) {
+  if (!db) return Promise.resolve(action(memory[name]));
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(name, mode), os = tx.objectStore(name);
+    const request = action({
+      get: key => os.get(key), set: (key, value) => os.put(value, key), delete: key => os.delete(key),
+      keys: () => os.getAllKeys(),
+    });
+    tx.oncomplete = () => resolve(request && request.result);
+    tx.onerror = tx.onabort = () => reject(tx.error);
+  });
+}
+const getItem = (name, key) => store(name, "readonly", s => s.get(key));
+const putItem = (name, key, value) => store(name, "readwrite", s => s.set(key, value));
+const deleteItem = (name, key) => store(name, "readwrite", s => s.delete(key));
+const listKeys = name => store(name, "readonly", s => db ? s.keys() : [...s.keys()]);
+
+let sess = null, saving = Promise.resolve();
+function save() {
+  if (!sess) return saving;
+  sess.updated_at = iso();
+  const copy = JSON.parse(JSON.stringify(sess));
+  saving = saving.then(() => putItem("sessions", copy.speaker_id, copy)).catch(error => {
+    message("บันทึกสถานะในเบราว์เซอร์ไม่ได้: " + error.message + " ให้ส่งออก ZIP ทันที");
+  });
+  return saving;
+}
+
+// ---------------------------------------------------------------- folder autosave (File System Access)
+let folder = null;
+async function writeFile(parts, blob) {
+  let dir = folder;
+  for (const part of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(part, { create: true });
+  const handle = await dir.getFileHandle(parts[parts.length - 1], { create: true });
+  const writable = await handle.createWritable();
+  await writable.write(blob);
+  await writable.close();
+}
+async function autosave(take) {
+  if (!folder) return;
+  try {
+    const root = [sess.speaker_id];
+    if (take) await writeFile([...root, "video", take.clip_id + ".webm"], await getItem("videos", take.clip_id));
+    for (const [name, blob] of sessionFiles()) await writeFile([...root, name], blob);
+    status("บันทึกลงโฟลเดอร์ " + folder.name + "/" + sess.speaker_id + " แล้ว");
+  } catch (error) {
+    message("เขียนลงโฟลเดอร์ไม่ได้ (" + error.message + ") งานยังอยู่ในเบราว์เซอร์ ให้กดส่งออก ZIP");
+  }
+}
+$("pickFolder").onclick = async () => {
+  if (!window.showDirectoryPicker) {
+    $("folderName").textContent = "เบราว์เซอร์นี้เลือกโฟลเดอร์ไม่ได้ · จะใช้การดาวน์โหลดแทน";
+    return;
+  }
+  try {
+    folder = await window.showDirectoryPicker({ mode: "readwrite", id: "promptpres-d071" });
+    $("folderName").textContent = "เก็บที่โฟลเดอร์ " + folder.name;
+  } catch { /* the operator closed the picker */ }
+};
+
+// ---------------------------------------------------------------- small helpers
+function iso() { return new Date().toISOString(); }
+function pad2(n) { return String(n).padStart(2, "0"); }
+function round3(x) { return Math.round(x * 1000) / 1000; }
+function clock(s) { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ":" + pad2(s % 60); }
+function status(text) { $("status").textContent = text; }
+function message(text = "") { $("notice").textContent = text; $("notice").hidden = !text; }
+function show(id) {
+  for (const s of ["setup", "check", "board", "review"]) $(s).hidden = s !== id;
+  $("rec").hidden = id !== "rec";
+  $("who").textContent = sess ? "ผู้พูด " + sess.speaker_id + " · " + sess.split + (sess.team_member ? " · สมาชิกทีม" : "") : "";
+}
+function scaled(seconds) { return seconds * 1000 * TIME_SCALE; }
+let wake = null;
+function sleep(ms) {
+  return new Promise(resolve => {
+    const done = () => { clearTimeout(timer); wake = null; resolve(); };
+    const timer = setTimeout(done, ms);
+    wake = done;
+  });
+}
+function download(blob, name) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+
+// ---------------------------------------------------------------- beeps
+let beepCtx = null;
+function beep(freq, ms, delay = 0, volume = 0.25) {
+  if (!sess || !sess.sound || !beepCtx) return;
+  const t = beepCtx.currentTime + delay, osc = beepCtx.createOscillator(), gain = beepCtx.createGain();
+  osc.connect(gain); gain.connect(beepCtx.destination);
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(volume, t + 0.01);
+  gain.gain.setValueAtTime(volume, t + ms / 1000 - 0.02);
+  gain.gain.linearRampToValueAtTime(0, t + ms / 1000);
+  osc.start(t); osc.stop(t + ms / 1000 + 0.05);
+}
+const beepCue = () => { beep(880, 100); beep(1320, 80, 0.12); };
+const beepTick = () => beep(660, 70, 0, 0.18);
+
+// ---------------------------------------------------------------- camera, meters, framing overlay
+let stream = null, meterCtx = null, analyser = null, meterTimer = 0;
+const lumaCanvas = document.createElement("canvas");
+lumaCanvas.width = 64; lumaCanvas.height = 36;
+const lumaCtx = lumaCanvas.getContext("2d", { willReadFrequently: true });
+
+function drawFrames() {
+  const svg = `
+    <line x1="640" y1="0" x2="640" y2="720" stroke="rgba(255,255,255,.18)" stroke-width="2"/>
+    <ellipse cx="640" cy="120" rx="62" ry="78" fill="none" stroke="#c6f432" stroke-width="4" stroke-dasharray="12 8"/>
+    <text x="720" y="70" fill="#c6f432" font-size="30" font-family="sans-serif">ศีรษะอยู่ในวงนี้</text>
+    <rect x="330" y="150" width="620" height="440" rx="18" fill="none" stroke="#ffd84d" stroke-width="4" stroke-dasharray="16 10"/>
+    <text x="345" y="185" fill="#ffd84d" font-size="26" font-family="sans-serif">มือทั้งสองข้างอยู่ในกรอบ ทั้งตอนพักและตอนยกมือ</text>
+    <line x1="390" y1="660" x2="890" y2="660" stroke="#7fd3ff" stroke-width="4" stroke-dasharray="14 8"/>
+    <text x="640" y="705" fill="#7fd3ff" font-size="28" font-family="sans-serif" text-anchor="middle">เข่าอยู่ใกล้เส้นนี้ (เห็นศีรษะถึงเข่า)</text>`;
+  for (const el of document.querySelectorAll("svg.frame")) el.innerHTML = svg;
+}
+for (const toggle of document.querySelectorAll(".frameToggle")) {
+  toggle.onchange = () => { for (const el of document.querySelectorAll("svg.frame")) el.style.display = toggle.checked ? "" : "none"; };
+}
+
+async function openCamera() {
+  closeCamera();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !MIME) {
+    throw new Error("เบราว์เซอร์นี้อัดวิดีโอไม่ได้ ให้ใช้ Chrome หรือ Edge รุ่นใหม่");
+  }
+  stream = await navigator.mediaDevices.getUserMedia(REQUEST);
+  for (const el of document.querySelectorAll("video.live")) el.srcObject = stream;
+  meterCtx = new AudioContext();
+  meterCtx.resume().catch(() => {});
+  analyser = meterCtx.createAnalyser();
+  analyser.fftSize = 2048;
+  meterCtx.createMediaStreamSource(stream).connect(analyser);
+  meterTimer = setInterval(updateMeters, 200);
+  sess.camera = cameraInfo();
+  sess.camera_history = [...(sess.camera_history || []), sess.camera];
+  renderSettings();
+  save();
+}
+function closeCamera() {
+  clearInterval(meterTimer);
+  if (meterCtx) meterCtx.close().catch(() => {});
+  meterCtx = analyser = null;
+  if (stream) stream.getTracks().forEach(track => track.stop());
+  stream = null;
+}
+function trackInfo(track) {
+  if (!track) return null;
+  const { deviceId, groupId, ...settings } = track.getSettings();
+  return { label: track.label, ...settings };
+}
+function cameraInfo() {
+  return { opened_at: iso(), requested: REQUEST, mime: MIME, user_agent: navigator.userAgent,
+           video: trackInfo(stream.getVideoTracks()[0]), audio: trackInfo(stream.getAudioTracks()[0]) };
+}
+function renderSettings() {
+  const v = sess.camera.video || {}, a = sess.camera.audio || {};
+  const rows = [
+    ["ภาพ", (v.width || "?") + "×" + (v.height || "?") + " · " + Math.round(v.frameRate || 0) + " fps",
+      v.width === 1280 && v.height === 720 && Math.round(v.frameRate || 0) >= 29],
+    ["ไมค์", (a.sampleRate || "?") + " Hz · " + (a.channelCount || "?") + " ช่อง", Boolean(a.sampleRate)],
+    ["ตัดเสียงสะท้อน", a.echoCancellation ? "เปิด" : "ปิด", a.echoCancellation === false],
+    ["ลดเสียงรบกวน", a.noiseSuppression ? "เปิด" : "ปิด", a.noiseSuppression === false],
+    ["ปรับระดับเสียงอัตโนมัติ", a.autoGainControl ? "เปิด" : "ปิด", a.autoGainControl === false],
+  ];
+  const table = $("settings");
+  table.replaceChildren();
+  for (const [name, value, good] of rows) {
+    const tr = table.insertRow();
+    tr.insertCell().textContent = name;
+    tr.insertCell().textContent = value;
+    const mark = tr.insertCell();
+    mark.textContent = good ? "✓" : "⚠ ไม่ตรงที่ขอ";
+    mark.className = good ? "ok" : "notice";
+  }
+}
+function updateMeters() {
+  const live = $("rec").hidden ? $("checkLive") : $("recLive");
+  let light = null, db = -100;
+  try {
+    if (live.videoWidth) {
+      lumaCtx.drawImage(live, 0, 0, 64, 36);
+      const px = lumaCtx.getImageData(0, 0, 64, 36).data;
+      let sum = 0;
+      for (let i = 0; i < px.length; i += 4) sum += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+      light = sum / (px.length / 4);
+    }
+  } catch { light = null; }
+  let peak = 0;
+  if (analyser) {
+    const data = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(data);
+    let sq = 0;
+    for (const x of data) { sq += x * x; peak = Math.max(peak, Math.abs(x)); }
+    db = 20 * Math.log10(Math.sqrt(sq / data.length) || 1e-5);
+  }
+  const peakDb = 20 * Math.log10(peak || 1e-5);
+  const lightText = light === null ? "–" : light < LIGHT_OK[0] ? "มืดเกินไป" : light > LIGHT_OK[1] ? "สว่างเกินไป" : "แสงพอดี ✓";
+  const audioText = peakDb >= AUDIO_CLIP_DB ? "ดังจนแตก ⚠" : db < AUDIO_QUIET_DB ? "เงียบ " + Math.round(db) + " dB" : Math.round(db) + " dBFS ✓";
+  for (const el of document.querySelectorAll(".fill.light")) el.style.width = (light === null ? 0 : light / 2.55) + "%";
+  for (const el of document.querySelectorAll(".fill.audio")) el.style.width = Math.max(0, Math.min(100, (db + 60) / 60 * 100)) + "%";
+  for (const el of document.querySelectorAll(".lightText")) el.textContent = lightText;
+  for (const el of document.querySelectorAll(".audioText")) el.textContent = audioText;
+}
+
+// ---------------------------------------------------------------- recorder
+function startRecorder() {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let recorder;
+    try {
+      recorder = new MediaRecorder(stream, { mimeType: MIME, videoBitsPerSecond: 2500000, audioBitsPerSecond: 128000 });
+    } catch (error) { reject(error); return; }
+    const stopped = new Promise(done => recorder.addEventListener("stop", done, { once: true }));
+    recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+    recorder.onerror = event => { message("กล้องหยุดอัด: " + (event.error ? event.error.message : "")); if (wake) wake(); };
+    // Video time 0 = the MediaRecorder start event; every onset/offset is measured from here.
+    recorder.onstart = () => resolve({ recorder, chunks, stopped, t0: performance.now() });
+    recorder.start(1000);
+  });
+}
+async function stopRecorder(r) {
+  if (r.recorder.state !== "inactive") r.recorder.stop();
+  await r.stopped;
+  return new Blob(r.chunks, { type: (r.recorder.mimeType || MIME).split(";")[0] });
+}
+async function countdown() {
+  $("countdown").hidden = false;
+  for (let n = COUNTDOWN; n > 0; n--) {
+    $("countdown").textContent = n;
+    beepTick();
+    await sleep(Math.max(scaled(1), 50));
+  }
+  $("countdown").hidden = true;
+}
+
+// ---------------------------------------------------------------- 20 s test record
+let testUrl = "";
+$("testRecord").onclick = async () => {
+  $("testRecord").disabled = true;
+  $("testOkBox").hidden = true;
+  $("testPlay").hidden = true;
+  try {
+    const r = await startRecorder();
+    const end = performance.now() + scaled(TEST_RECORD_S);
+    const tick = setInterval(() => { $("testState").textContent = "กำลังอัดทดสอบ เหลือ " + Math.ceil((end - performance.now()) / 1000) + " วินาที"; }, 200);
+    await sleep(scaled(TEST_RECORD_S));
+    clearInterval(tick);
+    const blob = await stopRecorder(r);
+    if (testUrl) URL.revokeObjectURL(testUrl);
+    testUrl = URL.createObjectURL(blob);
+    $("testPlay").src = testUrl;
+    $("testPlay").hidden = false;
+    $("testState").textContent = "เล่นคลิปทดสอบด้านซ้าย ดูภาพและฟังเสียง แล้วติ๊กยืนยัน";
+    $("testOkBox").hidden = false;
+    sess.test_record = { recorded_at: iso(), duration_s: round3((performance.now() - r.t0) / 1000), size: blob.size, ok: false };
+    save();
+  } catch (error) {
+    message("อัดทดสอบไม่ได้: " + error.message);
+  } finally {
+    $("testRecord").disabled = false;
+  }
+};
+$("testOk").onchange = () => {
+  if (sess.test_record) sess.test_record.ok = $("testOk").checked;
+  $("toBoard").disabled = !$("testOk").checked;
+  save();
+};
+$("toBoard").onclick = () => { $("testPlay").hidden = true; renderBoard(); show("board"); };
+$("recheck").onclick = () => {
+  $("testOk").checked = false;
+  $("testOkBox").hidden = !testUrl;
+  $("toBoard").disabled = !(sess.test_record && sess.test_record.ok);
+  show("check");
+};
+
+// ---------------------------------------------------------------- session setup and resume
+$("start").onclick = async () => {
+  message();
+  const speaker = $("speaker").value.trim().toUpperCase();
+  const team = document.querySelector("input[name=team]:checked");
+  if (!SPEAKER_ID.test(speaker)) return message("รหัสผู้พูดต้องเป็น N ตามด้วยเลข 2 หลัก เช่น N01");
+  if (!team) return message("เลือกว่าผู้พูดเป็นสมาชิกทีมหรือไม่");
+  if (!$("consent").checked) return message("ต้องได้ใบยินยอมกระดาษที่ลงนามแล้วก่อนอัด");
+  if (await getItem("sessions", speaker)) return message("มีงานของ " + speaker + " ค้างอยู่แล้ว ให้กดทำต่อในรายการด้านล่าง");
+  sess = {
+    format: SESSION_FORMAT, tool_version: TOOL_VERSION, scenario_version: SCENARIO_VERSION,
+    speaker_id: speaker, team_member: team.value === "yes", consent_paper_signed: true, split: $("split").value,
+    transition_s: Math.max(0, Math.min(10, Number($("transition").value) || 0)), sound: $("sound").checked,
+    time_scale: TIME_SCALE, created_at: iso(), updated_at: iso(),
+    timing: "onset_s/offset_s = seconds from the MediaRecorder start event (video time 0); planned_s are unscaled",
+    plan: buildPlan(speaker), attempts: {}, takes: [], markers_note: "operator marks are search aids only, never labels",
+    test_record: null, camera: null, camera_history: [], storage: storageInfo(), exports: [],
+  };
+  if (folder) await putItem("handles", speaker, folder).catch(() => {});
+  await save();
+  await startCamera();
+};
+function storageInfo() { return { mode: folder ? "folder" : "download", folder_name: folder ? folder.name : null }; }
+async function startCamera() {
+  try {
+    if (!beepCtx) beepCtx = new AudioContext();
+    beepCtx.resume().catch(() => {});
+    await openCamera();
+    $("testOk").checked = false;
+    $("toBoard").disabled = !(sess.test_record && sess.test_record.ok);
+    show("check");
+  } catch (error) {
+    message("เปิดกล้องหรือไมค์ไม่ได้: " + error.message + " · ตรวจสิทธิ์กล้องในเบราว์เซอร์แล้วลองใหม่");
+    show("setup");
+  }
+}
+async function renderResume() {
+  const keys = await listKeys("sessions").catch(() => []);
+  const list = $("resumeList");
+  list.replaceChildren();
+  for (const key of keys) {
+    const saved = await getItem("sessions", key);
+    const done = saved.plan.filter(slot => acceptedFor(saved, slot.slot)).length;
+    const row = document.createElement("div");
+    row.className = "row";
+    const button = document.createElement("button");
+    button.textContent = "ทำต่อ " + saved.speaker_id;
+    button.onclick = () => resume(saved.speaker_id);
+    const info = document.createElement("span");
+    info.className = "muted";
+    info.textContent = "ผ่านแล้ว " + done + "/" + saved.plan.length + " เทก · ล่าสุด " + new Date(saved.updated_at).toLocaleString("th-TH");
+    row.append(button, info);
+    list.append(row);
+  }
+  $("resumeBox").hidden = !keys.length;
+}
+async function resume(speaker) {
+  message();
+  sess = await getItem("sessions", speaker);
+  const handle = await getItem("handles", speaker).catch(() => null);
+  folder = null;
+  if (handle && handle.requestPermission) {
+    try { if (await handle.requestPermission({ mode: "readwrite" }) === "granted") folder = handle; } catch { folder = null; }
+  }
+  sess.storage = storageInfo();
+  let reopen = null;
+  for (const take of sess.takes) {
+    if (take.status === "recording") Object.assign(take, { status: "interrupted", reason: "interrupted", reason_th: REASONS.interrupted, decided_at: iso() });
+    if (take.status === "review") {
+      if (await getItem("videos", take.clip_id)) reopen = take;
+      else Object.assign(take, { status: "interrupted", reason: "interrupted", reason_th: REASONS.interrupted, decided_at: iso() });
+    }
+  }
+  await save();
+  await startCamera();
+  if (reopen) {
+    show("review");
+    openReview(reopen, await getItem("videos", reopen.clip_id));
+  } else if (sess.test_record && sess.test_record.ok) {
+    renderBoard();
+    show("board");
+  }
+  status("ทำต่อจากจุดที่ค้าง · เทกที่อัดค้างไว้ต้องอัดใหม่");
+}
+
+// ---------------------------------------------------------------- take board
+function acceptedFor(s, slotId) { return s.takes.find(t => t.slot === slotId && t.status === "accepted"); }
+function renderBoard() {
+  const body = $("slots");
+  body.replaceChildren();
+  const next = sess.plan.find(slot => !acceptedFor(sess, slot.slot));
+  sess.plan.forEach((slot, i) => {
+    const done = acceptedFor(sess, slot.slot), def = TAKES[slot.take];
+    const tr = body.insertRow();
+    if (slot === next) tr.className = "next";
+    tr.insertCell().textContent = i + 1;
+    tr.insertCell().textContent = def.title + (def.reps > 1 ? " · รอบ " + slot.rep : "");
+    const state = tr.insertCell(), pill = document.createElement("span");
+    const tries = sess.takes.filter(t => t.slot === slot.slot).length;
+    pill.className = "pill" + (done ? " accepted" : "");
+    pill.textContent = done ? "ผ่าน" : tries ? "ต้องอัดใหม่ (" + tries + " ครั้ง)" : "รออัด";
+    state.append(pill);
+    tr.insertCell().textContent = done ? done.clip_id + ".webm" : "";
+    const action = tr.insertCell();
+    if (!done) {
+      const button = document.createElement("button");
+      button.textContent = "อัด";
+      button.dataset.slot = slot.slot;
+      if (slot === next) button.className = "primary";
+      button.onclick = () => recordTake(slot.slot);
+      action.append(button);
+    }
+  });
+  const accepted = sess.takes.filter(t => t.status === "accepted").length;
+  $("boardTitle").textContent = "รายการเทก · ผ่านแล้ว " + accepted + "/" + sess.plan.length;
+  $("boardHint").textContent = next ? "เทกถัดไป: " + TAKES[next.take].intro : "ครบทุกเทกแล้ว กดส่งออก ZIP แล้วส่งให้ผู้ดูแลข้อมูล";
+  $("export").disabled = !accepted;
+  const history = $("history");
+  history.replaceChildren();
+  for (const take of sess.takes) {
+    const tr = history.insertRow();
+    tr.insertCell().textContent = take.clip_id;
+    const pill = document.createElement("span");
+    pill.className = "pill " + take.status;
+    pill.textContent = take.status;
+    tr.insertCell().append(pill);
+    tr.insertCell().textContent = [take.reason_th, take.note].filter(Boolean).join(" · ");
+    tr.insertCell().textContent = take.duration_s ? clock(take.duration_s) : "";
+  }
+}
+
+// ---------------------------------------------------------------- recording one take
+let run = null;
+function videoNow() { return round3((performance.now() - run.r.t0) / 1000); }
+async function recordTake(slotId) {
+  if (run) return;
+  message();
+  const slot = sess.plan.find(p => p.slot === slotId);
+  const nn = (sess.attempts[slot.take] || 0) + 1;
+  sess.attempts[slot.take] = nn;
+  const take = { clip_id: sess.speaker_id + "_" + slot.take + "_" + pad2(nn), slot: slot.slot, take: slot.take,
+                 rep: slot.rep, nn, status: "recording", started_at: iso(), steps: [], markers: [], review: {} };
+  sess.takes.push(take);
+  await save();
+  run = { take, slot, aborted: false, endNow: false, endAt: 0, phase: null };
+  $("recClip").textContent = take.clip_id;
+  $("endTake").hidden = !slot.steps.some(s => s.can_end);
+  $("cueBadge").textContent = TAKES[slot.take].title;
+  $("cueText").textContent = TAKES[slot.take].intro;
+  $("cueLeft").textContent = "";
+  $("cueNext").textContent = "";
+  show("rec");
+  await countdown();
+  try {
+    if (!run.aborted) await playSteps(take, slot);
+  } catch (error) {
+    message("อัดไม่สำเร็จ: " + error.message);
+    run.aborted = true;
+  }
+  await finishTake(take);
+}
+async function playSteps(take, slot) {
+  run.r = await startRecorder();
+  const raf = () => { if (run && run.r) { renderClock(); requestAnimationFrame(raf); } };
+  requestAnimationFrame(raf);
+  for (let i = 0; i < slot.steps.length && !run.aborted && !run.endNow; i++) {
+    const s = slot.steps[i];
+    const pause = s.pause_s === null || s.pause_s === undefined ? sess.transition_s : s.pause_s;
+    if (pause > 0) await phase(i, "transition", pause);
+    if (!run.aborted && !run.endNow) await phase(i, "cue", s.planned_s);
+  }
+  if (!run.aborted) await sleep(scaled(TAIL_S));
+  take.duration_s = videoNow();
+  run.blob = await stopRecorder(run.r);
+}
+function prepText(slot, i) {
+  const s = slot.steps[i], before = slot.steps[i - 1];
+  const extra = [s.prep];
+  if (before && before.flags.includes("holding_notes") && !s.flags.includes("holding_notes")) extra.push("วางกระดาษโน้ตลงก่อน");
+  return extra.filter(Boolean).join(" · ");
+}
+async function phase(i, kind, seconds) {
+  const s = run.slot.steps[i], cue = kind === "cue";
+  const row = { step_index: i + 1, kind, block: s.block, code: cue ? s.code : "TRANSITION", layer: cue ? s.layer : "",
+                variant: cue ? s.variant : "", flags: cue ? s.flags : [], scope: cue ? s.scope : "none",
+                planned_s: seconds, onset_s: videoNow(), offset_s: null, instruction_th: s.th };
+  run.take.steps.push(row);
+  run.phase = { kind, row, minEnd: s.min_s ? row.onset_s + s.min_s * TIME_SCALE : 0 };
+  $("rec").classList.toggle("transition", !cue);
+  $("cueBadge").textContent = cue ? CODE_TH[s.code] : "เตรียมตัว · ขั้นต่อไป";
+  $("cueText").textContent = cue ? s.th : [s.th, prepText(run.slot, i)].filter(Boolean).join(" — ");
+  const next = run.slot.steps[i + 1];
+  $("cueNext").textContent = cue ? (next ? "ต่อไป: " + next.th : "ขั้นสุดท้ายของเทกนี้") : "";
+  $("recStep").textContent = "ขั้น " + (i + 1) + "/" + run.slot.steps.length + (s.block === "rapid" ? " · สลับเร็ว" : "");
+  run.endAt = performance.now() + scaled(seconds);
+  if (cue) beepCue(); else beepTick();
+  const ticks = cue ? 0 : Math.floor(seconds) - 1;
+  const tickTimers = Array.from({ length: Math.max(0, ticks) }, (_, k) => setTimeout(beepTick, scaled(k + 1)));
+  await sleep(scaled(seconds));
+  tickTimers.forEach(clearTimeout);
+  row.offset_s = videoNow();
+  save();
+}
+function renderClock() {
+  $("recClock").textContent = clock(videoNow());
+  const left = (run.endAt - performance.now()) / 1000 / TIME_SCALE;
+  $("cueLeft").textContent = run.phase ? Math.max(0, Math.ceil(left)) : "";
+}
+$("mark").onclick = () => addMarker();
+document.addEventListener("keydown", event => {
+  if (!$("rec").hidden && (event.key === "m" || event.key === "M") && !event.repeat) { event.preventDefault(); addMarker(); }
+});
+function addMarker() {
+  if (!run || !run.r) return;
+  run.take.markers.push({ t_s: videoNow(), note: "" });
+  $("mark").textContent = "ทำเครื่องหมายแล้ว " + run.take.markers.length + " จุด (M)";
+  save();
+}
+$("endTake").onclick = () => {
+  if (!run || !run.phase || run.phase.kind !== "cue") return;
+  if (videoNow() < run.phase.minEnd && !confirm("ยังไม่ถึง 2 นาที ต้องการจบเทกเลยหรือไม่")) return;
+  run.endNow = true;
+  if (wake) wake();
+};
+$("abort").onclick = () => {
+  if (!run || !confirm("ยกเลิกเทกนี้และอัดใหม่ภายหลัง?")) return;
+  run.aborted = true;
+  if (wake) wake();
+};
+async function finishTake(take) {
+  const current = run;
+  if (current.r && current.r.recorder.state !== "inactive") current.blob = await stopRecorder(current.r);
+  run = null;
+  $("rec").classList.remove("transition");
+  $("mark").textContent = "ทำเครื่องหมาย (M)";
+  take.ended_at = iso();
+  if (current.aborted || !current.blob) {
+    Object.assign(take, { status: "rejected", reason: "operator_abort", reason_th: REASONS.operator_abort, decided_at: iso() });
+    await save();
+    renderBoard();
+    show("board");
+    return;
+  }
+  take.mime = current.blob.type;
+  take.size = current.blob.size;
+  take.ended_early = current.endNow;
+  await putItem("videos", take.clip_id, current.blob);
+  take.status = "review";
+  await save();
+  show("review");
+  openReview(take, current.blob);
+}
+
+// ---------------------------------------------------------------- review: start / middle / end, accept or retake
+let reviewing = null, reviewUrl = "";
+function openReview(take, blob) {
+  reviewing = take;
+  if (reviewUrl) URL.revokeObjectURL(reviewUrl);
+  reviewUrl = URL.createObjectURL(blob);
+  const video = $("reviewVideo");
+  video.src = reviewUrl;
+  // MediaRecorder WebM has no duration in its header; seeking far ahead makes the browser find it.
+  video.onloadedmetadata = () => {
+    if (video.duration === Infinity) {
+      video.ontimeupdate = () => { video.ontimeupdate = null; video.currentTime = 0; };
+      video.currentTime = 1e101;
+    }
+  };
+  $("reviewTitle").textContent = "ตรวจ " + take.clip_id + " · ยาว " + clock(take.duration_s || 0);
+  for (const button of document.querySelectorAll("[data-point]")) button.setAttribute("aria-pressed", String(Boolean(take.review[button.dataset.point])));
+  $("reason").value = "";
+  $("reasonNote").value = "";
+  renderMarkers(take);
+  updateDecision();
+}
+for (const button of document.querySelectorAll("[data-point]")) {
+  button.onclick = () => {
+    const d = reviewing.duration_s || 0, video = $("reviewVideo");
+    const at = { start: 0, middle: d / 2, end: Math.max(0, d - 3) }[button.dataset.point];
+    video.currentTime = at;
+    video.play().catch(() => {});
+    reviewing.review[button.dataset.point] = iso();
+    button.setAttribute("aria-pressed", "true");
+    updateDecision();
+    save();
+  };
+}
+function renderMarkers(take) {
+  const box = $("markerBox");
+  box.replaceChildren();
+  if (!take.markers.length) return;
+  const title = document.createElement("p");
+  title.className = "muted";
+  title.textContent = "เครื่องหมายของผู้คุม (ใช้ช่วยหาเท่านั้น ไม่ใช่ป้าย)";
+  box.append(title);
+  take.markers.forEach(marker => {
+    const row = document.createElement("div");
+    row.className = "row";
+    const jump = document.createElement("button");
+    jump.textContent = clock(marker.t_s) + "." + String(Math.floor((marker.t_s % 1) * 10));
+    jump.onclick = () => { $("reviewVideo").currentTime = marker.t_s; };
+    const note = document.createElement("input");
+    note.type = "text";
+    note.maxLength = 120;
+    note.placeholder = "หมายเหตุ (ไม่บังคับ)";
+    note.value = marker.note;
+    note.onchange = () => { marker.note = note.value.trim(); save(); };
+    row.append(jump, note);
+    box.append(row);
+  });
+}
+function updateDecision() {
+  const viewed = ["start", "middle", "end"].every(p => reviewing && reviewing.review[p]);
+  $("accept").disabled = !viewed;
+  const reason = $("reason").value;
+  $("retake").disabled = !reason || (reason === "other" && !$("reasonNote").value.trim());
+}
+$("reason").onchange = updateDecision;
+$("reasonNote").oninput = updateDecision;
+$("accept").onclick = async () => {
+  const take = reviewing;
+  $("accept").disabled = true;
+  status("กำลังคำนวณลายนิ้วมือไฟล์ (sha256)…");
+  const blob = await getItem("videos", take.clip_id);
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  take.sha256 = hex(await crypto.subtle.digest("SHA-256", bytes));
+  take.crc32 = finishCrc(crc32(bytes));
+  Object.assign(take, { status: "accepted", decided_at: iso() });
+  await save();
+  await autosave(take);
+  closeReview();
+};
+$("retake").onclick = async () => {
+  const take = reviewing, reason = $("reason").value;
+  Object.assign(take, { status: "rejected", reason, reason_th: REASONS[reason], note: $("reasonNote").value.trim(), decided_at: iso() });
+  await deleteItem("videos", take.clip_id);
+  await save();
+  closeReview();
+};
+function closeReview() {
+  $("reviewVideo").removeAttribute("src");
+  $("reviewVideo").load();
+  if (reviewUrl) URL.revokeObjectURL(reviewUrl);
+  reviewUrl = "";
+  reviewing = null;
+  renderBoard();
+  show("board");
+}
+function hex(buffer) { return [...new Uint8Array(buffer)].map(b => b.toString(16).padStart(2, "0")).join(""); }
+
+// ---------------------------------------------------------------- export files
+function csvCell(value) {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "number") return String(value);
+  let text = Array.isArray(value) ? value.join(";") : String(value);
+  if (/^[=+\-@]/.test(text)) text = "'" + text;
+  return '"' + text.replaceAll('"', '""') + '"';
+}
+function csvBlob(comment, header, rows) {
+  const lines = [...comment.map(c => "# " + c), header.join(","), ...rows.map(r => header.map(h => csvCell(r[h])).join(","))];
+  return new Blob(["﻿" + lines.join("\r\n") + "\r\n"], { type: "text/csv" });
+}
+const STEP_COLUMNS = ["clip_id", "speaker_id", "take", "rep", "step_index", "kind", "block", "code", "layer", "variant",
+  "flags", "scope", "planned_s", "onset_s", "offset_s", "instruction_th"];
+function sessionFiles() {
+  const accepted = sess.takes.filter(t => t.status === "accepted");
+  const steps = accepted.flatMap(t => t.steps.map(s => ({ ...s, clip_id: t.clip_id, speaker_id: sess.speaker_id, take: t.take, rep: t.rep })));
+  const markers = accepted.flatMap(t => t.markers.map(m => ({ clip_id: t.clip_id, t_s: m.t_s, note: m.note })));
+  const meta = "PromptPre's D-071 · " + SCENARIO_VERSION + " · " + sess.speaker_id + " · time_scale " + sess.time_scale;
+  return [
+    ["steps.csv", csvBlob([meta, "onset_s/offset_s = seconds from video start; TRANSITION rows are pauses, never labels"], STEP_COLUMNS, steps)],
+    ["markers.csv", csvBlob([meta, "operator marks are search aids only, never labels"], ["clip_id", "t_s", "note"], markers)],
+    ["session.json", new Blob([JSON.stringify(exportSession(), null, 1)], { type: "application/json" })],
+  ];
+}
+function exportSession() {
+  const takes = sess.takes.map(t => {
+    const { steps, markers, ...rest } = t;
+    return t.status === "accepted" ? { ...rest, file: "video/" + t.clip_id + ".webm", steps: steps.length, markers: markers.length } : rest;
+  });
+  return { ...sess, takes, clips: sess.takes.filter(t => t.status === "accepted").map(t => t.clip_id) };
+}
+$("export").onclick = async () => {
+  $("export").disabled = true;
+  try {
+    const accepted = sess.takes.filter(t => t.status === "accepted");
+    const name = sess.speaker_id + "_D071.zip";
+    sess.storage = storageInfo();
+    sess.exports.push({ at: iso(), zip_name: name, clips: accepted.map(t => t.clip_id), complete: accepted.length === sess.plan.length });
+    await save();
+    const entries = [];
+    for (const take of accepted) entries.push(["video/" + take.clip_id + ".webm", await getItem("videos", take.clip_id), take.crc32]);
+    entries.push(...sessionFiles());
+    $("exportState").textContent = "กำลังรวมไฟล์ ZIP…";
+    const zip = await makeZip(entries);
+    if (folder) {
+      try {
+        await writeFile([name], zip);
+        await autosave(null);
+        $("exportState").textContent = "บันทึก " + name + " ลงโฟลเดอร์ " + folder.name + " แล้ว (" + (zip.size / 1048576).toFixed(1) + " MB)";
+        return;
+      } catch (error) { message("เขียน ZIP ลงโฟลเดอร์ไม่ได้ จะดาวน์โหลดแทน: " + error.message); }
+    }
+    download(zip, name);
+    $("exportState").textContent = "ดาวน์โหลด " + name + " แล้ว (" + (zip.size / 1048576).toFixed(1) + " MB) ส่งผ่านไดรฟ์จำกัดสิทธิ์เท่านั้น";
+  } catch (error) {
+    message("ส่งออกไม่ได้: " + error.message);
+  } finally {
+    $("export").disabled = false;
+  }
+};
+$("newSpeaker").onclick = () => {
+  if (run) return;
+  closeCamera();
+  sess = null;
+  folder = null;
+  $("folderName").textContent = "ยังไม่เลือก · จะใช้การดาวน์โหลดแทน";
+  for (const id of ["speaker"]) $(id).value = "";
+  $("consent").checked = false;
+  renderResume();
+  show("setup");
+};
+$("wipe").onclick = async () => {
+  if (!sess.exports.length && !confirm("ยังไม่เคยส่งออก ZIP ของผู้พูดนี้ ถ้าลบตอนนี้คลิปจะหายถาวร ลบเลยหรือไม่")) return;
+  if (!confirm("ลบคลิปและข้อมูลของ " + sess.speaker_id + " ออกจากเบราว์เซอร์นี้ (ไฟล์ในโฟลเดอร์และ ZIP ที่ส่งออกแล้วไม่ถูกลบ)")) return;
+  for (const take of sess.takes) await deleteItem("videos", take.clip_id).catch(() => {});
+  await deleteItem("handles", sess.speaker_id).catch(() => {});
+  await deleteItem("sessions", sess.speaker_id);
+  sess = null;
+  $("newSpeaker").onclick();
+};
+
+// ---------------------------------------------------------------- store-only ZIP (UTF-8 names, CRC streamed over blob slices)
+const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function crc32(bytes, crc = 0xffffffff) {
+  for (let i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 255] ^ (crc >>> 8);
+  return crc;
+}
+function finishCrc(crc) { return (crc ^ 0xffffffff) >>> 0; }
+async function blobCrc(blob) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < blob.size; i += 1 << 22) crc = crc32(new Uint8Array(await blob.slice(i, i + (1 << 22)).arrayBuffer()), crc);
+  return finishCrc(crc);
+}
+async function makeZip(entries) {
+  const encoder = new TextEncoder(), parts = [], directory = [];
+  let offset = 0, directorySize = 0;
+  for (const [name, blob, knownCrc] of entries) {
+    const nameBytes = encoder.encode(name), crc = knownCrc === undefined ? await blobCrc(blob) : knownCrc;
+    const local = new DataView(new ArrayBuffer(30));
+    local.setUint32(0, 0x04034b50, true); local.setUint16(4, 20, true); local.setUint16(6, 0x0800, true);
+    local.setUint16(12, 33, true); local.setUint32(14, crc, true); local.setUint32(18, blob.size, true);
+    local.setUint32(22, blob.size, true); local.setUint16(26, nameBytes.length, true);
+    const central = new DataView(new ArrayBuffer(46));
+    central.setUint32(0, 0x02014b50, true); central.setUint16(4, 20, true); central.setUint16(6, 20, true);
+    central.setUint16(8, 0x0800, true); central.setUint16(14, 33, true); central.setUint32(16, crc, true);
+    central.setUint32(20, blob.size, true); central.setUint32(24, blob.size, true);
+    central.setUint16(28, nameBytes.length, true); central.setUint32(42, offset, true);
+    parts.push(local.buffer, nameBytes, blob);
+    directory.push(central.buffer, nameBytes);
+    offset += 30 + nameBytes.length + blob.size;
+    directorySize += 46 + nameBytes.length;
+  }
+  if (offset + directorySize + 22 >= 0xffffffff) throw new Error("ZIP ใหญ่เกิน 4 GB ให้ส่งออกเป็นสองชุด");
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+  end.setUint32(12, directorySize, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...directory, end.buffer], { type: "application/zip" });
+}
+
+// ---------------------------------------------------------------- start
+window.addEventListener("beforeunload", event => { if (run) { event.preventDefault(); event.returnValue = ""; } });
+(async () => {
+  drawFrames();
+  $("testBanner").hidden = TIME_SCALE === 1;
+  db = await openDb();
+  if (!db) message("เบราว์เซอร์นี้เก็บงานในเครื่องไม่ได้ ถ้าปิดหน้านี้งานจะหาย ให้ส่งออก ZIP หลังจบทุกคน");
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  if (!window.showDirectoryPicker) $("folderName").textContent = "เบราว์เซอร์นี้เลือกโฟลเดอร์ไม่ได้ · จะใช้การดาวน์โหลดแทน";
+  await renderResume();
+  show("setup");
+})();
+</script>
+</body>
+</html>

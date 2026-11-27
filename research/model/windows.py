@@ -7,6 +7,7 @@ import math
 import re
 from collections import defaultdict
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -58,7 +59,7 @@ def _coverage_check(spans: list[dict], duration: float, layer: str) -> list[dict
     spans = sorted(spans, key=lambda row: row["start_s"])
     if not spans or spans[0]["start_s"] > EDGE_TOL_S or duration - spans[-1]["end_s"] > EDGE_TOL_S:
         raise ValueError(f"Incomplete consensus coverage for {layer}")
-    for left, right in zip(spans, spans[1:]):
+    for left, right in pairwise(spans):
         gap = right["start_s"] - left["end_s"]
         if abs(gap) > TIME_TOL_S:
             raise ValueError(f"Consensus spans overlap or have a gap for {layer}")

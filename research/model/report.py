@@ -10,6 +10,7 @@ from sklearn.metrics import confusion_matrix
 from eval.stats import match_events
 from research.agreement_report import EPS, LAYERS
 
+from .experiment import BASELINES
 from .windows import label_classes
 
 EVENT_CLASS = {"N1_function": "ADAPTOR_MANIPULATION", "N2_direction": "NOTES"}
@@ -197,13 +198,12 @@ def layer_report(predictions: pd.DataFrame, clips: list, layer: str, cfg: dict, 
     classes = label_classes(layer, cfg)
     clips_by_key = {clip.key: clip for clip in clips}
     results = {model: {} for model in predictions["model"].unique()}
-    for subset, rows in (("all", predictions), ("natural", predictions[predictions["natural"]]),
-                         ("induced", predictions[~predictions["natural"]])):
+    for subset, rows in cohorts(predictions):
         eligible = rows[rows["state"] == "eligible"]
         baseline = eligible[eligible["model"] == "heuristic"]
-        for model in results:
+        for model, by_subset in results.items():
             group = rows[rows["model"] == model]
-            results[model][subset] = {
+            by_subset[subset] = {
                 "window": _window_metrics(eligible[eligible["model"] == model], baseline, classes, cfg),
                 "excluded": {str(state): int(n) for state, n in group[group["state"] != "eligible"]["state"].value_counts().items()},
                 "clip": _clip_metrics(group, clips_by_key, layer, classes, cfg),
@@ -212,14 +212,29 @@ def layer_report(predictions: pd.DataFrame, clips: list, layer: str, cfg: dict, 
                 covered = group.assign(prediction=group["prediction"].mask(group["abstained"]))
                 results[model][subset]["covered_clip"] = _clip_metrics(covered, clips_by_key, layer, classes, cfg)
         if layer == "N2_direction" and not eligible.empty:
-            head = eligible[eligible["model"] == "lightgbm_head"]
-            eyes = eligible[eligible["model"] == "lightgbm_head_eye"]
-            head_metrics = results["lightgbm_head"][subset]["window"]
-            eye_metrics = results["lightgbm_head_eye"][subset]["window"]
-            _, interval = paired_interval(eyes, head, classes, cfg)
-            eye_metrics["delta_vs_head_only"] = eye_metrics["macro_f1"] - head_metrics["macro_f1"]
-            eye_metrics["delta_vs_head_only_ci95"] = interval
+            _eye_deltas(results, eligible, subset, classes, cfg)
     for model, metrics in results.items():
-        if model.startswith("lightgbm") or model == "logistic":
+        if model not in BASELINES:
             metrics["gate"] = gate(metrics, layer, cfg, synthetic=synthetic)
     return results
+
+
+def cohorts(predictions: pd.DataFrame) -> list[tuple[str, pd.DataFrame]]:
+    """Pooled, natural (S01 / free takes) and scripted (SC02 S02-S12 / on-screen prompt takes), never merged."""
+    return [("all", predictions), ("natural", predictions[predictions["natural"]]),
+            ("scripted", predictions[~predictions["natural"]])]
+
+
+def _eye_deltas(results: dict, eligible: pd.DataFrame, subset: str, classes: list[str], cfg: dict) -> None:
+    """RQ-N2 per family: head+eye minus head-only on the same windows, with a paired speaker interval."""
+    for model in results:
+        if not model.endswith("_head_eye"):
+            continue
+        head_name = model.removesuffix("_eye")
+        head, eyes = (eligible[eligible["model"] == name] for name in (head_name, model))
+        if head.empty or eyes.empty:
+            continue
+        _, interval = paired_interval(eyes, head, classes, cfg)
+        eye_metrics = results[model][subset]["window"]
+        eye_metrics["delta_vs_head_only"] = eye_metrics["macro_f1"] - results[head_name][subset]["window"]["macro_f1"]
+        eye_metrics["delta_vs_head_only_ci95"] = interval

@@ -8,7 +8,10 @@ import yaml
 
 from research.agreement_report import LAYERS
 from research.model.__main__ import CONFIG, main
+from research.model.compare import decide
+from research.model.experiment import BASELINES, VARIANTS, family, uses_all_features
 from research.model.report import clip_intervals, paired_interval
+from research.model.speakers import load_speaker_map, merge_speakers
 from research.model.synthetic import examples
 from research.model.windows import build_windows, feature_names, load_gold, window_label
 
@@ -19,8 +22,8 @@ def config():
 
 
 def test_labels_use_strict_majority_and_exclude_ambiguity():
-    spans = [dict(start_s=0, end_s=0.5, final_label="GESTURE", ambiguous=False),
-             dict(start_s=0.5, end_s=1.0, final_label="REST_OR_HOLD", ambiguous=False)]
+    spans = [{"start_s": 0, "end_s": 0.5, "final_label": "GESTURE", "ambiguous": False},
+             {"start_s": 0.5, "end_s": 1.0, "final_label": "REST_OR_HOLD", "ambiguous": False}]
     assert window_label(spans, 0, 1, {}) == (None, "transition")
     assert window_label(spans, 0, 1, {"GESTURE": "REST_OR_HOLD"}) == ("REST_OR_HOLD", "eligible")
     assert window_label(spans, 0, 0.5, {}) == ("GESTURE", "eligible")
@@ -104,21 +107,76 @@ def test_synthetic_cli_compares_both_layers_and_never_passes_deployment(tmp_path
     report = json.loads((destination / "report.json").read_text())
     assert report["dataset"] == "synthetic"
     folds = json.loads((destination / "folds.json").read_text())
-    assert len(folds) == 6 * (5 + 3)
+    assert len(folds) == 6 * (len(VARIANTS["N1_function"]) + len(VARIANTS["N2_direction"]))
     assert all(row["speaker"] not in row["training_speakers"] for row in folds)
-    assert all(row["model_sha256"] for row in folds if row["model"].startswith("lightgbm"))
+    assert all(row["model_sha256"] and row["model_bytes"] > 0 for row in folds if row["model"] not in BASELINES)
+    assert all(row["predict_s"] >= 0 and row["test_windows"] > 0 for row in folds)
     for layer in report["layers"].values():
         assert layer["status"] == "evaluated"
         for model in layer["models"].values():
-            assert {"all", "natural", "induced"} <= set(model)
+            assert {"all", "natural", "scripted"} <= set(model)
             if "gate" in model:
                 assert model["gate"]["status"] == "synthetic_only"
     predictions = pd.read_csv(destination / "predictions.csv")
     assert np.isfinite(predictions["confidence"]).all()
     assert predictions["speaker"].nunique() == 6
     n2 = report["layers"]["N2_direction"]["models"]
-    for subset in ("all", "natural", "induced"):
-        head, eyes = (n2[name][subset]["window"] for name in ("lightgbm_head", "lightgbm_head_eye"))
-        assert eyes["delta_vs_head_only"] == pytest.approx(eyes["macro_f1"] - head["macro_f1"])
-        lo, hi = eyes["delta_vs_head_only_ci95"]
-        assert -1 <= lo <= hi <= 1
+    for subset in ("all", "natural", "scripted"):
+        for kind in ("logistic", "random_forest", "lightgbm"):
+            head, eyes = (n2[name][subset]["window"] for name in (f"{kind}_head", f"{kind}_head_eye"))
+            assert eyes["delta_vs_head_only"] == pytest.approx(eyes["macro_f1"] - head["macro_f1"])
+            lo, hi = eyes["delta_vs_head_only_ci95"]
+            assert -1 <= lo <= hi <= 1
+    comparison = json.loads((destination / "comparison.json").read_text())
+    for layer, item in comparison.items():
+        assert set(item["reasons"]) == set(VARIANTS[layer])
+        assert item["chosen"] is None or item["reasons"][item["chosen"]]["verdict"] == "chosen"
+        assert {"predict_ms_per_1000_windows", "model_kb_median"} <= set(item["costs"]["heuristic"])
+    text = (destination / "comparison.md").read_text(encoding="utf-8")
+    assert "SYNTHETIC DATA" in text and "Natural macro-F1" in text and "Confusion matrices" in text
+
+
+def test_model_families_and_feature_variants():
+    assert family("random_forest_head_eye") == "random_forest" and family("heuristic") == "heuristic"
+    assert not uses_all_features("logistic_head") and uses_all_features("logistic_head_eye")
+    assert not uses_all_features("lightgbm_position") and uses_all_features("svm")
+
+
+def test_speaker_map_merges_new_ids_with_sc02_ids(config, tmp_path):
+    table = tmp_path / "map.csv"
+    table.write_text("source_id,speaker_key\nspeaker-1,speaker-0\n", encoding="utf-8")
+    mapping = load_speaker_map(table)
+    merged = merge_speakers(examples(config), mapping)
+    assert {clip.speaker for clip in merged} == {"speaker-0"}
+    table.write_text("source_id,speaker_key\nN07,P05\nP05,P06\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="final keys"):
+        load_speaker_map(table)
+    table.write_text("source_id,speaker_key\nN07,\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="needs source_id"):
+        load_speaker_map(table)
+
+
+def _rows(model: str, correct: list[bool]) -> pd.DataFrame:
+    labels = ["NOTES", "OTHER"] * (len(correct) // 2)
+    return pd.DataFrame({"model": model, "speaker": [f"S{i % 5}" for i in range(len(correct))],
+                         "clip": [f"c{i % 5}" for i in range(len(correct))], "start_s": np.arange(len(correct), dtype=float),
+                         "end_s": np.arange(len(correct)) + 1.0, "label": labels, "natural": True, "state": "eligible",
+                         "prediction": [lab if ok else ("OTHER" if lab == "NOTES" else "NOTES") for lab, ok in zip(labels, correct)]})
+
+
+def test_selection_prefers_the_simplest_tied_model_and_explains_the_rest(config):
+    config = config | {"bootstrap_replicates": 200}
+    n = 40
+    rows = pd.concat([_rows("heuristic", [i % 2 == 0 for i in range(n)]), _rows("lightgbm_head_eye", [True] * n),
+                      _rows("logistic_head", [True] * n), _rows("random_forest_head", [i % 2 == 0 for i in range(n)])])
+    window = {"macro_f1": 1.0, "delta_vs_heuristic_ci95": [0.2, 0.6], "classes": {}}
+    weak = {"macro_f1": 0.5, "delta_vs_heuristic_ci95": [-0.1, 0.1], "classes": {}}
+    metrics = {"heuristic": {"natural": {"window": weak}, "all": {"window": weak}},
+               "lightgbm_head_eye": {"natural": {"window": window}, "all": {"window": window}},
+               "logistic_head": {"natural": {"window": window}, "all": {"window": window}},
+               "random_forest_head": {"natural": {"window": weak}, "all": {"window": weak}}}
+    decision = decide(metrics, rows, "N2_direction", config, {})
+    assert decision["chosen"] == "logistic_head"
+    assert decision["reasons"]["random_forest_head"]["verdict"] == "not chosen"
+    assert "does not beat the rule" in decision["reasons"]["random_forest_head"]["reason"]
+    assert decision["reasons"]["heuristic"]["verdict"] == "baseline"
