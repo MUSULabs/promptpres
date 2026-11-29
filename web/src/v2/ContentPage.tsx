@@ -64,7 +64,7 @@ export function SiteFooter() {
         </ul>
       </div>
     </div>
-    <p className="border-t border-white/10 px-4 py-5 text-center text-xs text-white/45">© 2569 PromptPre's · ไม่มีคะแนนรวม ไม่มีเกรด · ระดับที่ระบบวัดได้ ไม่ใช่การตัดสินตัวคุณ</p>
+    <p className="border-t border-white/10 px-4 py-5 text-center text-xs text-white/60">© 2569 PromptPre's · ไม่มีคะแนนรวม ไม่มีเกรด · ระดับที่ระบบวัดได้ ไม่ใช่การตัดสินตัวคุณ</p>
   </footer>;
 }
 

@@ -51,7 +51,7 @@ export function CardSplit() {
   const root = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const still = useReducedMotion();
-  const [pinned] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches);
+  const [pinned] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 768px) and (min-height: 640px)").matches);
   const animate = pinned && !still;
 
   useLayoutEffect(() => {
@@ -82,16 +82,16 @@ export function CardSplit() {
     return () => ctx.revert();
   }, [animate]);
 
-  return <section ref={root} className="relative overflow-hidden bg-navy py-16 text-white md:flex md:h-[100svh] md:items-center md:py-0" aria-label="1 รอบซ้อม ได้ผล 8 เกณฑ์">
+  return <section ref={root} className="relative overflow-hidden bg-navy py-16 text-white md:flex md:min-h-[100svh] md:items-center md:py-0" aria-label="1 รอบซ้อม ได้ผล 8 เกณฑ์">
     <div className="grid-lines absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_70%)]" />
     <div className="relative mx-auto w-full max-w-6xl px-4">
       <div className="text-center">
         <p className="font-semibold text-lime">ผลซ้อม 1 รอบ</p>
-        <h2 className="mt-1 text-3xl font-bold leading-tight sm:text-5xl">แตกออกเป็น <span className="text-lime">8 เกณฑ์</span> ใน 4 ทักษะ</h2>
+        <h2 className="mt-1 text-3xl font-bold leading-tight sm:text-5xl">แตกออกเป็น <span className="text-lime">8&nbsp;เกณฑ์</span> ใน 4&nbsp;ทักษะ</h2>
         <p className={cn("split-line2 mx-auto mt-3 max-w-lg text-white/70", !animate && "opacity-100")}>แต่ละเกณฑ์มีระดับ 1–4 ของตัวเอง พร้อมหลักฐานในวิดีโอ เห็นชัดว่าควรซ้อมตรงไหนต่อ</p>
       </div>
       <div ref={stage} className="relative mt-10">
-        {animate && <div className="split-main pointer-events-none absolute left-1/2 top-1/2 z-10 w-[min(420px,80vw)] -translate-x-1/2 -translate-y-1/2 rounded-panel bg-white p-5 text-ink shadow-[0_40px_80px_-30px_rgb(0_0_0/0.6)]">
+        {animate && <div aria-hidden className="split-main pointer-events-none absolute left-1/2 top-1/2 z-10 w-[min(420px,80vw)] -translate-x-1/2 -translate-y-1/2 rounded-panel bg-white p-5 text-ink shadow-[0_40px_80px_-30px_rgb(0_0_0/0.6)]">
           <div className="flex items-center justify-between"><Logo className="h-4" /><Chip tone="line">ข้อมูลตัวอย่าง</Chip></div>
           <MiniRadar className="mx-auto mt-2 w-56" />
           <p className="text-center text-sm font-semibold">ผลซ้อมรอบที่ 9 · 8 เกณฑ์</p>

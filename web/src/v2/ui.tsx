@@ -14,7 +14,7 @@ export function cn(...inputs: ClassValue[]) {
 
 /** The PromptPre's wordmark from the brand files (blue on light, white on dark). */
 export function Logo({ dark, className }: { dark?: boolean; className?: string }) {
-  return <img src={dark ? logoWhite : logoBlue} alt="PromptPre's" className={cn("h-7 w-auto select-none", className)} draggable={false} />;
+  return <img src={dark ? logoWhite : logoBlue} alt="PromptPre's" width={1504} height={246} className={cn("h-7 w-auto select-none", className)} draggable={false} />;
 }
 
 /** The four skill groups share the brand blue; they differ by icon and name only. */

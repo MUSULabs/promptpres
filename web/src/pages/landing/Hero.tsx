@@ -25,7 +25,7 @@ function Headline({ lit }: { lit?: boolean }) {
     <span className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 sm:mt-3">
       <span className="relative inline-block -rotate-3 rounded-full bg-lime px-5 pb-1.5 text-navy sm:px-7">
         <SplitChars text="พร้อม" />
-        {!lit && <Squiggle shape="arrow" trigger="mount" delay={1.9} className="absolute -left-24 top-1/2 hidden h-16 w-24 -translate-y-1/4 sm:block lg:-left-32 lg:h-20 lg:w-28" />}
+        {!lit && <Squiggle shape="arrow" trigger="mount" delay={1.9} className="absolute -left-24 top-1/2 hidden h-16 w-24 -translate-y-1/4 md:block lg:-left-32 lg:h-20 lg:w-28" />}
       </span>
       <SplitChars text="ก่อนขึ้นเวที" />
     </span>
@@ -87,9 +87,10 @@ export function Hero({ open }: { open: boolean }) {
   return <section ref={root} className="relative flex min-h-[100svh] flex-col overflow-hidden bg-navy-950 text-white">
     <PixelGrid fade="bottom" />
     <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_45%_40%_at_50%_55%,color-mix(in_srgb,var(--color-brand)_38%,transparent),transparent_75%)]" />
-    <StageBeams lights={lights} onToggle={played ? toggle : undefined} spread={170} className="z-[1]" lampSize={40} />
+    <StageBeams lights={lights} onToggle={played ? toggle : undefined} spread={170} className="z-[1] top-16" lampSize={40} />
 
-    <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center px-4 pb-48 pt-[clamp(6.5rem,16vh,9rem)] text-center sm:pb-56">
+    {/* the empty top padding lets clicks through to the lamps; the text and buttons stay clickable */}
+    <div className="pointer-events-none relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center px-4 pb-48 pt-[clamp(9rem,19vh,10.5rem)] text-center *:pointer-events-auto sm:pb-56">
       <motion.p className="mb-6 text-xs font-semibold text-lime/80" initial={{ opacity: 0 }} animate={{ opacity: played ? 1 : 0 }}>ลองกดดวงไฟด้านบน</motion.p>
       <Chip tone="glass" className="hero-fade"><span className="size-1.5 rounded-full bg-lime" />โค้ชซ้อมนำเสนอสำหรับนักศึกษามหาวิทยาลัย</Chip>
       <h1 ref={head} className="relative mt-6 text-[2.5rem] font-bold leading-[1.15] tracking-tight sm:text-6xl lg:text-[5.2rem]">

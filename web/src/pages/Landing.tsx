@@ -47,9 +47,12 @@ export default function Landing() {
     <Story />
     <TryIt />
     <StageTeaser />
-    <div className="relative z-10 rounded-t-[2.5rem] bg-surface text-ink">
-      <Skills />
-      <Promise3 />
+    {/* the rounded corners show the section above (navy-950), not the page navy */}
+    <div className="bg-navy-950">
+      <div className="relative z-10 rounded-t-[2.5rem] bg-surface text-ink">
+        <Skills />
+        <Promise3 />
+      </div>
     </div>
     <Start />
     </main>
@@ -65,13 +68,16 @@ function Header() {
   const [hidden, setHidden] = useState(false);
   useMotionValueEvent(scrollY, "change", (y) => { const prev = scrollY.getPrevious() ?? 0; setHidden(y > prev && y > 240); });
   const bar = useSpring(scrollYProgress, { stiffness: 120, damping: 30 });
-  return <motion.header className="fixed inset-x-0 top-0 z-40 border-b border-white/10 bg-navy-950/70 backdrop-blur-md" animate={{ y: hidden ? "-100%" : "0%" }} transition={{ duration: 0.3 }}>
+  return <motion.header className="fixed inset-x-0 top-0 z-40 border-b border-white/10 bg-navy-950/70 backdrop-blur-md" animate={{ y: hidden ? "-100%" : "0%" }} transition={{ duration: 0.3 }}
+    onFocusCapture={() => setHidden(false)}>
     <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
-      <a href="#top" aria-label="PromptPre's หน้าแรก"><Logo dark className="h-6 sm:h-7" /></a>
-      <nav className="hidden gap-7 text-sm font-medium text-white/70 md:flex">
+      <a href="#top" aria-label="PromptPre's หน้าแรก"><Logo dark className="h-5 min-[400px]:h-6 sm:h-7" /></a>
+      <nav aria-label="ส่วนต่าง ๆ ของหน้านี้" className="hidden gap-7 text-sm font-medium text-white/70 md:flex">
         <a href="#story" className="hover:text-white">วิธีใช้</a><a href="#try" className="hover:text-white">ตัวอย่างผล</a><a href="#skills" className="hover:text-white">8 เกณฑ์</a>
       </nav>
-      <div className="flex gap-2">
+      <div className="flex items-center gap-1 sm:gap-2">
+        {/* phones get a plain link: two buttons and the logo do not fit beside each other (below 360 px only the start button) */}
+        <Link to={PATH.login} className="hidden min-h-9 items-center whitespace-nowrap px-2 text-sm font-medium text-white/80 hover:text-white min-[360px]:inline-flex sm:hidden">เข้าสู่ระบบ</Link>
         <Button size="sm" variant="outlineLight" className="hidden sm:inline-flex" asChild><Link to={PATH.login}>เข้าสู่ระบบ</Link></Button>
         <Button size="sm" variant="lime" asChild><a href="#start">เริ่มใช้งานฟรี</a></Button>
       </div>
@@ -138,7 +144,8 @@ function Story() {
   const [step, setStep] = useState(0);
   const still = useReducedMotion();
   useLayoutEffect(() => {
-    if (still || !root.current || window.matchMedia("(max-width: 767px)").matches) return;
+    // pinning needs room: phones and short screens (laptops at 125-150% scaling) get the plain list
+    if (still || !root.current || window.matchMedia("(max-width: 767px), (max-height: 699px)").matches) return;
     const ctx = gsap.context(() => {
       ScrollTrigger.create({ trigger: root.current, start: "top top", end: "+=180%", pin: true, scrub: true,
         onUpdate: (self) => setStep(Math.min(2, Math.floor(self.progress * 3))) });
@@ -168,7 +175,7 @@ function Story() {
         </ol>
         <div className="mt-6 flex gap-1.5">{STEPS.map((_, i) => <span key={i} className={cn("h-1 rounded-full transition-all", step === i ? "w-10 bg-lime" : "w-4 bg-white/25")} />)}</div>
       </div>
-      <div className="story-screen relative mx-auto aspect-[4/3] w-full max-w-[520px] overflow-hidden rounded-panel bg-white text-ink shadow-[0_40px_80px_-30px_rgb(8_7_43/0.7)]">
+      <div role="img" aria-label={`ภาพตัวอย่างหน้าจอ ขั้นที่ ${step + 1}: ${STEPS[step].title}`} className="story-screen relative mx-auto aspect-[4/3] w-full max-w-[520px] overflow-hidden rounded-panel bg-white text-ink shadow-[0_40px_80px_-30px_rgb(8_7_43/0.7)]">
         <div className="flex items-center gap-1.5 border-b border-line px-4 py-2.5">{[0, 1, 2].map((c) => <span key={c} className="size-2.5 rounded-full bg-brand-100" />)}<span className="ml-3 text-xs text-faint">promptpres.app</span></div>
         <motion.div key={step} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: [0.2, 0.7, 0.2, 1] }} className="h-full p-5">
           {step === 0 && <ScreenTopics />}{step === 1 && <ScreenRecord />}{step === 2 && <ScreenResult />}
@@ -219,12 +226,19 @@ function TryIt() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="font-semibold text-lime">ลองกดดู</p>
-          <h2 className="mt-1 text-4xl font-bold sm:text-5xl">ตัวอย่างผลซ้อม 1 รอบ</h2>
+          <h2 className="mt-1 text-4xl font-bold sm:text-5xl">ตัวอย่างผลซ้อม 1&nbsp;รอบ</h2>
         </div>
-        <p className="max-w-sm text-white/60">กดจุดบนกราฟเพื่อดูว่าแต่ละเกณฑ์บอกอะไร (ข้อมูลตัวอย่าง)</p>
+        <p className="max-w-sm text-white/60">กดจุดบนกราฟหรือชื่อเกณฑ์ เพื่อดูว่าแต่ละเกณฑ์บอกอะไร (ข้อมูลตัวอย่าง)</p>
       </div>
       <div className="mt-10 grid grid-cols-1 items-center gap-6 md:grid-cols-2">
-        <div className="rounded-panel bg-navy/70 p-4 ring-1 ring-white/10 backdrop-blur-sm"><Radar criteria={RESULT.criteria} size={440} active={pick} onPick={setPick} className="mx-auto" dark /></div>
+        <div className="rounded-panel bg-navy/70 p-4 ring-1 ring-white/10 backdrop-blur-sm">
+          <Radar criteria={RESULT.criteria} size={440} active={pick} onPick={setPick} className="mx-auto" dark />
+          {/* the graph points need a mouse; these buttons work with a keyboard, a screen reader and small screens */}
+          <div role="group" aria-label="เลือกเกณฑ์ที่จะดู" className="mt-3 flex flex-wrap justify-center gap-2">
+            {(Object.keys(CRITERION_NAME) as CriterionCode[]).map((code) => <button key={code} type="button" aria-pressed={pick === code} onClick={() => setPick(code)}
+              className={cn("min-h-9 rounded-full px-3 text-sm font-semibold transition-colors", pick === code ? "bg-lime text-navy" : "bg-white/10 text-white/80 hover:bg-white/20")}>{SHORT_NAME[code]}</button>)}
+          </div>
+        </div>
         <motion.div key={pick} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }} className="rounded-panel bg-white p-6 text-ink shadow-lift">
           <div className="flex items-start gap-4">
             <SkillIcon skill={SKILL_OF[pick]} className="size-12" />
@@ -262,7 +276,7 @@ function StageTeaser() {
         <Chip tone="lime">ไฟเวที</Chip>
         <h2 className="mt-4 text-4xl font-bold leading-tight sm:text-5xl">ซ้อมทุกสัปดาห์<br />เวทีของคุณ<span className="text-lime">ยิ่งสว่าง</span></h2>
         <p className="mt-4 max-w-md text-white/70">ซ้อมอย่างน้อย 1 รอบต่อสัปดาห์ ไฟติดเพิ่มทีละดวง ครบ 5 ดวง P'Pre ออกมายืนกลางเวที หายไปสัปดาห์หนึ่ง ไฟแค่หรี่ลง 1 ดวง ไม่ดับหมด กลับมาซ้อมก็สว่างได้อีก</p>
-        <p className="mt-3 text-sm text-white/45">นับจากความสม่ำเสมอในการซ้อม ไม่ใช่ระดับผล</p>
+        <p className="mt-3 text-sm text-white/65">นับจากความสม่ำเสมอในการซ้อม ไม่ใช่ระดับผล</p>
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <span className="text-sm text-white/60">ลองกด</span>
           {[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" onClick={() => set(n)} aria-label={`ไฟ ${n} ดวง`} aria-pressed={n <= lights}
@@ -322,9 +336,9 @@ function Start() {
     <div className="grid-lines absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_70%)]" />
     <div className="relative mx-auto grid grid-cols-1 max-w-6xl items-center gap-12 px-4 md:grid-cols-2">
       <div>
-        <h2 className="text-4xl font-bold leading-tight sm:text-6xl">พร้อมซ้อมแล้ว<br /><span className="text-lime">เริ่มได้ใน 1 คลิก</span></h2>
+        <h2 className="text-4xl font-bold leading-tight sm:text-6xl md:text-5xl lg:text-6xl">พร้อมซ้อมแล้ว<br /><span className="text-lime">เริ่มได้ใน 1&nbsp;คลิก</span></h2>
         <p className="mt-4 max-w-md text-white/70">ทดลองใช้ได้ทันทีโดยไม่ต้องสมัคร ถ้าสมัครภายหลัง ประวัติการซ้อมจะย้ายไปอยู่ในบัญชีให้</p>
-        <div className="relative mt-6 h-[300px] sm:h-[380px]">
+        <div className="relative mt-6 hidden h-[380px] md:block">
           <StillStage hidden={ready} />
           {load && <Suspense fallback={null}><Stage3D className="absolute inset-0" onReady={() => setReady(true)} /></Suspense>}
         </div>
@@ -360,7 +374,7 @@ function Footer() {
   return <footer ref={ref} className="overflow-hidden bg-navy-950 pb-16 lg:pb-0">
     <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 pt-12 text-sm text-white/50">
       <Logo dark className="h-6" />
-      <nav className="flex flex-wrap gap-x-5 gap-y-2">{SITE_LINKS.map((l) => <Link key={l.to} to={l.to} className="hover:text-white">{l.label}</Link>)}</nav>
+      <nav aria-label="ลิงก์เว็บไซต์" className="flex flex-wrap gap-x-5 gap-y-2">{SITE_LINKS.map((l) => <Link key={l.to} to={l.to} className="hover:text-white">{l.label}</Link>)}</nav>
       <p>โครงงานวิทยาการคอมพิวเตอร์ มหาวิทยาลัยพะเยา</p>
     </div>
     <motion.p aria-hidden style={{ backgroundImage: bg }} className="text-outline -mb-[0.16em] mt-6 select-none whitespace-nowrap bg-clip-text text-center text-[18vw] font-bold leading-none tracking-tight">PromptPre's</motion.p>
@@ -371,10 +385,14 @@ function Footer() {
 
 function CookieNotice() {
   const [seen, setSeen] = useState(() => readPref(PREF.cookieSeen) === "1");
-  if (seen) return null;
-  return <motion.div initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 2.4 }} role="region" aria-label="การใช้คุกกี้"
+  // waits until the visitor has scrolled past most of the hero, so it never covers the hero buttons on a short phone
+  const [ready, setReady] = useState(false);
+  const { scrollY } = useScroll();
+  useMotionValueEvent(scrollY, "change", (y) => { if (y > window.innerHeight * 0.6) setReady(true); });
+  if (seen || !ready) return null;
+  return <motion.div initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} role="region" aria-label="การใช้คุกกี้"
     className="fixed inset-x-3 bottom-4 z-50 mx-auto flex max-w-2xl flex-wrap items-center gap-3 rounded-2xl bg-white p-4 text-sm text-ink shadow-lift sm:flex-nowrap">
-    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-lime text-navy"><Cookie className="size-5" /></span>
+    <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-lime text-navy sm:grid"><Cookie className="size-5" /></span>
     <p className="min-w-0 flex-1 text-muted">เราใช้คุกกี้เพียงตัวเดียวเพื่อจำการเข้าสู่ระบบ ไม่มีคุกกี้ติดตามหรือโฆษณา <Link to={`${PATH.privacy}#cookie`} className="font-semibold text-brand hover:underline">อ่านเพิ่ม</Link></p>
     <Button size="sm" onClick={() => { writePref(PREF.cookieSeen, "1"); setSeen(true); }}>เข้าใจแล้ว</Button>
   </motion.div>;

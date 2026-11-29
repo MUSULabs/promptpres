@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "./helpers";
-import { GUEST, PASSWORD, finishedRound, noSideScroll, openResult, recordingClock, seenReveal, startRecording } from "./helpers";
+import { GUEST, PASSWORD, finishedRound, frames, lineCount, noSideScroll, openResult, recordingClock, seenReveal, startRecording } from "./helpers";
 
 // Runs against the second test API (port 18371) started with PROMPTPRES_REQUIRE_LOGIN=1.
 
@@ -81,6 +81,81 @@ test("reduced motion shows the landing without the curtain or the 3D stage", asy
   await page.locator("#start").scrollIntoViewIfNeeded();
   await expect(page.locator("#start [data-auth-card]")).toBeVisible();
   expect(loaded.filter((p) => /Stage3D-/.test(p))).toEqual([]);
+});
+
+test("landing headings keep their lines, and the page has a description for search and link previews", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /8 เกณฑ์/);
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /PromptPre's/);
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await frames(page);
+    expect(await lineCount(page.locator("#start h2")), `closing heading at ${width}px`).toBe(2);
+  }
+  await page.goto("/login");
+  for (const width of [768, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await frames(page);
+    expect(await lineCount(page.getByRole("heading", { level: 1 })), `login heading at ${width}px`).toBeLessThanOrEqual(2);
+  }
+});
+
+test("the cookie notice waits until the visitor has scrolled past the hero", async ({ page }) => {
+  await page.addInitScript(() => localStorage.removeItem("pp-v2-cookie-seen"));      // runs after the helper's script
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/");
+  const notice = page.getByRole("region", { name: "การใช้คุกกี้" });
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await page.mouse.wheel(0, 900);
+  await expect(notice).toBeVisible();
+  await notice.getByRole("button", { name: "เข้าใจแล้ว" }).click();
+  await expect(notice).toHaveCount(0);
+});
+
+test("hero lights sit below the header and can be switched; the header comes back on keyboard focus", async ({ page }) => {
+  for (const [width, height] of [[390, 844], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await page.getByRole("button", { name: "ไฟดวงที่ 3 ติด" }).click();          // the header used to catch this click
+    await expect(page.getByRole("button", { name: /^ไฟดวงที่ 4/ })).toHaveAttribute("aria-pressed", "false");
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.mouse.move(640, 400);
+  const cta = page.locator("header").getByRole("link", { name: "เริ่มใช้งานฟรี" });
+  // scrolling down hides the header (retried: under load the first wheel can come before the page can scroll)
+  await expect(async () => {
+    await page.mouse.wheel(0, 800);
+    await expect(cta).not.toBeInViewport({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  await cta.focus();
+  await expect(cta).toBeInViewport();
+});
+
+test("the 8-criteria cards fit a short laptop screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 560 });
+  await page.goto("/");
+  const section = page.locator('section[aria-label="1 รอบซ้อม ได้ผล 8 เกณฑ์"]');
+  await section.scrollIntoViewIfNeeded();
+  await expect.poll(async () => {
+    const box = await section.boundingBox(), last = await section.locator(".split-card").last().boundingBox();
+    return !!box && !!last && last.y + last.height <= box.y + box.height + 1;
+  }).toBe(true);
+});
+
+test("on a phone the header has a login link, 'start free' lands on the sign-up card, and the sample radar works without a mouse", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/");
+  await expect(page.getByRole("banner").getByRole("link", { name: "เข้าสู่ระบบ" })).toBeInViewport();
+  await expect(page.locator("#story").getByRole("img", { name: /^ภาพตัวอย่างหน้าจอ ขั้นที่ 1/ })).toBeVisible();
+  const chip = page.locator("#try").getByRole("button", { name: "หยุดยาว" });
+  await chip.press("Enter");
+  await expect(page.locator("#try h3")).toHaveText("การหยุดพูดยาว");
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#main-content").getByRole("link", { name: /เริ่มใช้งานฟรี/ }).press("Enter");
+  await expect(page.locator("#start").getByRole("button", { name: GUEST })).toBeInViewport();
 });
 
 test("Guest button on the landing opens practice setup and a rehearsal can be analysed", async ({ page }) => {

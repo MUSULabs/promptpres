@@ -1,4 +1,4 @@
-import { expect, test as base, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test as base, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 /* Shared steps for the browser regressions. Rounds are created through the real API of the isolated test server
    (tests/browser_api.py); "/browser-test/{id}/processing|done|partial" moves a round on without a worker. */
@@ -110,6 +110,15 @@ export async function videoClock(page: Page) {
   await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.readyState)).toBeGreaterThanOrEqual(1);
   await video.evaluate((el: HTMLVideoElement) => { el.pause(); el.currentTime = 0; });
   return () => video.evaluate((el: HTMLVideoElement) => el.currentTime);
+}
+
+/** Wait two frames: vw-based sizes settle on the next frame after the viewport changes. */
+export const frames = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+
+/** How many lines a block of text takes (after the web font has loaded). */
+export async function lineCount(l: Locator) {
+  await l.page().evaluate(() => document.fonts.ready);
+  return l.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
 }
 
 export async function noSideScroll(page: Page, widths = [360, 1440]) {
