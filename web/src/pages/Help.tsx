@@ -2,8 +2,7 @@
    Rules quoted here come from config/thresholds-v0.yaml (unanalyzable blocks) and config/storage-v0.yaml. */
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { motion } from "motion/react";
-import { ChevronDown, Copy, Hand, Map, ScanFace, Search, Send, Sun, Volume2 } from "lucide-react";
+import { ChevronDown, CircleAlert, CircleHelp, Copy, Hand, LifeBuoy, Map, MessageSquareText, ScanFace, Search, Send, Sun, Video, Volume2 } from "lucide-react";
 import { Button, cn } from "@/v2/ui";
 import { ContentPage, type Section } from "@/v2/ContentPage";
 import { ErrorPanel, useToast } from "@/v2/states";
@@ -36,35 +35,34 @@ const FILM = [
 
 export default function Help() {
   const [q, setQ] = useState("");
-  const [open, setOpen] = useState<number | null>(0);
   const hits = useMemo(() => { const k = q.trim().toLowerCase(); return FAQ.map((f, i) => ({ ...f, i })).filter((f) => !k || `${f.q} ${f.a} ${f.tags ?? ""}`.toLowerCase().includes(k)); }, [q]);
 
   const sections: Section[] = useMemo(() => [
-    { id: "faq", title: "คำถามที่พบบ่อย", body: <>
+    { id: "faq", title: "คำถามที่พบบ่อย", icon: CircleHelp, body: <>
       <label className="flex items-center gap-3 rounded-2xl bg-surface px-4 ring-1 ring-inset ring-line focus-within:bg-white focus-within:ring-2 focus-within:ring-brand">
         <Search className="size-5 text-faint" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="พิมพ์คำถาม เช่น วิเคราะห์ไม่ได้, ไฟเวที, ลบข้อมูล" className="h-12 w-full bg-transparent text-ink outline-none" aria-label="ค้นหาคำถาม" />
       </label>
       {hits.length === 0 ? <div className="flex items-center gap-4 rounded-2xl bg-surface p-5"><PPre pose="think" size={64} /><p>ไม่พบคำถามที่ตรงกับ "{q}" ลองคำอื่น หรือ <a href="#contact">ถามทีมโดยตรง</a></p></div>
-        : <ul className="!mt-4 !list-none !space-y-2 !pl-0">{hits.map((f) => { const on = open === f.i;
-          return <li key={f.q} className={cn("overflow-hidden rounded-2xl transition-colors", on ? "bg-brand-50" : "bg-surface")}>
-            <button type="button" onClick={() => setOpen(on ? null : f.i)} aria-expanded={on} className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left font-semibold text-ink">
-              {f.q}<ChevronDown className={cn("size-5 shrink-0 text-brand transition-transform", on && "rotate-180")} />
-            </button>
-            {on && <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="px-5 pb-5 text-[15px]">{f.a}</motion.p>}
-          </li>; })}</ul>}
+        : <div className="!mt-4 divide-y divide-line border-y border-line" data-faq>{hits.map((f) =>
+          <details key={f.q} className="group">
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 rounded-lg py-3 text-left font-semibold leading-snug text-ink hover:text-brand [&::-webkit-details-marker]:hidden">
+              {f.q}<span className="grid size-8 shrink-0 place-items-center rounded-full bg-surface text-brand transition-transform group-open:rotate-180 group-open:bg-brand-50"><ChevronDown aria-hidden className="size-4" /></span>
+            </summary>
+            <p className="pb-5 pr-12">{f.a}</p>
+          </details>)}</div>}
     </> },
-    { id: "film", title: "ถ่ายอย่างไรให้วิเคราะห์ได้ครบ", body: <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    { id: "film", title: "ถ่ายอย่างไรให้วิเคราะห์ได้ครบ", short: "วิธีถ่ายคลิป", icon: Video, body: <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {FILM.map(({ Icon, t, d }) => <div key={t} className="flex gap-3 rounded-2xl bg-surface p-4"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand"><Icon className="size-5" /></span><span><b className="block">{t}</b><span className="text-sm">{d}</span></span></div>)}
     </div> },
-    { id: "tour", title: "ดูทัวร์แนะนำอีกครั้ง", body: <div className="flex flex-wrap items-center gap-5">
+    { id: "tour", title: "ดูทัวร์แนะนำอีกครั้ง", short: "ทัวร์แนะนำ", icon: Map, body: <div className="flex flex-wrap items-center gap-5">
       <PPre pose="point" size={84} />
       <div className="min-w-0 flex-1"><p>P'Pre จะพาดูหน้าหลักทีละจุด 5 ขั้น ข้ามได้ทุกเมื่อ</p><Button asChild className="mt-3"><Link to={PATH.tour}><Map />เริ่มทัวร์</Link></Button></div>
     </div> },
-    { id: "contact", title: "แจ้งปัญหาหรือติดต่อทีม", body: <ContactForm /> },
-  ], [q, hits, open]);
+    { id: "contact", title: "แจ้งปัญหาหรือติดต่อทีม", short: "ติดต่อทีม", icon: LifeBuoy, body: <ContactForm /> },
+  ], [q, hits]);
 
-  return <ContentPage eyebrow="ช่วยเหลือ" title="มีคำถาม? เราช่วยได้" intro="ค้นหาคำตอบ ดูวิธีถ่ายคลิป หรือแจ้งปัญหาให้ทีมโดยตรง" sections={sections} />;
+  return <ContentPage eyebrow="ช่วยเหลือ" title="มีคำถาม? เราช่วยได้" intro="ค้นหาคำตอบ ดูวิธีถ่ายคลิป หรือแจ้งปัญหาให้ทีมโดยตรง" sections={sections} icon={LifeBuoy} />;
 }
 
 /* There is no message endpoint in this release. With TEAM_EMAIL set the form opens the user's mail app with the
@@ -87,24 +85,29 @@ ${msg.trim()}
   return <form noValidate onSubmit={(e) => {
     e.preventDefault(); setTried(true); if (short) return; setReady(true);
     if (TEAM_EMAIL) window.location.href = `mailto:${TEAM_EMAIL}?subject=${encodeURIComponent(`[PromptPre's] ${label}`)}&body=${encodeURIComponent(text)}`;
-  }} className="space-y-4" data-contact-form>
-    <ErrorPanel tone="info" what="เว็บยังไม่ส่งเรื่องให้ทีมเองในรุ่นนี้"
-      todo={TEAM_EMAIL ? `กดปุ่มด้านล่างแล้วแอปอีเมลจะเปิดพร้อมข้อความ ส่งถึง ${TEAM_EMAIL}` : "เขียนเรื่องแล้วกดเตรียมข้อความ จากนั้นคัดลอกไปส่งให้ทีมผ่านอาจารย์ที่ปรึกษาโครงงาน ช่องทางติดต่อโดยตรงจะเปิดเร็ว ๆ นี้"} />
+  }} className="space-y-4 rounded-2xl bg-surface p-5 ring-1 ring-inset ring-line sm:p-6" data-contact-form aria-labelledby="contact-card-title">
+    <div className="flex items-start gap-4">
+      <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-brand text-white"><MessageSquareText className="size-6" /></span>
+      <div className="min-w-0">
+        <p id="contact-card-title" className="text-lg font-bold leading-snug text-ink">เตรียมข้อความถึงทีม</p>
+        <p className="mt-1 text-[15px] leading-relaxed">{TEAM_EMAIL ? `กดปุ่มด้านล่างแล้วแอปอีเมลจะเปิดพร้อมข้อความ ส่งถึง ${TEAM_EMAIL}` : "เว็บยังไม่ส่งเรื่องให้ทีมเองในรุ่นนี้ เขียนเรื่องแล้วกดเตรียมข้อความ จากนั้นคัดลอกไปส่งให้ทีมผ่านอาจารย์ที่ปรึกษาโครงงาน"}</p>
+      </div>
+    </div>
     <div className="flex flex-wrap gap-2" role="group" aria-label="เรื่องที่จะแจ้ง">
       {TOPICS.map(([k, l]) => <button key={k} type="button" aria-pressed={topic === k} onClick={() => setTopic(k)}
-        className={cn("min-h-11 rounded-full px-4 text-sm font-semibold", topic === k ? "bg-brand text-white" : "bg-surface text-muted hover:text-ink")}>{l}</button>)}
+        className={cn("min-h-11 rounded-full px-4 text-sm font-semibold", topic === k ? "bg-brand text-white" : "bg-white text-muted ring-1 ring-inset ring-line hover:text-ink")}>{l}</button>)}
     </div>
     <label className="block text-sm"><span className="font-medium text-ink">เล่าให้ฟังหน่อย</span>
       <textarea value={msg} onChange={(e) => { setMsg(e.target.value); setReady(false); }} rows={4} placeholder="เช่น อัปโหลดถึง 60% แล้วหยุด ใช้ Chrome บนมือถือ ซ้อมวันที่ 23 พ.ย. ประมาณ 15:00" aria-invalid={tried && short}
-        className="mt-1.5 w-full rounded-xl bg-surface p-3 text-ink outline-none ring-1 ring-inset ring-line focus:bg-white focus:ring-2 focus:ring-brand" />
-      {tried && short && <span className="mt-1 block text-xs font-semibold text-ink">⚠ เขียนอย่างน้อย 10 ตัวอักษร เพื่อให้ทีมเข้าใจปัญหา</span>}
+        className="mt-1.5 w-full rounded-xl bg-white p-3 text-ink outline-none ring-1 ring-inset ring-line focus:ring-2 focus:ring-brand" />
+      {tried && short && <span className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-ink"><CircleAlert aria-hidden className="size-3.5 shrink-0 text-brand" />เขียนอย่างน้อย 10 ตัวอักษร เพื่อให้ทีมเข้าใจปัญหา</span>}
     </label>
     {topic === "data" && <ErrorPanel tone="info" what="คำขอลบหรือดูข้อมูล" todo="ใส่อีเมลที่ใช้สมัคร หรือวันเวลาที่ซ้อม (ถ้าเป็น Guest) เพื่อให้ทีมหาข้อมูลของคุณเจอ" />}
     <div className="flex flex-wrap items-center gap-3">
-      <Button type="submit"><Send />{TEAM_EMAIL ? "เปิดอีเมลพร้อมข้อความ" : "เตรียมข้อความ"}</Button>
+      <Button type="submit" size="lg"><Send />{TEAM_EMAIL ? "เปิดอีเมลพร้อมข้อความ" : "เตรียมข้อความ"}</Button>
       {ready && <Button type="button" variant="soft" onClick={copy}><Copy />คัดลอกข้อความ</Button>}
     </div>
-    {ready && <div role="status" className="flex items-start gap-3 rounded-2xl bg-lime-200/60 p-4 text-sm"><PPre pose="point" size={56} className="shrink-0" />
+    {ready && <div role="status" className="flex items-start gap-3 rounded-2xl bg-lime-200 p-4 text-sm"><PPre pose="point" size={56} className="shrink-0" />
       <p><b className="block text-ink">ข้อความพร้อมแล้ว</b>{TEAM_EMAIL ? "ถ้าแอปอีเมลไม่เปิด คัดลอกข้อความแล้วส่งเองได้" : "คัดลอกแล้วส่งให้ทีม เว็บนี้ยังไม่ได้ส่งให้"}</p></div>}
   </form>;
 }
