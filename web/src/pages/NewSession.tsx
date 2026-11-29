@@ -1,25 +1,41 @@
-/* /new: set up a rehearsal (useNewSession). 1 target time (+ optional template) -> the round is created;
+/* /new: set up a rehearsal (useNewSession). 1 what you present (a situation card: template time + draft topics, or
+   none) and the target time -> the round is created;
    2 topics: draft from the report PDF, a template, or typed; check and confirm, or skip (C1/C2 then unanalyzable);
    then the video step. Beside it: the real presentation day with a suggested plan, and what makes a clip analysable.
    Files are checked before anything is sent, and every button that is off says why. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { motion } from "motion/react";
-import { ArrowRight, CalendarClock, CheckCircle2, ChevronDown, FileText, Hand, LayoutTemplate, Lightbulb, Loader2, PencilLine, ScanFace, SkipForward, Sun, Volume2, X } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, BookOpen, CalendarClock, Check, CheckCircle2, ClipboardList, Clock3, FileText, GraduationCap, Hand, Lightbulb,
+  ListOrdered, Loader2, Minus, PencilLine, Plus, Rocket, ScanFace, SkipForward, SlidersHorizontal, Sun, Target, TrendingUp, Video, Volume2, X, type LucideIcon } from "lucide-react";
 import { MAX_TARGET_MIN, useNewSession } from "@/useNewSession";
 import { PDF_MAX_MB } from "@/presentation";
 import { TEMPLATES } from "@/templates";
 import { Button, Chip, cn } from "@/v2/ui";
 import { Shell } from "@/v2/Shell";
-import { ConfirmDialog, StatusStepper, ErrorPanel, HelpTip, PRACTICE_STEPS, useToast } from "@/v2/states";
+import { ConfirmDialog, StatusStepper, ErrorPanel, HelpTip, PRACTICE_STEPS, roveKeys, useToast } from "@/v2/states";
 import { StageLightsMini } from "@/v2/StageLights";
 import { TopicEditor } from "@/v2/TopicEditor";
 import { PREF, writePref } from "@/v2/prefs";
 import { rehearsals, roundName, useSessions, useShellData } from "@/v2/sessions";
 import { PATH } from "@/v2/paths";
-import { TARGET_PRESETS, daysUntil, isoDay, practicePlan, presentDay, thDate } from "@/v2/time";
+import { daysUntil, isoDay, practicePlan, presentDay, thDate } from "@/v2/time";
 
-const USE_FOR: Record<number, string> = { 5: "พิตช์ไอเดีย", 10: "สัมมนา", 15: "สอบโครงงาน", 20: "สอบโครงงานแบบยาว" };
+/** What the student is presenting. A template card sets its time and drafts its topics; "pitch" sets 5 minutes only;
+    "custom" leaves both to the student. Minutes and topic counts of template cards come from templates.ts. */
+interface Situation { id: string; template?: string; icon: LucideIcon; title: string; use: string; minutes?: number; topics?: number }
+const fromTemplate = (id: string, icon: LucideIcon, title: string, use: string): Situation => {
+  const t = TEMPLATES.find((x) => x.id === id);
+  return { id, template: id, icon, title, use, minutes: t?.minutes, topics: t?.topics.length };
+};
+const SITUATIONS: Situation[] = [
+  fromTemplate("proposal", ClipboardList, "สอบเค้าโครงโครงงาน", "ใช้ตอนเสนอหัวข้อและแผนงานให้กรรมการก่อนเริ่มทำ"),
+  fromTemplate("progress", TrendingUp, "สอบความก้าวหน้าโครงงาน", "ใช้ตอนรายงานงานที่ทำเสร็จแล้วระหว่างภาคเรียน"),
+  fromTemplate("defense", GraduationCap, "สอบป้องกันโครงงาน", "ใช้ตอนสอบจบ นำเสนอผลงานฉบับสมบูรณ์"),
+  fromTemplate("seminar", BookOpen, "สัมมนา / นำเสนอบทความ", "ใช้ตอนเล่าบทความวิจัยให้อาจารย์และเพื่อนฟัง"),
+  { id: "pitch", icon: Rocket, title: "พิตช์ไอเดียสั้น", use: "ใช้ตอนขายไอเดียหรือแข่งขันที่ให้เวลาสั้น ๆ", minutes: 5 },
+  { id: "custom", icon: SlidersHorizontal, title: "กำหนดเอง", use: "ใช้ตอนงานรูปแบบอื่น ตั้งเวลาและหัวข้อเองทั้งหมด" },
+];
 
 function checkPdf(f: File): { what: string; why: string; todo: string } | null {
   const mb = f.size / 1024 ** 2;
@@ -38,12 +54,31 @@ export default function NewSession() {
   const pdfInput = useRef<HTMLInputElement>(null);
   const [pdfProblem, setPdfProblem] = useState<ReturnType<typeof checkPdf>>(null);
   const [skipping, setSkipping] = useState(false);
-  const [templatesOpen, setTemplatesOpen] = useState(false);
+  // a card without a template ("pitch", "custom"); a template card is read back from the hook, so a declined
+  // "replace topics?" question leaves the earlier template card selected
+  const [picked, setPicked] = useState<string | null>(null);
+  const chosen = template?.id ?? picked;
+  const still = useReducedMotion();
+  const [pulse, setPulse] = useState(0);
+  const now = Number.isFinite(minutes) && minutes > 0 ? minutes : 0;
   // the newest round that was set up but not sent (the shell already loads this list: no extra request)
   const { rows } = useSessions();
   const unsent = useMemo(() => rehearsals(rows).find((r) => r.status === "created"), [rows]);
 
   useEffect(() => { if (session) topicsHeading.current?.focus(); }, [session]);
+
+  function pick(s: Situation) {
+    if (busy) return;
+    applyTemplate(s.template ?? null);
+    setPicked(s.template ? null : s.id);
+    if (!s.template && s.minutes) setMinutes(s.minutes);
+    if (s.minutes && s.minutes !== minutes) setPulse((n) => n + 1);   // the stepper lights up briefly: the time changed
+  }
+  /** − / + in half-minute steps, kept inside 1–MAX_TARGET_MIN; an empty field starts at 1. */
+  function nudge(dir: 1 | -1) {
+    const next = now ? (dir > 0 ? Math.floor(now * 2) + 1 : Math.ceil(now * 2) - 1) / 2 : 1;
+    setMinutes(Math.min(MAX_TARGET_MIN, Math.max(1, next)));
+  }
   const filled = topics?.filter((t) => t.title.trim()).length ?? 0;
   const confirmOff = busy ? "รอให้งานที่กำลังทำเสร็จก่อน" : !validTarget ? `ตั้งเวลาเป้าหมาย 1–${MAX_TARGET_MIN} นาทีก่อน` : problems.length ? problems.join(" · ") : null;
 
@@ -54,59 +89,76 @@ export default function NewSession() {
 
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
       <div className="space-y-5 lg:col-span-7">
-        {/* 1. target time (Enter in the number field = next) */}
+        {/* 1. what you present (a card sets the time and draft topics), then the time itself (Enter in the number field = next) */}
         <form className="card p-5 sm:p-6" noValidate onSubmit={(e) => { e.preventDefault(); if (!session) void start(); }}>
-          <StepTitle n={1} title="เวลาเป้าหมาย" done={!!session} />
-          <p className="mt-1 hidden text-sm text-muted sm:block">ระบบเทียบช่วงที่คุณพูดจริงกับเวลานี้ (เกณฑ์ T1)</p>
-          <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="เวลาที่ใช้บ่อย">
-            {TARGET_PRESETS.map((m) => <button key={m} type="button" onClick={() => setMinutes(m)} aria-pressed={minutes === m} disabled={!!busy}
-              className={cn("min-h-11 rounded-full px-4 text-sm font-semibold transition-colors", minutes === m ? "bg-brand text-white" : "bg-surface text-muted hover:bg-brand-50 hover:text-brand")}>
-              {m} นาที<span className="hidden font-normal opacity-75 sm:inline"> · {USE_FOR[m]}</span></button>)}
+          <StepTitle n={1} icon={Target} title="เลือกงานและเวลาพูด" done={!!session} />
+
+          <h3 id="situation-heading" className="mt-5 font-bold">คุณจะนำเสนออะไร</h3>
+          <p className="mt-0.5 text-sm text-muted">เลือกแล้วระบบตั้งเวลาและร่างหัวข้อให้ แก้ต่อได้ทุกข้อ</p>
+          <div role="radiogroup" aria-labelledby="situation-heading" className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2"
+            onKeyDown={(e) => roveKeys(e, (i) => { if (!session) pick(SITUATIONS[i]); })}>
+            {SITUATIONS.map((s, i) => { const on = chosen === s.id; const Icon = s.icon;
+              return <button key={s.id} type="button" role="radio" aria-checked={on} data-rove tabIndex={(chosen ? on : i === 0) ? 0 : -1}
+                aria-labelledby={`sit-${s.id}`} aria-describedby={`sit-${s.id}-use`} disabled={!!busy} onClick={() => pick(s)}
+                className={cn("relative flex items-start gap-3 rounded-2xl p-3.5 text-left transition-colors disabled:opacity-60 lg:flex-col lg:gap-2.5",
+                  on ? "bg-brand text-white shadow-card" : "bg-white ring-1 ring-inset ring-line hover:bg-brand-50/60 hover:ring-brand-200")}>
+                <span className={cn("grid size-12 shrink-0 place-items-center rounded-xl", on ? "bg-white/15 text-lime" : "bg-brand-50 text-brand")}><Icon className="size-6" /></span>
+                <span className="min-w-0 flex-1 pr-6 lg:pr-0">
+                  <b id={`sit-${s.id}`} className="block leading-snug">{s.title}</b>
+                  <span id={`sit-${s.id}-use`} className="block">
+                    <span className={cn("mt-0.5 block text-xs", on ? "text-white/80" : "text-muted")}>{s.use}</span>
+                    <span className="mt-2 flex flex-wrap gap-1.5">
+                      <SituationChip on={on}><Clock3 />{s.minutes ? `${s.minutes} นาที` : "ตั้งเวลาเอง"}</SituationChip>
+                      <SituationChip on={on}><ListOrdered />{s.topics ? `ร่าง ${s.topics} หัวข้อ` : "ใส่หัวข้อเอง"}</SituationChip>
+                    </span>
+                  </span>
+                </span>
+                {on && <span aria-hidden className="absolute right-3 top-3 grid size-6 place-items-center rounded-full bg-lime text-navy"><Check className="size-4" strokeWidth={3} /></span>}
+              </button>; })}
           </div>
-          <label className="mt-4 flex flex-wrap items-center gap-3">
-            <span className="text-sm text-muted">เวลาเป้าหมายในการนำเสนอ<span className="sr-only"> (นาที)</span></span>
-            <span className="flex items-center gap-2">
-              <input type="number" min={1} max={MAX_TARGET_MIN} step={0.5} value={Number.isFinite(minutes) && minutes ? minutes : ""} onChange={(e) => setMinutes(Number(e.target.value))}
-                aria-invalid={!validTarget} aria-describedby="target-hint" disabled={!!busy}
-                className={cn("h-11 w-24 rounded-xl bg-surface px-3 text-center font-semibold tabular-nums outline-none ring-1 ring-inset focus:ring-2", validTarget ? "ring-line focus:ring-brand" : "ring-navy focus:ring-navy")} />
-              <span aria-hidden className="text-sm font-semibold">นาที</span>
-            </span>
-          </label>
-          <p id="target-hint" className={cn("mt-2 text-xs", validTarget ? "text-faint" : "font-semibold text-ink")}>{validTarget ? `ตั้งได้ 1–${MAX_TARGET_MIN} นาที (คลิปยาวสุดที่ระบบวิเคราะห์ได้)` : `⚠ กรุณาตั้งเวลาเป้าหมาย 1–${MAX_TARGET_MIN} นาที`}</p>
+          {template?.note && <p className="mt-2 text-xs text-muted">{template.note}</p>}
+
+          <div className="mt-6 border-t border-line pt-5">
+            <div className="flex items-center gap-1">
+              <h3 id="time-heading" className="font-bold">มีเวลาพูดกี่นาที</h3>
+              <HelpTip label="เวลานี้ใช้ตรวจอะไร">ใช้ตรวจเกณฑ์ T1 (พูดตรงเวลา): ระบบเทียบช่วงที่คุณพูดจริงในคลิปกับเวลานี้</HelpTip>
+            </div>
+            <p className="mt-0.5 text-sm text-muted">เวลาที่อาจารย์หรือผู้จัดให้พูด ระบบจะเทียบกับเวลาที่คุณพูดจริง</p>
+            <div role="group" aria-labelledby="time-heading" data-time-stepper className="relative isolate mt-3 flex w-fit max-w-full items-center gap-2 rounded-2xl bg-surface p-2">
+              {pulse > 0 && !still && <motion.span key={pulse} aria-hidden initial={{ opacity: 1 }} animate={{ opacity: 0 }} transition={{ duration: 1.2, ease: "easeOut" }}
+                className="pointer-events-none absolute inset-0 -z-10 rounded-2xl bg-lime-300 ring-2 ring-lime" />}
+              <StepperButton label="ลดเวลาลงครึ่งนาที" off={busy ? "รอให้งานที่กำลังทำเสร็จก่อน" : now > 0 && now <= 1 ? "ตั้งได้สั้นสุด 1 นาที" : null} onClick={() => nudge(-1)}><Minus /></StepperButton>
+              <span className="flex items-baseline gap-1.5">
+                <input type="number" min={1} max={MAX_TARGET_MIN} step={0.5} value={now || ""} onChange={(e) => setMinutes(Number(e.target.value))}
+                  aria-label="เวลาเป้าหมายในการนำเสนอ (นาที)" aria-invalid={!validTarget} aria-describedby="target-hint" disabled={!!busy}
+                  className={cn("h-14 w-24 rounded-xl bg-white text-center text-4xl font-bold tabular-nums outline-none ring-1 ring-inset [appearance:textfield] focus:ring-2 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none",
+                    validTarget ? "ring-line focus:ring-brand" : "ring-navy focus:ring-navy")} />
+                <span aria-hidden className="pr-1 font-semibold text-muted">นาที</span>
+              </span>
+              <StepperButton label="เพิ่มเวลาอีกครึ่งนาที" off={busy ? "รอให้งานที่กำลังทำเสร็จก่อน" : now >= MAX_TARGET_MIN ? `ตั้งได้ยาวสุด ${MAX_TARGET_MIN} นาที` : null} onClick={() => nudge(1)}><Plus /></StepperButton>
+            </div>
+            <p id="target-hint" className={cn("mt-2 flex items-center gap-1.5 text-xs", validTarget ? "text-faint" : "font-semibold text-ink")}>
+              {validTarget ? `ปุ่ม − + ปรับทีละครึ่งนาที ตั้งได้ 1–${MAX_TARGET_MIN} นาที (คลิปยาวสุดที่ระบบวิเคราะห์ได้)`
+                : <><AlertTriangle aria-hidden className="size-4 shrink-0" />กรุณาตั้งเวลา 1–{MAX_TARGET_MIN} นาที</>}</p>
+          </div>
+
           {!session && error && <ErrorPanel className="mt-3" what="สร้างรอบซ้อมไม่สำเร็จ" why={error} todo="ลองกดอีกครั้ง" />}
-          {!session && <Button type="submit" size="lg" className="mt-4 w-full sm:w-auto" disabled={!!busy || !validTarget}>
-            {busy === "start" ? <><Loader2 className="animate-spin" />กำลังสร้างรอบ…</> : <>ไปตั้งหัวข้อ <ArrowRight /></>}</Button>}
+          {/* on phones the next button stays above the bottom menu while the cards scroll by */}
+          {!session && <div className="sticky bottom-[68px] z-10 -mx-5 mt-5 border-t border-line bg-white/95 px-5 py-3 backdrop-blur-md sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+            <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={!!busy || !validTarget} title={!validTarget ? `ตั้งเวลา 1–${MAX_TARGET_MIN} นาทีก่อน` : undefined}>
+              {busy === "start" ? <><Loader2 className="animate-spin" />กำลังสร้างรอบ…</> : <>ไปตั้งหัวข้อ <ArrowRight /></>}</Button>
+          </div>}
           {!session && unsent && <div className="mt-3 flex flex-wrap items-center gap-x-2 text-sm text-muted" data-unsent>
             <span>{roundName(unsent)} ตั้งค่าไว้แล้วแต่ยังไม่ได้ส่งวิดีโอ</span>
             <button type="button" disabled={!!busy} onClick={() => void resume(unsent.session_id)} className="min-h-11 font-semibold text-brand hover:underline disabled:opacity-50">ทำรอบนั้นต่อ</button>
           </div>}
-          {session && <p className="mt-3 flex items-center gap-1.5 text-xs text-muted"><CheckCircle2 className="size-4 text-brand" />สร้างรอบซ้อมแล้ว เปลี่ยนเวลาได้จนกว่าจะไปขั้นวิดีโอ</p>}
-
-          {/* templates: time + draft topics, all editable */}
-          <div className="mt-5 border-t border-line pt-4">
-            <button type="button" onClick={() => setTemplatesOpen(!templatesOpen)} aria-expanded={templatesOpen} className="flex min-h-11 w-full items-center gap-2 text-left text-sm font-semibold">
-              <LayoutTemplate className="size-4 text-brand" />เลือกแม่แบบ<span className="font-normal text-faint">(ไม่บังคับ)</span>
-              {template && <Chip tone="soft" className="ml-1">{template.label}</Chip>}
-              <ChevronDown className={cn("ml-auto size-4 text-faint transition-transform", templatesOpen && "rotate-180")} />
-            </button>
-            {templatesOpen && <div role="group" aria-label="เลือกแม่แบบโครงสร้างการนำเสนอ" className="mt-2">
-              <p className="text-xs text-muted">แม่แบบตั้งเวลาและร่างหัวข้อให้ แก้ต่อได้ทุกข้อ</p>
-              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {TEMPLATES.map((t) => <button key={t.id} type="button" aria-pressed={template?.id === t.id} disabled={!!busy} onClick={() => applyTemplate(t.id)}
-                  className={cn("rounded-2xl p-3 text-left transition-colors", template?.id === t.id ? "bg-brand text-white" : "bg-surface hover:bg-brand-50")}>
-                  <b className="block text-sm">{t.label}</b>
-                  <span className={cn("text-xs", template?.id === t.id ? "text-white/75" : "text-muted")}>{t.minutes} นาที · {t.topics.length} หัวข้อ</span>
-                </button>)}
-              </div>
-              {template?.note && <p className="mt-2 text-xs text-muted">{template.note}</p>}
-            </div>}
-          </div>
+          {session && <p className="mt-3 flex items-center gap-1.5 text-xs text-muted"><CheckCircle2 className="size-4 text-brand" />สร้างรอบซ้อมแล้ว เปลี่ยนงานหรือเวลาได้จนกว่าจะไปขั้นวิดีโอ</p>}
         </form>
 
         {/* 2. topics */}
         {session ? <section className="card p-5 sm:p-6" aria-labelledby="topics-heading">
           <h2 ref={topicsHeading} id="topics-heading" tabIndex={-1} className="flex items-center gap-3 text-lg font-bold outline-none">
-            <span className={cn("grid size-8 place-items-center rounded-full text-sm", filled >= session.topic_limits.min ? "bg-brand text-white" : "bg-brand-50 text-brand")}>2</span>หัวข้อที่จะนำเสนอ
+            <StepBadge n={2} icon={ListOrdered} on={filled >= session.topic_limits.min} />หัวข้อที่จะนำเสนอ
           </h2>
           <p className="mt-1 text-sm text-muted">หัวข้อที่ยืนยันใช้วัดลำดับและความครอบคลุม (C1, C2) ถ้าข้าม สองเกณฑ์นี้จะขึ้น "วิเคราะห์ไม่ได้"</p>
           {session.pdf_enabled && !draft && <label className={cn("mt-4 flex w-full cursor-pointer items-center gap-4 rounded-2xl border-2 border-dashed border-brand-200 bg-brand-50/40 p-5 text-left transition-colors hover:border-brand hover:bg-brand-50 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand-300", busy && "pointer-events-none opacity-60")}>
@@ -126,11 +178,11 @@ export default function NewSession() {
           {topics && <>
             <p className="mt-4 text-sm text-muted">
               {draft ? "ร่างจาก PDF โดยแบบจำลองภาษา ตรวจและแก้ให้ตรงกับที่จะพูดจริง" : template ? `ร่างจากแม่แบบ "${template.label}" แก้ให้ตรงกับที่จะพูดจริง` : "พิมพ์หัวข้อตามลำดับที่ตั้งใจจะพูด"}
-              {" "}เรียงด้วยปุ่ม ↑ ↓ (ลำดับนี้ใช้ตรวจเกณฑ์ C1)
+              {" "}เรียงด้วยปุ่ม <ArrowUp aria-label="ขึ้น" className="inline size-4 align-[-3px] text-brand" /> <ArrowDown aria-label="ลง" className="inline size-4 align-[-3px] text-brand" /> (ลำดับนี้ใช้ตรวจเกณฑ์ C1)
             </p>
             {draft?.note && <ErrorPanel tone="info" className="mt-3" what={draft.note} />}
             <TopicEditor topics={topics} limits={session.topic_limits} onChange={setTopics} disabled={!!busy} />
-            {problems.length > 0 && <p className="mt-3 text-sm font-semibold text-ink" role="status">⚠ {problems.join(" · ")}</p>}
+            {problems.length > 0 && <p className="mt-3 flex items-start gap-1.5 text-sm font-semibold text-ink" role="status"><AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />{problems.join(" · ")}</p>}
             <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-5">
               <Button size="lg" disabled={!!confirmOff} title={confirmOff ?? undefined} onClick={() => void goToVideo(topics, via)}>
                 {busy === "confirm" ? <><Loader2 className="animate-spin" />กำลังบันทึก…</> : <>ยืนยันหัวข้อ แล้วไปขั้นวิดีโอ<ArrowRight /></>}</Button>
@@ -139,12 +191,12 @@ export default function NewSession() {
             </div>
           </>}
         </section> : <section className="card p-5 opacity-70 sm:p-6" aria-label="หัวข้อที่จะนำเสนอ (ขั้นถัดไป)">
-          <StepTitle n={2} title="หัวข้อที่จะพูด" />
+          <StepTitle n={2} icon={ListOrdered} title="หัวข้อที่จะพูด" />
           <p className="mt-1 text-sm text-muted">ตั้งเวลาแล้วกด "ไปตั้งหัวข้อ" เพื่อใส่ PDF หรือพิมพ์หัวข้อ</p>
         </section>}
 
         <section className="card p-5 opacity-70 sm:p-6" aria-label="ส่งคลิปซ้อม (ขั้นถัดไป)">
-          <StepTitle n={3} title="อัดหรืออัปโหลดคลิป" />
+          <StepTitle n={3} icon={Video} title="อัดหรืออัปโหลดคลิป" />
           <p className="mt-1 text-sm text-muted">หลังยืนยันหรือข้ามหัวข้อ จะไปหน้าเวทีจำลอง อัดจากกล้องหรือเลือกไฟล์วิดีโอได้</p>
         </section>
       </div>
@@ -219,10 +271,29 @@ function DayCard() {
   </section>;
 }
 
-function StepTitle({ n, title, done }: { n: number; title: string; done?: boolean }) {
-  return <h2 className="flex items-center gap-3 text-lg font-bold">
-    <span className={cn("grid size-8 place-items-center rounded-full text-sm", done ? "bg-brand text-white" : "bg-brand-50 text-brand")}>{done ? <CheckCircle2 className="size-4" /> : n}</span>{title}
-  </h2>;
+function StepTitle({ n, icon, title, done }: { n: number; icon: LucideIcon; title: string; done?: boolean }) {
+  return <h2 className="flex items-center gap-3 text-lg font-bold"><StepBadge n={n} icon={icon} on={done} done={done} />{title}</h2>;
+}
+
+/** Step icon in a soft tile with its number in the corner; filled brand once the step is done or ready. */
+function StepBadge({ n, icon: Icon, on, done }: { n: number; icon: LucideIcon; on?: boolean; done?: boolean }) {
+  return <>
+    <span aria-hidden className={cn("relative grid size-10 shrink-0 place-items-center rounded-xl", on ? "bg-brand text-white" : "bg-brand-50 text-brand")}>
+      {done ? <CheckCircle2 className="size-5" /> : <Icon className="size-5" />}
+      <span className="absolute -bottom-1 -right-1 grid size-5 place-items-center rounded-full bg-white text-[11px] font-bold text-brand ring-1 ring-line">{n}</span>
+    </span>
+    <span className="sr-only">ขั้นที่ {n} </span>
+  </>;
+}
+
+function SituationChip({ on, children }: { on: boolean; children: ReactNode }) {
+  return <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold [&_svg]:size-3.5", on ? "bg-white/15 text-white" : "bg-surface text-muted")}>{children}</span>;
+}
+
+/** − or + of the time stepper. When it is off, the reason is in its name and tooltip. */
+function StepperButton({ label, off, onClick, children }: { label: string; off: string | null; onClick: () => void; children: ReactNode }) {
+  return <button type="button" onClick={onClick} disabled={!!off} aria-label={off ? `${label} (${off})` : label} title={off ?? label}
+    className="grid size-12 shrink-0 place-items-center rounded-xl bg-white text-brand shadow-card transition-colors hover:bg-brand-50 disabled:text-faint disabled:opacity-50 disabled:shadow-none [&_svg]:size-5">{children}</button>;
 }
 
 function FileRow({ name, meta, icon = <FileText /> }: { name: string; meta: string; icon?: ReactNode }) {
