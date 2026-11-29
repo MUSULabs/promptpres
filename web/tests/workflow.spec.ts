@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./helpers";
 import {
+const OPEN_ORIGIN = `http://127.0.0.1:${Number(process.env.PROMPTPRES_TEST_PORT) || 18370}`;
   GUEST, PASSWORD, card, finishedRound, keepTracks, mainNav, newRound, noSideScroll, openCard, openResult,
   recordingClock, sample, seenReveal, startRecording, trackStates, videoClock,
 } from "./helpers";

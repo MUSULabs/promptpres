@@ -269,11 +269,11 @@ function CalendarHeat({ rows, now }: { rows: SessionRow[]; now: Date }) {
           {col.map((d) => { const n = count(d), future = d > now;
             return <motion.div key={d.toISOString()} title={`${thDate(d.toISOString(), { day: "numeric", month: "short" })}: ${n} รอบ`}
               initial={{ opacity: 0 }} whileInView={{ opacity: 1 }} viewport={{ once: true }} transition={{ delay: w * 0.02 }}
-              className={cn("size-[18px] rounded-[5px]", future ? "bg-transparent ring-1 ring-inset ring-line" : n === 0 ? "bg-brand-50" : n === 1 ? "bg-level-3" : "bg-level-4")} />; })}
+              className={cn("size-[18px] rounded-[5px]", future ? "bg-transparent ring-1 ring-inset ring-line" : n === 0 ? "bg-brand-50" : n === 1 ? "bg-brand-300" : "bg-brand")} />; })}
         </div>)}
       </div>
     </div>
-    <div className="mt-4 flex items-center gap-2 text-xs text-muted"><span className="size-3 rounded bg-brand-50" />ไม่ได้ซ้อม<span className="ml-2 size-3 rounded bg-level-3" />1 รอบ<span className="ml-2 size-3 rounded bg-level-4" />2 รอบขึ้นไป</div>
+    <div className="mt-4 flex items-center gap-2 text-xs text-muted"><span className="size-3 rounded bg-brand-50" />ไม่ได้ซ้อม<span className="ml-2 size-3 rounded bg-brand-300" />1 รอบ<span className="ml-2 size-3 rounded bg-brand" />2 รอบขึ้นไป</div>
   </section>;
 }
 

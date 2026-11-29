@@ -30,7 +30,8 @@ test("picking a criterion on the skill map opens its card, also after it was clo
   await openResult(page, id);
   const s3 = card(page, "S3");
   const toggle = s3.locator("button[aria-expanded]").first();
-  const pick = page.getByRole("button", { name: /^เสียงเติม/ }).first();
+  // the cards now come before the skill map and share the name, so pick inside the map
+  const pick = page.getByRole("region", { name: "แผนที่ทักษะ" }).getByRole("button", { name: /^เสียงเติม/ }).first();
   await pick.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(s3.locator("[data-evidence]")).toBeVisible();

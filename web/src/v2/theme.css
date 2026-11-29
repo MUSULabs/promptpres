@@ -39,11 +39,26 @@
   --color-muted: #5d6080;
   --color-faint: #696c8c;   /* 5.1:1 on white, 4.55:1 on the lightest card colour (WCAG AA) */
 
-  /* Levels 1–4: one blue from light to strong. Not red/green, not pass/fail. */
-  --color-level-1: #cfcefb;
-  --color-level-2: #9491f7;
-  --color-level-3: #5a56f2;
-  --color-level-4: #2823ef;
+  /* Levels 1–4: the owner's "vivid traffic light" decision (30 Nov 2026), after the advisor found the all-blue
+     levels gave no sense of what is good, what to fix or where to look first. Each level has a word and an icon
+     (LEVEL_TONE in viz.tsx): 4 จุดแข็ง (green, Trophy) · 3 ใช้ได้ (brand blue, Check) · 2 ควรปรับ (orange, Wrench) ·
+     1 ดูก่อน (coral, Flag). Colour is never the only signal: the number, the word and the icon always go with it.
+     These are levels the system measured, not pass/fail, and there is still no total. Unanalysable is not a level:
+     dashed grey "?" only. Solid = fills (text on 4/2/1 is ink, on 3 white); soft = tints; ink = text on white or
+     on its own soft tint, ≥ 4.5:1 on both (4 #15803d 5.0/4.6, 3 brand 8.2/7.3, 2 #a85a00 5.1/4.6 (the planned
+     #b25e00 was only 4.2 on its tint), 1 #d11f35 5.3/4.6). */
+  --color-level-1: #ff4d5e;
+  --color-level-1-soft: #ffe9eb;
+  --color-level-1-ink: #d11f35;
+  --color-level-2: #ff9f1c;
+  --color-level-2-soft: #fff2de;
+  --color-level-2-ink: #a85a00;
+  --color-level-3: #2823ef;
+  --color-level-3-soft: #f1f1ff;
+  --color-level-3-ink: #2823ef;
+  --color-level-4: #22c55e;
+  --color-level-4-soft: #e6faee;
+  --color-level-4-ink: #15803d;
 
   --radius-card: 1rem;
   --radius-panel: 1.5rem;
@@ -71,6 +86,8 @@
 @layer components {
   .card { @apply rounded-card bg-card shadow-card; }
   .bg-brand-gradient { background-image: linear-gradient(135deg, #3d38ff 0%, #2823ef 45%, #1c18b8 100%); }
+  /* level 4 where a gradient fits (card stripe): strength green into the brand lime */
+  .bg-level-4-gradient { background-image: linear-gradient(90deg, #22c55e 0%, #d4f53c 100%); }
   .bg-navy-gradient { background-image: radial-gradient(120% 90% at 80% 0%, #2823ef55 0%, transparent 55%), linear-gradient(180deg, #0e0c45 0%, #08072b 100%); }
   .grid-lines {
     background-image: linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
