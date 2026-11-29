@@ -9,6 +9,7 @@ export function useVideoUpload(id: string, onSubmitted: () => void, onSessionCha
   const [sending, setSending] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorStatus, setErrorStatus] = useState(0);   // HTTP status of the last failed send (0 = network or none)
 
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {                 // closing or reloading the tab mid-upload would throw the sent chunks away
@@ -26,6 +27,7 @@ export function useVideoUpload(id: string, onSubmitted: () => void, onSessionCha
     setSending(true);
     setProgress(null);
     setError(null);
+    setErrorStatus(0);
     try {
       await api.uploadVideo(id, clip.blob, clip.name, (value) => {
         if (!signal.aborted) setProgress(value);
@@ -42,7 +44,10 @@ export function useVideoUpload(id: string, onSubmitted: () => void, onSessionCha
           }
         } catch { /* Keep the original upload error if the status check fails. */ }
       }
-      if (!signal.aborted) setError((error as Error).message);
+      if (!signal.aborted) {
+        setError((error as Error).message);
+        setErrorStatus(error instanceof ApiError ? error.status : 0);
+      }
     } finally {
       pending.current = null;
       if (!signal.aborted) {
@@ -52,5 +57,6 @@ export function useVideoUpload(id: string, onSubmitted: () => void, onSessionCha
     }
   }
 
-  return { send, sending, progress, error, setError, isSending: () => pending.current !== null };
+  const clearError = () => { setError(null); setErrorStatus(0); };
+  return { send, sending, progress, error, errorStatus, clearError, isSending: () => pending.current !== null };
 }

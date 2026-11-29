@@ -170,7 +170,14 @@ test("recording stops tracks and switching modes requires confirmation", async (
   await expect(recordingClock(page)).toHaveText(/0:0[1-9]/);
   await page.getByRole("button", { name: "หยุดอัด" }).click();
   await expect.poll(() => trackStates(page)).toEqual(["ended", "ended"]);
-  await expect(page.getByLabel("คลิปที่อัดไว้")).toBeVisible();
+  const review = page.getByLabel("คลิปที่อัดไว้");
+  await expect(review).toBeVisible();
+  // a browser WebM has no length in its header: the review player works it out so the seek bar works
+  await expect.poll(() => review.evaluate((v: HTMLVideoElement) => Number.isFinite(v.duration) && v.currentTime === 0)).toBe(true);
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "บันทึกคลิปลงเครื่อง" }).click();
+  expect((await download).suggestedFilename()).toMatch(/^promptpres-\d{4}-\d{2}-\d{2}-\d{4}\.webm$/);
+  await noSideScroll(page);
   await page.getByRole("button", { name: "อัปโหลดไฟล์วิดีโอ" }).click();
   const dialog = page.getByRole("dialog", { name: "เปลี่ยนโหมดวิดีโอหรือไม่?" });
   await expect(dialog.getByRole("button", { name: "ยกเลิก", exact: true })).toBeFocused();
@@ -179,6 +186,51 @@ test("recording stops tracks and switching modes requires confirmation", async (
   await page.getByRole("button", { name: "อัปโหลดไฟล์วิดีโอ" }).click();
   await dialog.getByRole("button", { name: "เปลี่ยนโหมดและล้างคลิป" }).click();
   await expect(page.getByLabel("คลิปที่อัดไว้")).toHaveCount(0);
+});
+
+test("the screen is kept on while recording and released after", async ({ page, request }) => {
+  const id = await newRound(request);
+  await page.addInitScript(() => {
+    const log: string[] = [];
+    Object.assign(window, { wakeLog: log });
+    Object.defineProperty(navigator, "wakeLock", {
+      configurable: true,
+      value: { request: async () => { log.push("on"); return { release: async () => { log.push("off"); }, addEventListener() {}, removeEventListener() {} }; } },
+    });
+  });
+  await page.goto(`/sessions/${id}/video`);
+  const wakeLog = () => page.evaluate(() => (window as unknown as { wakeLog: string[] }).wakeLog);
+  await startRecording(page);
+  await expect.poll(wakeLog).toEqual(["on"]);
+  await page.getByRole("button", { name: "หยุดอัด" }).click();
+  await expect(page.getByLabel("คลิปที่อัดไว้")).toBeVisible();
+  await expect.poll(wakeLog).toEqual(["on", "off"]);
+});
+
+test("a picked clip longer than the limit cannot be sent", async ({ page, request }) => {
+  const id = await newRound(request);
+  await page.addInitScript(() => {
+    Object.defineProperty(HTMLMediaElement.prototype, "duration", { configurable: true, get: () => 1900 });
+  });
+  await page.goto(`/sessions/${id}/video`);
+  await page.getByRole("button", { name: "อัปโหลดไฟล์วิดีโอ" }).click();
+  await page.getByLabel("เลือกไฟล์วิดีโอ").setInputFiles(await sample(request));
+  await expect(page.getByRole("alert")).toContainText("เกิน 30 นาที");
+  await expect(page.getByText("MB · ยาว 31:40")).toBeVisible();
+  await expect(page.getByRole("button", { name: "ส่งวิเคราะห์", exact: true })).toBeDisabled();
+});
+
+test("when the server says wait, the page does not tell the user to send again", async ({ page, request }) => {
+  const id = await newRound(request);
+  await page.goto(`/sessions/${id}/video`);
+  await page.getByRole("button", { name: "อัปโหลดไฟล์วิดีโอ" }).click();
+  await page.getByLabel("เลือกไฟล์วิดีโอ").setInputFiles(await sample(request));
+  await page.route(`**/api/sessions/${id}/uploads`, (route) => route.fulfill({ status: 503, json: { detail: "วันนี้ระบบรับวิเคราะห์วิดีโอครบจำนวนแล้ว กรุณาลองใหม่ในวันถัดไป" } }), { times: 1 });
+  await page.getByRole("button", { name: "ส่งวิเคราะห์", exact: true }).click();
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("ลองใหม่ในวันถัดไป");
+  await expect(alert).toContainText("ทำตามข้อความด้านบน");
+  await expect(alert).not.toContainText("กดส่งวิเคราะห์อีกครั้ง");
 });
 
 test("camera permission denial can be retried and interruption preserves the recorded clip", async ({ page, request }) => {

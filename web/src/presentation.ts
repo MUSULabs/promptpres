@@ -41,6 +41,13 @@ export const COVERAGE_LABEL: Record<Topic["coverage"], string> = {
   clear: "อธิบายชัดเจน", brief: "พูดถึงสั้น ๆ", not_mentioned: "ไม่พูดถึง",
 };
 
+/* Upload limits. No API route serves these, so the web mirrors them here, each with its source. */
+/** Longest target (minutes) = longest clip the pipeline accepts (config/pipeline-v0.yaml prep.max_duration_s, API MAX_TARGET_S). */
+export const MAX_TARGET_MIN = 30;
+export const MAX_CLIP_S = MAX_TARGET_MIN * 60;
+export const VIDEO_MAX_MB = 512; // api/app/boundary.py VIDEO_BYTES
+export const PDF_MAX_MB = 30;    // api/app/boundary.py PDF_BYTES
+
 export function fmtTime(s: number): string {
   const tenths = Math.round(s * 10);
   const m = Math.floor(tenths / 600);

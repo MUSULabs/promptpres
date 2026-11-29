@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useObjectUrl } from "./useObjectUrl";
 import { STEADY_SAMPLES, useEnvCheck, type EnvChecks } from "./envCheck";
+import { MAX_CLIP_S, VIDEO_MAX_MB } from "./presentation";
 
 // Recording protocol (SPEC_V2 §7) as a checklist that must be ticked before recording. Rows with `auto` are
 // checked from the live camera/mic (envCheck.ts) and ticked for the user once they pass steadily; the rest the
@@ -43,13 +44,16 @@ export function useRecorder({ onRecorded, onRecordingStart }: {
   const camera = useRef<MediaStream | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
+  const bytes = useRef(0);                                          // size of the take so far
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [checked, setChecked] = useState<boolean[]>(CHECKLIST.map(() => false));
   const touched = useRef<boolean[]>(CHECKLIST.map(() => false));   // rows the user set by hand: never auto-ticked
   const [recording, setRecording] = useState(false);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
   const [opening, setOpening] = useState(false);
   const [finishing, setFinishing] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
+  const [elapsed, setElapsed] = useState(0);                        // whole seconds, so both clocks agree
+  const [autoStopped, setAutoStopped] = useState<null | "length" | "size">(null);
   const [blob, setBlob] = useState<Blob | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [countdownS, setCountdownS] = useState(5);
@@ -70,6 +74,7 @@ export function useRecorder({ onRecorded, onRecordingStart }: {
       if (countTimer.current !== null) clearInterval(countTimer.current);
       const rec = recorder.current;
       if (rec) {
+        rec.onstart = null;
         rec.onstop = null;
         rec.ondataavailable = null;
         if (rec.state !== "inactive") rec.stop();
@@ -79,11 +84,15 @@ export function useRecorder({ onRecorded, onRecordingStart }: {
     };
   }, []);
   useEffect(() => {
-    if (!recording) return;
-    const t0 = Date.now();
-    const id = setInterval(() => setElapsed((Date.now() - t0) / 1000), 500);
+    if (startedAt === null || finishing) return;     // the clock stops while the last chunk is prepared
+    const id = setInterval(() => {
+      const s = Math.floor((performance.now() - startedAt) / 1000);
+      setElapsed(s);
+      // stop 3 s early (web-only margin) so the converted clip stays within pipeline-v0.yaml prep.max_duration_s
+      if (s >= MAX_CLIP_S - 3) stopFor("length");
+    }, 250);
     return () => clearInterval(id);
-  }, [recording]);
+  }, [startedAt, finishing]);
   useEffect(() => {
     if (!stream) return;
     const tracks = stream.getTracks();
@@ -155,6 +164,8 @@ export function useRecorder({ onRecorded, onRecordingStart }: {
   function start() {
     if (!stream || !mime) return;
     chunks.current = [];
+    bytes.current = 0;
+    setAutoStopped(null);
     let rec: MediaRecorder;
     try {
       rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2_500_000 });
@@ -163,7 +174,14 @@ export function useRecorder({ onRecorded, onRecordingStart }: {
       return;
     }
     const recorded = stream;          // the stream this recording uses (state may change later)
-    rec.ondataavailable = (e) => e.data.size && chunks.current.push(e.data);
+    rec.onstart = () => setStartedAt(performance.now());
+    rec.ondataavailable = (e) => {
+      if (!e.data.size) return;
+      chunks.current.push(e.data);
+      bytes.current += e.data.size;
+      // stop at 97% of the upload cap (web-only margin for the chunks that still arrive after stop())
+      if (bytes.current > VIDEO_MAX_MB * 1024 ** 2 * 0.97) stopFor("size");
+    };
     rec.onstop = () => {
       const b = new Blob(chunks.current, { type: mime.split(";")[0] });
       chunks.current = [];
@@ -172,6 +190,7 @@ export function useRecorder({ onRecorded, onRecordingStart }: {
       closeCamera(recorded);
       setStream(null);
       setRecording(false);
+      setStartedAt(null);
       setFinishing(false);
       if (b.size) {
         setBlob(b);
@@ -218,8 +237,14 @@ export function useRecorder({ onRecorded, onRecordingStart }: {
     if (!rec || rec.state === "inactive") return;
     rec.stop();
     setFinishing(true);
-    // stop() queues the final data event; the devices can be released now.
-    closeCamera(stream);
+    // Keep the tracks live until the encoder delivers its final chunk. onstop then releases both devices.
+  }
+
+  /** Stop on our own because the take reached a limit; the page then says why. */
+  function stopFor(why: "length" | "size") {
+    if (recorder.current?.state !== "recording") return;
+    setAutoStopped(why);
+    stop();
   }
 
   function closeCamera(recorded: MediaStream | null) {
@@ -241,6 +266,6 @@ export function useRecorder({ onRecorded, onRecordingStart }: {
   const ready = checked.every(Boolean);
   const live = !!stream && !recording && count === null;
 
-  return { preview, stream, checked, recording, opening, finishing, elapsed, blob, err, countdownS, setCountdownS,
+  return { preview, stream, checked, recording, starting: recording && startedAt === null, opening, finishing, elapsed, autoStopped, blob, err, countdownS, setCountdownS,
            count, mime, blobUrl, checks, openCamera, begin, stopCountdown, stop, toggle, tickAll, ready, live };
 }

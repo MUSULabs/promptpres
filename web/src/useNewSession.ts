@@ -7,8 +7,9 @@ import { TEMPLATES, type PresentationTemplate } from "./templates";
 
 type Task = "start" | "pdf" | "confirm";
 
-/** Longest target the user may set (minutes) = longest clip the pipeline accepts (pipeline-v0.yaml prep.max_duration_s, API MAX_TARGET_S). */
-export const MAX_TARGET_MIN = 30;
+import { MAX_TARGET_MIN } from "./presentation";
+
+export { MAX_TARGET_MIN };
 
 export function useNewSession(initialMinutes = 15) {
   const navigate = useNavigate();

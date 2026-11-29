@@ -7,6 +7,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
 import { ArrowRight, CalendarClock, CheckCircle2, ChevronDown, FileText, Hand, LayoutTemplate, Lightbulb, Loader2, PencilLine, ScanFace, SkipForward, Sun, Volume2, X } from "lucide-react";
 import { MAX_TARGET_MIN, useNewSession } from "@/useNewSession";
+import { PDF_MAX_MB } from "@/presentation";
 import { TEMPLATES } from "@/templates";
 import { Button, Chip, cn } from "@/v2/ui";
 import { Shell } from "@/v2/Shell";
@@ -18,7 +19,6 @@ import { useShellData } from "@/v2/sessions";
 import { PATH } from "@/v2/paths";
 import { TARGET_PRESETS, daysUntil, isoDay, practicePlan, presentDay, thDate } from "@/v2/time";
 
-const PDF_MAX_MB = 30; // api/app/boundary.py PDF_BYTES
 const USE_FOR: Record<number, string> = { 5: "พิตช์ไอเดีย", 10: "สัมมนา", 15: "สอบโครงงาน", 20: "สอบโครงงานแบบยาว" };
 
 function checkPdf(f: File): { what: string; why: string; todo: string } | null {
