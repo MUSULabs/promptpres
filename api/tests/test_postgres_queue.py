@@ -47,7 +47,7 @@ def test_postgres_queue_has_one_winner(tmp_path, monkeypatch):
             secured = dict(db.exec_driver_sql(
                 "SELECT c.relname, c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
                 f"WHERE n.nspname = '{schema}' AND c.relkind = 'r'").all())
-            assert db.exec_driver_sql("SELECT MAX(version) FROM schema_versions").scalar() == 4
+            assert db.exec_driver_sql("SELECT MAX(version) FROM schema_versions").scalar() == 5
         assert secured == {table: True for table in RLS_TABLES}
     finally:
         store.reset_engine()

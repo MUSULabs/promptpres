@@ -33,6 +33,7 @@ users = Table(
     Column("display_name", Text, nullable=False),
     Column("password_hash", Text, nullable=False),
     Column("created_at", Text, nullable=False),
+    Column("avatar", Text),                 # preset id (api/app/auth.py AVATARS) or NULL; migration v5
 )
 auth_sessions = Table(
     "auth_sessions", meta,

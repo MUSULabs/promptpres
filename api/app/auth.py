@@ -29,6 +29,9 @@ DEV_SECRET = secrets.token_bytes(32)
 RATE_LOCK = threading.Lock()
 ATTEMPTS: dict[str, deque] = defaultdict(deque)
 RATE_PER_MINUTE = 60     # register/login/guest per caller; a class behind one campus NAT shares one address
+# Preset profile pictures (no uploads). Keep in sync with web/src/v2/avatars.tsx AVATARS: same ids, same order.
+AVATARS = ("ppre-blue-lime", "ppre-lime-blue", "ppre-navy-lime", "ppre-white-blue", "ppre-lime-navy", "ppre-blue-soft",
+           "mic", "star", "rocket", "bulb")
 
 
 def required() -> bool:
@@ -173,7 +176,8 @@ def legacy_owner(request: Request) -> str | None:
 def public_user(user: dict | None) -> dict | None:
     if user is None:
         return None
-    return {k: user[k] for k in ("id", "email", "display_name")} | {"is_guest": bool(user.get("is_guest"))}
+    return {k: user[k] for k in ("id", "email", "display_name")} | {
+        "avatar": user.get("avatar"), "is_guest": bool(user.get("is_guest"))}
 
 
 def issue(db, user_id: str, request: Request, response: Response, guest=False):
@@ -301,6 +305,61 @@ def logout(request: Request, response: Response):
 @router.get("/me")
 def me(request: Request):
     return {"user": public_user(identity(request)), "required": required()}
+
+
+class Profile(BaseModel):
+    """Only the fields sent are changed; avatar null goes back to the initial."""
+    display_name: str | None = Field(None, max_length=80)
+    avatar: str | None = None
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+def signed_in(request: Request) -> dict:
+    current = identity(request)
+    if current is None:
+        raise HTTPException(401, "กรุณาเข้าสู่ระบบ")
+    return current
+
+
+@router.patch("/me")
+def edit_me(body: Profile, request: Request):
+    """Members and Guests rename themselves or pick a preset picture. Email stays as registered."""
+    current = signed_in(request)
+    changes: dict = {}
+    if "display_name" in body.model_fields_set:
+        name = (body.display_name or "").strip()
+        if not name:
+            raise HTTPException(422, "กรุณากรอกชื่อที่แสดง")
+        changes["display_name"] = name
+    if "avatar" in body.model_fields_set:
+        if body.avatar is not None and body.avatar not in AVATARS:
+            raise HTTPException(422, "ไม่มีรูปโปรไฟล์นี้ให้เลือก")
+        changes["avatar"] = body.avatar
+    if changes:
+        with store.engine().begin() as db:
+            db.execute(update(store.users).where(store.users.c.id == current["id"]).values(**changes))
+    return {"user": public_user(current | changes), "required": required()}
+
+
+@router.post("/password")
+def change_password(body: PasswordChange, request: Request):
+    """Members only. This browser stays signed in; every other login of the account is signed out."""
+    rate_limit(request)
+    current = signed_in(request)
+    if current["is_guest"]:
+        raise HTTPException(403, "Guest ยังไม่มีรหัสผ่าน สมัครสมาชิกก่อนจึงจะตั้งรหัสผ่านได้")
+    if not password_matches(body.current_password, current["password_hash"]):
+        raise HTTPException(403, "รหัสผ่านปัจจุบันไม่ถูกต้อง")
+    with store.engine().begin() as db:
+        db.execute(update(store.users).where(store.users.c.id == current["id"])
+                   .values(password_hash=password_hash(body.new_password)))
+        db.execute(delete(store.auth_sessions).where(store.auth_sessions.c.user_id == current["id"],
+                                                     store.auth_sessions.c.token_hash != current["token_hash"]))
+    return {"user": public_user(current), "required": required()}
 
 
 class AuthBoundary:
