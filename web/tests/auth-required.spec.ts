@@ -61,13 +61,34 @@ test.describe("with motion", () => {
   test("the curtain can be skipped and the start button reaches the sign-in card", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
-    const skip = page.locator("[data-skip]");
+    const skip = page.getByRole("button", { name: "ข้าม", exact: true });   // the curtain (the headline has its own)
     await expect(skip).toBeVisible();
     await skip.click();
     await expect(skip).toHaveCount(0);
     await page.locator("#main-content").getByRole("link", { name: /เริ่มใช้งานฟรี/ }).click();
     await expect(page).toHaveURL(/#start$/);
     await expect(page.locator("#start [data-auth-card]")).toBeInViewport();
+  });
+
+  test("the headline can be skipped, the scroll walks the laptop to the result, and the pin can be skipped", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/");
+    await page.getByRole("button", { name: "ข้าม", exact: true }).click();          // the curtain
+    const headline = page.locator("[data-headline]");
+    await expect(headline).toHaveAttribute("data-headline", "playing");
+    await page.getByRole("button", { name: "ข้ามแอนิเมชันหัวข้อ" }).click();
+    await expect(headline).toHaveAttribute("data-headline", "done");
+    await expect(page.getByRole("button", { name: "ฟังอีกครั้ง" })).toBeVisible();
+    const device = page.locator("[data-hero-step]");
+    await expect(device).toHaveAttribute("data-hero-step", "record");
+    await page.mouse.move(640, 400);
+    await expect(async () => {
+      await page.mouse.wheel(0, 400);
+      await expect(device).toHaveAttribute("data-hero-step", "result", { timeout: 1_000 });
+    }).toPass({ timeout: 20_000 });
+    await page.getByRole("button", { name: "ข้ามช่วงนี้" }).click();
+    await expect(page.locator("#hero h1")).not.toBeInViewport({ timeout: 10_000 });
   });
 });
 
@@ -157,6 +178,46 @@ test("on a phone the header has a login link, 'start free' lands on the sign-up 
   await expect(chip).toHaveAttribute("aria-pressed", "true");
   await page.locator("#main-content").getByRole("link", { name: /เริ่มใช้งานฟรี/ }).press("Enter");
   await expect(page.locator("#start").getByRole("button", { name: GUEST })).toBeInViewport();
+});
+
+test("the hero headline shows what is caught, and the laptop's step buttons switch the sample screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  // screen readers get the plain headline; reduced motion shows the end state with both notes
+  await expect(page.getByRole("heading", { level: 1, name: "ซ้อมพรีเซนต์ให้พร้อมก่อนขึ้นเวที" })).toBeVisible();
+  await expect(page.locator("[data-headline]")).toHaveAttribute("data-headline", "done");
+  await expect(page.locator(".sh-tag-filler")).toContainText("เสียงเติม");
+  await expect(page.locator(".sh-tag-pause")).toContainText("หยุดยาว");
+  const device = page.locator("[data-hero-step]");
+  await expect(device).toHaveAttribute("data-hero-step", "result");
+  const steps = page.getByRole("group", { name: "ขั้นตอนในภาพตัวอย่าง" });
+  await steps.getByRole("button", { name: "อัด" }).click();
+  await expect(device).toHaveAttribute("data-hero-step", "record");
+  await expect(page.getByRole("img", { name: /^ภาพตัวอย่างหน้าจอ.*กำลังอัดคลิปซ้อม/ })).toBeVisible();
+  await expect(steps.getByRole("button", { name: "อัด" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("P'Pre walks the page on large screens, steps aside at the hero, and can be closed for good", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const companion = page.locator("[data-companion]");
+  await expect(companion).toHaveCount(0);                       // the hero has its own P'Pre
+  await page.goto("/#try");
+  await expect(companion).toBeVisible();
+  await expect(companion.getByRole("button", { name: /^พี่พรีต์: ลองกดชื่อเกณฑ์/ })).toBeVisible();
+  await companion.getByRole("button", { name: "ซ่อนพี่พรีต์" }).click();
+  await expect(companion).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("#try")).toBeVisible();
+  await expect(companion).toHaveCount(0);
+});
+
+test("an unknown address is a backstage door with a way home", async ({ page }) => {
+  await page.goto("/no-such-page");
+  await expect(page.getByRole("heading", { level: 1, name: "ไม่พบหน้านี้" })).toBeVisible();
+  await expect(page.getByText("BACKSTAGE")).toBeVisible();
+  await expect(page.getByText(/ประตูนี้พาไปหลังเวที/)).toBeVisible();
 });
 
 test("Guest button on the landing opens practice setup and a rehearsal can be analysed", async ({ page }) => {

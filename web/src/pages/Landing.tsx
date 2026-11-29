@@ -27,6 +27,9 @@ import { useSmoothScroll } from "@/v2/fx/useSmoothScroll";
 import { CurtainIntro } from "./landing/CurtainIntro";
 import { Hero } from "./landing/Hero";
 import { CardSplit } from "./landing/CardSplit";
+import { ScreenRecord, ScreenResult } from "./landing/screens";
+import { cheer } from "./landing/cheer";
+import { Companion } from "./landing/Companion";
 import { META, RESULT } from "@/v2/sample";
 import { PATH } from "@/v2/paths";
 
@@ -57,6 +60,7 @@ export default function Landing() {
     </main>
     <Footer />
     <CookieNotice />
+    <Companion />
   </div>;
 }
 
@@ -78,7 +82,7 @@ function Header() {
         {/* phones get a plain link: two buttons and the logo do not fit beside each other (below 360 px only the start button) */}
         <Link to={PATH.login} className="hidden min-h-9 items-center whitespace-nowrap px-2 text-sm font-medium text-white/80 hover:text-white min-[360px]:inline-flex sm:hidden">เข้าสู่ระบบ</Link>
         <Button size="sm" variant="outlineLight" className="hidden sm:inline-flex" asChild><Link to={PATH.login}>เข้าสู่ระบบ</Link></Button>
-        <Button size="sm" variant="lime" asChild><a href="#start">เริ่มใช้งานฟรี</a></Button>
+        <Button size="sm" variant="lime" asChild><a href="#start" onClick={(e) => cheer(e.currentTarget)}>เริ่มใช้งานฟรี</a></Button>
       </div>
     </div>
     <motion.div aria-hidden className="h-0.5 origin-left bg-lime" style={{ scaleX: bar }} />
@@ -196,24 +200,6 @@ function ScreenTopics() {
   </div>;
 }
 
-function ScreenRecord() {
-  return <div className="relative grid h-[85%] place-items-center overflow-hidden rounded-2xl bg-navy">
-    <div className="absolute inset-6 rounded-xl border border-dashed border-white/30" />
-    <PPre pose="point" size={140} color="white" className="translate-y-6" />
-    <span className="absolute left-4 top-3 flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-bold text-white"><motion.span className="size-2 rounded-full bg-lime" animate={{ opacity: [1, 0.2, 1] }} transition={{ duration: 1, repeat: Infinity }} />กำลังอัด 03:12</span>
-    <div className="absolute bottom-3 left-4 flex items-end gap-1">{Array.from({ length: 14 }).map((_, i) => <motion.span key={i} className="w-1 rounded-full bg-lime" animate={{ height: [5, 7 + ((i * 7) % 20), 5] }} transition={{ duration: 0.6 + (i % 4) * 0.15, repeat: Infinity }} />)}</div>
-    <div className="absolute right-3 top-3 space-y-1 text-[11px] text-white">{["แสงพอ", "ได้ยินเสียง", "เห็นมือ"].map((x) => <p key={x} className="flex items-center gap-1 rounded-full bg-white/10 px-2"><CheckCircle2 className="size-3 text-lime" />{x}</p>)}</div>
-  </div>;
-}
-
-function ScreenResult() {
-  return <div className="grid h-[85%] grid-cols-[1fr_1.1fr] items-center gap-3">
-    <Radar criteria={RESULT.criteria} size={200} showLabels={false} />
-    <div className="space-y-2">{RESULT.criteria.slice(2, 7).map((c) => <div key={c.code} className="rounded-lg bg-surface px-2.5 py-1.5">
-      <p className="mb-1 flex justify-between text-xs font-semibold">{SHORT_NAME[c.code]}<span className="text-muted">{c.level ?? "?"}</span></p><LevelMeter level={c.level} size="sm" /></div>)}</div>
-  </div>;
-}
-
 /* ---------- Try it: interactive sample result, on a quiet pixel grid ---------- */
 
 function TryIt() {
@@ -268,7 +254,7 @@ function StageTeaser() {
     return () => ids.forEach(window.clearTimeout);
   }, [seen, touched, still]);
   const set = (n: number) => { setTouched(true); setLights(n); };
-  return <section ref={ref} className="relative overflow-hidden bg-navy-950 pb-24 pt-32">
+  return <section id="stage-lights" ref={ref} className="relative overflow-hidden bg-navy-950 pb-24 pt-32">
     <StageBeams lights={lights} spread={90} lampSize={30} strength={0.4} className="opacity-80" />
     <div className="relative mx-auto grid grid-cols-1 max-w-6xl items-center gap-12 px-4 md:grid-cols-2">
       <div>

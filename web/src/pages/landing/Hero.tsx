@@ -1,44 +1,40 @@
-/* Landing hero: "curtain opens, stage lights come on". Layers, back to front:
-   pixel grid (moves all the time, ripples from the mouse) → blue glow → 5 spotlights with dust (visitors can switch
-   them) → headline that lights up where the mouse "spotlight" points (the base text is always readable) → stage
-   floor with P'Pre, who waves when all 5 lights are on. Phones: the spotlight sweeps by itself. */
+/* Landing hero: "curtain opens, stage lights come on, the rehearsal starts". Layers, back to front:
+   pixel grid → blue glow → 5 spotlights with dust (visitors can switch them) → the headline that "speaks" and
+   catches its own filler sound and long pause (SpokenHeadline) → a laptop showing the app with sample data
+   (HeroDevice: record → analyse → result).
+   Wide, tall screens: the hero pins while you scroll and the scroll walks the laptop through the three steps
+   (a "ข้ามช่วงนี้" button jumps past). Other screens: the steps change by themselves until a step is picked.
+   Reduced motion: no pin, no timer, the result step. */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ScrambleTextPlugin } from "gsap/ScrambleTextPlugin";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowRight, PlayCircle } from "lucide-react";
+import { ArrowDown, ArrowRight, PlayCircle } from "lucide-react";
 import { Button, Chip } from "@/v2/ui";
-import { PPre } from "@/v2/PPre";
 import { PixelGrid } from "@/v2/fx/PixelGrid";
 import { StageBeams } from "@/v2/fx/StageBeams";
-import { SplitChars, Squiggle } from "@/v2/fx/Squiggle";
-import { canHover } from "@/v2/fx/useFx";
 import { playClick } from "@/v2/prefs";
+import { scrollToY } from "@/v2/fx/useSmoothScroll";
+import { SpokenHeadline } from "./SpokenHeadline";
+import { HeroDevice } from "./HeroDevice";
+import { cheer } from "./cheer";
 
-gsap.registerPlugin(ScrambleTextPlugin);
+gsap.registerPlugin(ScrollTrigger, ScrambleTextPlugin);
 
 const STATS: [string, string][] = [["8", "เกณฑ์ที่วัดได้"], ["4", "ทักษะหลัก"], ["0", "คะแนนรวมหรือเกรด"]];
-
-function Headline({ lit }: { lit?: boolean }) {
-  return <>
-    <SplitChars text="ซ้อมพรีเซนต์ให้" className="block" />
-    <span className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 sm:mt-3">
-      <span className="relative inline-block -rotate-3 rounded-full bg-lime px-5 pb-1.5 text-navy sm:px-7">
-        <SplitChars text="พร้อม" />
-        {!lit && <Squiggle shape="arrow" trigger="mount" delay={1.9} className="absolute -left-24 top-1/2 hidden h-16 w-24 -translate-y-1/4 md:block lg:-left-32 lg:h-20 lg:w-28" />}
-      </span>
-      <SplitChars text="ก่อนขึ้นเวที" />
-    </span>
-  </>;
-}
+/** Pin only where the two columns sit side by side and the laptop fits on screen (layout breakpoints, not data). */
+const PIN_MEDIA = "(min-width: 1024px) and (min-height: 700px)";
 
 export function Hero({ open }: { open: boolean }) {
-  const still = useReducedMotion();
+  const still = !!useReducedMotion();
   const root = useRef<HTMLElement>(null);
-  const head = useRef<HTMLHeadingElement>(null);
+  const trigger = useRef<ScrollTrigger | null>(null);
   const [lights, setLights] = useState(0);
   const [played, setPlayed] = useState(false); // the opening light-up has finished, visitors may play
-  const spot = useRef({ x: 50, y: 50, moved: false });
+  const [pinned] = useState(() => !still && typeof window !== "undefined" && window.matchMedia(PIN_MEDIA).matches);
+  const [step, setStep] = useState(still ? 2 : 0);
+  const [auto, setAuto] = useState(!still && !pinned);
 
   // lights come on one by one when the curtain opens
   useEffect(() => {
@@ -48,77 +44,84 @@ export function Hero({ open }: { open: boolean }) {
     return () => ids.forEach(window.clearTimeout);
   }, [open, still]);
 
-  // letters rise in, the stat numbers scramble into place
+  // entrance: text fades up, the laptop rises from the stage floor and its screen "turns on", the stats scramble
   useLayoutEffect(() => {
-    if (!head.current || still) return;
+    if (!root.current || still) return;
     const ctx = gsap.context(() => {
-      const layers = head.current!.querySelectorAll<HTMLElement>("[data-layer]");
       gsap.set(".hero-fade", { opacity: 0, y: 18 });
-      if (!open) { layers.forEach((l) => gsap.set(l.querySelectorAll(".pp-ch"), { opacity: 0, yPercent: 50 })); return; }
-      layers.forEach((l) => gsap.to(l.querySelectorAll(".pp-ch"), { opacity: 1, yPercent: 0, duration: 0.7, ease: "back.out(1.6)", stagger: 0.035, delay: 0.25 }));
-      gsap.to(".hero-fade", { opacity: 1, y: 0, duration: 0.6, stagger: 0.12, delay: 0.9, ease: "power2.out" });
+      gsap.set(".hero-device-in", { opacity: 0, y: 140 });
+      if (!open) return;
+      gsap.to(".hero-fade", { opacity: 1, y: 0, duration: 0.6, stagger: 0.12, delay: 0.5, ease: "power2.out" });
+      gsap.to(".hero-device-in", { opacity: 1, y: 0, duration: 1.1, delay: 0.7, ease: "power3.out" });
+      gsap.fromTo(".hero-sweep", { xPercent: 0, opacity: 1 }, { xPercent: 520, duration: 1.1, delay: 1.5, ease: "power2.inOut", onComplete() { gsap.set(".hero-sweep", { opacity: 0 }); } });
       gsap.utils.toArray<HTMLElement>(".hero-num").forEach((el, i) => gsap.from(el, { duration: 1, delay: 1.3 + i * 0.15, scrambleText: { text: el.textContent ?? "", chars: "0123456789", speed: 0.6 } }));
     }, root);
     return () => ctx.revert();
   }, [open, still]);
 
-  // the spotlight: follows the mouse; on touch screens (or before the first move) it sweeps across by itself
+  // wide screens: pin the hero and let the scroll walk the laptop through the steps, straightening it as it goes
+  useLayoutEffect(() => {
+    if (!pinned || !root.current) return;
+    const ctx = gsap.context(() => {
+      const tl = gsap.timeline({ scrollTrigger: { trigger: root.current, start: "top top", end: "+=140%", pin: true, scrub: 0.6,
+        onUpdate: (self) => setStep(Math.min(2, Math.floor(self.progress * 3))) } });
+      tl.fromTo(".hero-laptop", { rotateX: 16, rotateY: -18, scale: 0.94 }, { rotateX: 0, rotateY: 0, scale: 1.04, ease: "none" });
+      trigger.current = tl.scrollTrigger ?? null;
+    }, root);
+    return () => { trigger.current = null; ctx.revert(); };
+  }, [pinned]);
+
+  // other screens: the steps change by themselves until the visitor picks one
   useEffect(() => {
-    const el = head.current; if (!el) return;
-    const set = () => { el.style.setProperty("--mx", `${spot.current.x}%`); el.style.setProperty("--my", `${spot.current.y}%`); };
-    set();
-    if (still) return;
-    gsap.set(spot.current, { x: 15, y: 55 });
-    const sweep = gsap.to(spot.current, { x: 85, duration: 3.2, ease: "sine.inOut", repeat: -1, yoyo: true, onUpdate: set });
-    if (!canHover()) return () => { sweep.kill(); };
-    const move = (e: PointerEvent) => {
-      const r = el.getBoundingClientRect();
-      if (!spot.current.moved) { spot.current.moved = true; sweep.kill(); }
-      gsap.to(spot.current, { x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100, duration: 0.35, ease: "power2.out", onUpdate: set, overwrite: true });
-    };
-    const sec = root.current!;
-    sec.addEventListener("pointermove", move);
-    return () => { sweep.kill(); sec.removeEventListener("pointermove", move); };
-  }, [still]);
+    if (!auto || !open) return;
+    const id = window.setInterval(() => setStep((s) => (s + 1) % 3), 3500);
+    return () => window.clearInterval(id);
+  }, [auto, open]);
 
+  const pick = (i: number) => {
+    setAuto(false); setStep(i);
+    const st = trigger.current;
+    if (st) scrollToY(st.start + (st.end - st.start) * ((i + 0.5) / 3));
+  };
+  // past the pin and the hero itself, to the next part (the header is 64 px)
+  const skipPin = () => { const st = trigger.current; if (st && root.current) scrollToY(st.end + root.current.offsetHeight - 64); };
   const toggle = (i: number) => { const n = lights === i + 1 ? i : i + 1; setLights(n); playClick(i); };
-  const mask = "radial-gradient(circle min(28vw, 260px) at var(--mx, 50%) var(--my, 50%), #000 15%, transparent 72%)";
 
-  return <section ref={root} className="relative flex min-h-[100svh] flex-col overflow-hidden bg-navy-950 text-white">
+  return <section id="hero" ref={root} className="relative flex min-h-[100svh] flex-col overflow-hidden bg-navy-950 text-white">
     <PixelGrid fade="bottom" />
-    <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_45%_40%_at_50%_55%,color-mix(in_srgb,var(--color-brand)_38%,transparent),transparent_75%)]" />
+    <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_50%_45%_at_68%_55%,color-mix(in_srgb,var(--color-brand)_40%,transparent),transparent_75%)]" />
     <StageBeams lights={lights} onToggle={played ? toggle : undefined} spread={170} className="z-[1] top-16" lampSize={40} />
 
-    {/* the empty top padding lets clicks through to the lamps; the text and buttons stay clickable */}
-    <div className="pointer-events-none relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center px-4 pb-48 pt-[clamp(9rem,19vh,10.5rem)] text-center *:pointer-events-auto sm:pb-56">
-      <motion.p className="mb-6 text-xs font-semibold text-lime/80" initial={{ opacity: 0 }} animate={{ opacity: played ? 1 : 0 }}>ลองกดดวงไฟด้านบน</motion.p>
-      <Chip tone="glass" className="hero-fade"><span className="size-1.5 rounded-full bg-lime" />โค้ชซ้อมนำเสนอสำหรับนักศึกษามหาวิทยาลัย</Chip>
-      <h1 ref={head} className="relative mt-6 text-[2.5rem] font-bold leading-[1.15] tracking-tight sm:text-6xl lg:text-[5.2rem]">
-        <span data-layer className="block text-white/65"><Headline /></span>
-        {/* the lit copy, shown only inside the spotlight circle */}
-        <span data-layer aria-hidden className="pointer-events-none absolute inset-0 block text-white [text-shadow:0_0_18px_rgb(212_245_60/0.5)]"
-          style={{ maskImage: mask, WebkitMaskImage: mask }}><Headline lit /></span>
-      </h1>
-      <p className="hero-fade mt-6 max-w-xl text-base leading-relaxed text-white/70 sm:text-lg">
-        อัดคลิปซ้อมจากเบราว์เซอร์ แล้วรับผล 8 เกณฑ์ ครอบคลุมเนื้อหา การพูด ภาษากาย และเวลา ทุกระดับมีหลักฐานในวิดีโอที่กดดูได้
-      </p>
-      <div className="hero-fade mt-8 flex flex-wrap justify-center gap-3">
-        <Button size="lg" variant="lime" asChild><a href="#start">เริ่มใช้งานฟรี <ArrowRight /></a></Button>
-        <Button size="lg" variant="outlineLight" asChild><a href="#try"><PlayCircle />ดูตัวอย่างผล</a></Button>
+    {/* the empty top padding lets clicks through to the lamps; the columns stay clickable */}
+    <div className="pointer-events-none relative z-10 mx-auto grid w-full max-w-6xl flex-1 items-center gap-14 px-4 pb-24 pt-[clamp(9rem,19vh,10.5rem)] *:pointer-events-auto lg:grid-cols-[1.08fr_1fr] lg:gap-8 lg:pb-16">
+      <div className="text-center lg:text-left">
+        <motion.p className="mb-5 text-xs font-semibold text-lime/80" initial={{ opacity: 0 }} animate={{ opacity: played ? 1 : 0 }}>ลองกดดวงไฟด้านบน</motion.p>
+        <Chip tone="glass" className="hero-fade"><span className="size-1.5 rounded-full bg-lime" />โค้ชซ้อมนำเสนอสำหรับนักศึกษามหาวิทยาลัย</Chip>
+        <SpokenHeadline open={open} className="mt-4" />
+        <p className="hero-fade mx-auto mt-8 max-w-xl text-base leading-relaxed text-white/70 sm:text-lg lg:mx-0">
+          อัดคลิปซ้อมจากเบราว์เซอร์ แล้วรับผล 8 เกณฑ์ ครอบคลุมเนื้อหา การพูด ภาษากาย และเวลา ทุกระดับมีหลักฐานในวิดีโอที่กดดูได้
+        </p>
+        <div className="hero-fade mt-8 flex flex-wrap justify-center gap-3 lg:justify-start">
+          <Button size="lg" variant="lime" asChild><a href="#start" onClick={(e) => cheer(e.currentTarget)}>เริ่มใช้งานฟรี <ArrowRight /></a></Button>
+          <Button size="lg" variant="outlineLight" asChild><a href="#try"><PlayCircle />ดูตัวอย่างผล</a></Button>
+        </div>
+        <dl className="hero-fade mx-auto mt-8 grid w-full max-w-md grid-cols-3 gap-4 border-t border-white/10 pt-6 lg:mx-0">
+          {STATS.map(([n, l]) => <div key={l}><dt className="hero-num text-3xl font-bold tabular-nums text-lime">{n}</dt><dd className="text-xs text-white/60">{l}</dd></div>)}
+        </dl>
       </div>
-      <dl className="hero-fade mt-10 grid w-full max-w-md grid-cols-3 gap-4 border-t border-white/10 pt-6">
-        {STATS.map(([n, l]) => <div key={l}><dt className="hero-num text-3xl font-bold tabular-nums text-lime">{n}</dt><dd className="text-xs text-white/60">{l}</dd></div>)}
-      </dl>
+      <div className="hero-device-in mx-auto w-full max-w-[560px] [perspective:1600px]">
+        <HeroDevice step={step} onPick={pick} />
+        {pinned && <button type="button" onClick={skipPin}
+          className="mx-auto mt-3 flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-white/60 hover:text-white">
+          ข้ามช่วงนี้ <ArrowDown className="size-3.5" /></button>}
+      </div>
     </div>
 
-    {/* stage floor */}
-    <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] h-44">
+    {/* stage floor under the laptop */}
+    <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] h-40">
       <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-navy-950 to-transparent" />
-      <div className="absolute bottom-8 left-1/2 h-16 w-[min(90vw,780px)] -translate-x-1/2 rounded-[50%] bg-[radial-gradient(closest-side,var(--color-lime),transparent)] transition-opacity duration-500" style={{ opacity: 0.08 + (lights / 5) * 0.32 }} />
+      <div className="absolute bottom-8 left-1/2 h-16 w-[min(90vw,780px)] -translate-x-1/2 rounded-[50%] bg-[radial-gradient(closest-side,var(--color-lime),transparent)] transition-opacity duration-500 lg:left-[72%]" style={{ opacity: 0.06 + (lights / 5) * 0.26 }} />
       <div className="absolute bottom-12 left-1/2 h-px w-[min(94vw,980px)] -translate-x-1/2 bg-gradient-to-r from-transparent via-white/40 to-transparent" />
-    </div>
-    <div className="absolute bottom-6 left-1/2 z-[3] -translate-x-1/2">
-      <PPre pose={lights >= 5 ? "wave" : "idle"} size={120} color="white" label="พี่พรีต์ยืนบนเวที" saySide="right" say={played && lights >= 5 ? "ไฟครบ เวทีพร้อม!" : undefined} sayTone="lime" />
     </div>
   </section>;
 }
