@@ -3,6 +3,7 @@ const enc = encodeURIComponent;
 
 export const PATH = {
   home: "/",                 // the dashboard when signed in (the landing page for visitors when login is required)
+  welcome: "/welcome",       // the landing page for everyone, signed in or not (owner, 30 Nov 2026)
   history: "/#history",
   login: "/login",
   register: "/login?tab=register",

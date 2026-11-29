@@ -12,7 +12,9 @@ import { motion, useReducedMotion } from "motion/react";
 import { ArrowDown, ArrowRight, Mic, PlayCircle, Plus, ScanFace, Timer, type LucideIcon } from "lucide-react";
 import type { CriterionCode } from "@/contract";
 import { CRITERION_NAME } from "@/presentation";
+import { Link } from "react-router-dom";
 import { Button, Chip } from "@/v2/ui";
+import { PATH } from "@/v2/paths";
 import { PixelGrid } from "@/v2/fx/PixelGrid";
 import { StageBeams } from "@/v2/fx/StageBeams";
 import { playClick } from "@/v2/prefs";
@@ -32,7 +34,8 @@ const CATCHES: { Icon: LucideIcon; code: CriterionCode; text: string }[] = [
 /** Pin only where the two columns sit side by side and the laptop fits on screen (layout breakpoints, not data). */
 const PIN_MEDIA = "(min-width: 1024px) and (min-height: 700px)";
 
-export function Hero({ open }: { open: boolean }) {
+/** `inApp`: a signed-in visitor (via /welcome) gets "start a new round" instead of the sign-up call. */
+export function Hero({ open, inApp = false }: { open: boolean; inApp?: boolean }) {
   const still = !!useReducedMotion();
   const root = useRef<HTMLElement>(null);
   const trigger = useRef<ScrollTrigger | null>(null);
@@ -107,7 +110,8 @@ export function Hero({ open }: { open: boolean }) {
           อัดคลิปซ้อมจากเบราว์เซอร์ แล้วรับผล 8 เกณฑ์ ครอบคลุมเนื้อหา การพูด ภาษากาย และเวลา ทุกระดับมีหลักฐานในวิดีโอที่กดดูได้
         </p>
         <div className="hero-fade mt-8 flex flex-wrap justify-center gap-3 lg:justify-start">
-          <Button size="lg" variant="lime" asChild><a href="#start" onClick={(e) => cheer(e.currentTarget)}>เริ่มใช้งานฟรี <ArrowRight /></a></Button>
+          {inApp ? <Button size="lg" variant="lime" asChild><Link to={PATH.new}><Plus />เริ่มซ้อมรอบใหม่</Link></Button>
+            : <Button size="lg" variant="lime" asChild><a href="#start" onClick={(e) => cheer(e.currentTarget)}>เริ่มใช้งานฟรี <ArrowRight /></a></Button>}
           <Button size="lg" variant="outlineLight" asChild><a href="#try"><PlayCircle />ดูตัวอย่างผล</a></Button>
         </div>
         <div className="hero-fade mx-auto mt-8 max-w-xl border-t border-white/10 pt-6 lg:mx-0">

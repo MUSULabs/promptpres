@@ -55,6 +55,7 @@ function App() {
       <Suspense fallback={atEntry && !state ? <div data-entry-pending className="min-h-dvh" /> : <PageSkeleton />}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/welcome" element={!state ? <div data-entry-pending className="min-h-dvh" /> : <Landing />} />
           <Route path="/logout" element={<LogoutPage />} />
           <Route path="/" element={!state ? <div data-entry-pending className="min-h-dvh" /> : landing ? <Landing /> : <AuthGate><Dashboard /></AuthGate>} />
           <Route path="/new" element={<AuthGate><NewSession /></AuthGate>} />
@@ -79,7 +80,7 @@ function App() {
 const PAGE_NAMES: Record<string, string> = {
   "/login": "เข้าสู่ระบบ", "/logout": "ออกจากระบบ", "/new": "ซ้อมรอบใหม่", "/progress": "ความคืบหน้า",
   "/compare": "เทียบ 2 รอบ", "/recap": "สรุปเดือน", "/settings": "ตั้งค่า", "/help": "ช่วยเหลือ",
-  "/how": "เราวัดผลอย่างไร", "/about": "เกี่ยวกับ PromptPre's", "/privacy": "ความเป็นส่วนตัว",
+  "/how": "เราวัดผลอย่างไร", "/about": "เกี่ยวกับ PromptPre's", "/privacy": "ความเป็นส่วนตัว", "/welcome": "หน้าแรกเว็บไซต์",
 };
 
 function pageName(pathname: string): string {

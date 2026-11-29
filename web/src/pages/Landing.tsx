@@ -8,7 +8,7 @@ import { motion, useAnimationFrame, useMotionValue, useMotionValueEvent, useRedu
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowLeftRight, ArrowRight, Asterisk, Camera, CheckCircle2, Cookie, FileText, Gauge, GraduationCap, Hand, Info, LifeBuoy, Lock, Mic, PlayCircle, Ruler, ScanFace, ShieldCheck, Sparkles, Star, Timer, Video, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, ArrowRight, LayoutDashboard, Plus, UserRoundPlus, Asterisk, Camera, CheckCircle2, Cookie, FileText, Gauge, GraduationCap, Hand, Info, LifeBuoy, Lock, Mic, PlayCircle, Ruler, ScanFace, ShieldCheck, Sparkles, Star, Timer, Video, type LucideIcon } from "lucide-react";
 import { StageLights } from "@/v2/StageLights";
 import { AuthCard } from "@/v2/AuthCard";
 import { SITE_LINKS } from "@/v2/ContentPage";
@@ -33,19 +33,23 @@ import { Companion } from "./landing/Companion";
 import { META, RESULT } from "@/v2/sample";
 import "./landing/landing.css";
 import { PATH } from "@/v2/paths";
+import { useAccount, useAuth } from "@/auth";
 
 gsap.registerPlugin(ScrollTrigger);
 
 export default function Landing() {
   useSmoothScroll();
+  // signed in (reached through /welcome) or local mode: the page points back into the app instead of signing up
+  const { state } = useAuth();
+  const inApp = !!state && (!!state.user || !state.required);
   const [open, setOpen] = useState(false);
   // the pins measure before the Thai web font swaps in; measure again once it has
   useEffect(() => { let live = true; void document.fonts?.ready.then(() => { if (live) ScrollTrigger.refresh(); }); return () => { live = false; }; }, []);
   return <div id="top" className="bg-navy text-white">
     <CurtainIntro onOpen={() => setOpen(true)} />
-    <Header />
+    <Header inApp={inApp} />
     <main id="main-content" tabIndex={-1} className="outline-none">
-    <Hero open={open} />
+    <Hero open={open} inApp={inApp} />
     <Marquee />
     <CardSplit />
     <BigType />
@@ -59,7 +63,7 @@ export default function Landing() {
         <Promise3 />
       </div>
     </div>
-    <Start />
+    <Start inApp={inApp} />
     </main>
     <Footer />
     <CookieNotice />
@@ -69,7 +73,7 @@ export default function Landing() {
 
 /* ---------- Header: hides while scrolling down, comes back on the way up; lime reading progress ---------- */
 
-function Header() {
+function Header({ inApp }: { inApp: boolean }) {
   const { scrollY, scrollYProgress } = useScroll();
   const [hidden, setHidden] = useState(false);
   useMotionValueEvent(scrollY, "change", (y) => { const prev = scrollY.getPrevious() ?? 0; setHidden(y > prev && y > 240); });
@@ -81,12 +85,13 @@ function Header() {
       <nav aria-label="ส่วนต่าง ๆ ของหน้านี้" className="hidden gap-7 text-sm font-medium text-white/70 md:flex">
         <a href="#story" className="hover:text-white">วิธีใช้</a><a href="#try" className="hover:text-white">ตัวอย่างผล</a><a href="#skills" className="hover:text-white">8 เกณฑ์</a>
       </nav>
+      {inApp ? <Button size="sm" variant="lime" asChild><Link to={PATH.home}><LayoutDashboard />ไปหน้าหลัก</Link></Button> :
       <div className="flex items-center gap-1 sm:gap-2">
         {/* phones get a plain link: two buttons and the logo do not fit beside each other (below 360 px only the start button) */}
         <Link to={PATH.login} className="hidden min-h-9 items-center whitespace-nowrap px-2 text-sm font-medium text-white/80 hover:text-white min-[360px]:inline-flex sm:hidden">เข้าสู่ระบบ</Link>
         <Button size="sm" variant="outlineLight" className="hidden sm:inline-flex" asChild><Link to={PATH.login}>เข้าสู่ระบบ</Link></Button>
         <Button size="sm" variant="lime" asChild><a href="#start" onClick={(e) => cheer(e.currentTarget)}>เริ่มใช้งานฟรี</a></Button>
-      </div>
+      </div>}
     </div>
     <motion.div aria-hidden className="h-0.5 origin-left bg-lime" style={{ scaleX: bar }} />
   </motion.header>;
@@ -375,7 +380,7 @@ function Promise3() {
 
 /* ---------- Start: sign-up card with P'Pre on a lit podium ---------- */
 
-function Start() {
+function Start({ inApp }: { inApp: boolean }) {
   const [cardActive, setCardActive] = useState(false);
   return <section id="start" className="bg-navy-gradient relative overflow-hidden py-24">
     <div className="grid-lines absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_70%)]" />
@@ -390,10 +395,29 @@ function Start() {
       <motion.div initial={{ y: 30, opacity: 0 }} whileInView={{ y: 0, opacity: 1 }} viewport={{ once: true }} transition={{ duration: 0.6 }}
         onPointerEnter={() => setCardActive(true)} onPointerLeave={() => setCardActive(false)}
         onFocusCapture={() => setCardActive(true)} onBlurCapture={() => setCardActive(false)}>
-        <AuthCard className="mx-auto" next={PATH.new} />
+        {inApp ? <SignedInCard /> : <AuthCard className="mx-auto" next={PATH.new} />}
       </motion.div>
     </div>
   </section>;
+}
+
+/** In place of the sign-up form for someone already signed in: who they are and the two ways back into the app. */
+function SignedInCard() {
+  const { user, name, isGuest } = useAccount();
+  return <div data-signed-in-card className="mx-auto w-full max-w-md rounded-panel bg-white p-6 text-ink shadow-[0_40px_80px_-30px_rgb(0_0_0/0.6)] sm:p-8">
+    <Logo className="mb-6 h-6" />
+    <div className="flex items-center gap-4">
+      <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-2xl bg-brand-gradient text-2xl font-bold text-white">{[...name.trim()][0]?.toUpperCase() ?? "G"}</span>
+      <div className="min-w-0"><p className="flex items-center gap-1.5 text-sm text-muted"><CheckCircle2 aria-hidden className="size-4 text-brand" />{user ? "เข้าสู่ระบบอยู่แล้ว" : "ใช้งานในเครื่องนี้"}</p>
+        <p className="truncate text-xl font-bold">{name}</p></div>
+    </div>
+    <div className="mt-6 grid gap-2">
+      <Button size="lg" asChild><Link to={PATH.home}><LayoutDashboard />ไปหน้าหลัก</Link></Button>
+      <Button size="lg" variant="soft" asChild><Link to={PATH.new}><Plus />เริ่มซ้อมรอบใหม่</Link></Button>
+    </div>
+    {isGuest && <p className="mt-4 flex items-start gap-1.5 rounded-2xl bg-lime/30 px-4 py-3 text-sm text-navy"><UserRoundPlus aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <span>คุณกำลังใช้แบบ Guest <Link to={PATH.register} className="font-semibold underline">สมัครสมาชิก</Link> เพื่อเก็บประวัติรอบซ้อมไว้ต่อ</span></p>}
+  </div>;
 }
 
 const MASCOT_LINES = ["ซ้อมรอบแรกกันเลย!", "ไม่ต้องสมัครก็ลองได้", "ทุกระดับมีหลักฐานให้ดู", "ไม่มีคะแนนรวม ไม่มีเกรด"];

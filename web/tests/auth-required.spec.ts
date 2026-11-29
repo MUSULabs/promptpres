@@ -263,14 +263,31 @@ test("switching login and register grows the card in place instead of jumping", 
   await page.goto("/#start");
   const card = page.locator("#start [data-auth-card]");
   await expect(card).toBeInViewport();
-  const top = (await card.boundingBox())!.y;
+  // the card's place inside its section (the page itself may still be scrolling to #start)
+  const offset = async () => { const [c, s] = [await card.boundingBox(), await page.locator("#start").boundingBox()]; return c!.y - s!.y; };
+  const top = await offset();
   const mode = page.getByRole("group", { name: "เลือกเข้าสู่ระบบหรือสมัครสมาชิก" });
   await mode.getByRole("button", { name: "สมัครสมาชิก" }).click();
   await expect(page.getByLabel("ชื่อที่แสดง")).toBeVisible();
-  expect(Math.abs((await card.boundingBox())!.y - top)).toBeLessThan(2);
+  expect(Math.abs(await offset() - top)).toBeLessThan(2);
   await mode.getByRole("button", { name: "เข้าสู่ระบบ" }).click();
   await expect(page.getByLabel("ชื่อที่แสดง")).toHaveCount(0);
-  expect(Math.abs((await card.boundingBox())!.y - top)).toBeLessThan(2);
+  expect(Math.abs(await offset() - top)).toBeLessThan(2);
+});
+
+test("a signed-in user reaches the landing from the sidebar, and it points back into the app", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  expect((await page.request.post("/api/auth/guest")).ok()).toBe(true);
+  await page.goto("/");
+  await page.getByRole("link", { name: "หน้าแรกเว็บไซต์" }).first().click({ timeout: 20_000 });
+  await expect(page).toHaveURL(/\/welcome$/);
+  await expect(page.locator("header").getByRole("link", { name: "ไปหน้าหลัก" })).toBeVisible();
+  await expect(page.locator("#hero").getByRole("link", { name: "เริ่มซ้อมรอบใหม่" })).toBeVisible();
+  await expect(page.locator("#start [data-auth-card]")).toHaveCount(0);
+  const card = page.locator("#start [data-signed-in-card]");
+  await expect(card).toContainText("Guest");
+  await card.getByRole("link", { name: "ไปหน้าหลัก" }).click();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("Guest button on the landing opens practice setup and a rehearsal can be analysed", async ({ page }) => {

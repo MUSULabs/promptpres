@@ -1,7 +1,7 @@
 /* Signed-in app frame for V2: sidebar on desktop (logo, menu, stage-lights card), bottom bar on phones. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { BookOpenCheck, ChartNoAxesCombined, ChevronDown, CircleHelp, Ellipsis, History, LayoutDashboard, LogOut, Plus, Search, Settings, Trophy, UserRoundPlus, Video } from "lucide-react";
+import { BookOpenCheck, ChartNoAxesCombined, ChevronDown, CircleHelp, Ellipsis, Globe, History, LayoutDashboard, LogOut, Plus, Search, Settings, Trophy, UserRoundPlus, Video } from "lucide-react";
 import { useAccount } from "@/auth";
 import { isMac, openPalette } from "./CommandPalette";
 import { Button, cn, Logo } from "./ui";
@@ -12,13 +12,14 @@ import { MAX_LIGHTS, type StageState } from "./streak";
 import { useShellData } from "./sessions";
 import { PATH } from "./paths";
 
-export type ShellPage = "home" | "new" | "result" | "history" | "progress" | "help" | "how" | "settings";
+export type ShellPage = "home" | "new" | "result" | "history" | "progress" | "help" | "how" | "settings" | "welcome";
 
 type NavItem = { key: ShellPage; label: string; short?: string; to: string; Icon: typeof LayoutDashboard };
 const MORE: NavItem[] = [
   { key: "help", label: "ช่วยเหลือ", to: PATH.help, Icon: CircleHelp },
   { key: "how", label: "เราวัดผลอย่างไร", to: PATH.how, Icon: BookOpenCheck },
   { key: "settings", label: "ตั้งค่า", to: PATH.settings, Icon: Settings },
+  { key: "welcome", label: "หน้าแรกเว็บไซต์", to: PATH.welcome, Icon: Globe }, // the landing page, which "/" no longer shows once signed in
 ];
 
 export function Shell({ page, title, subtitle, actions, children }: {
