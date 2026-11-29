@@ -1,6 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
-const LOGIN_ORIGIN = "http://127.0.0.1:18371";
+// PROMPTPRES_TEST_PORT moves both test APIs (default 18370/18371), so two worktrees can run tests at once.
+const PORT = Number(process.env.PROMPTPRES_TEST_PORT) || 18370;
+const LOGIN_ORIGIN = `http://127.0.0.1:${PORT + 1}`;
 
 export default defineConfig({
   testDir: "./tests",
@@ -13,7 +15,7 @@ export default defineConfig({
   workers: 3,
   use: {
     browserName: "chromium",
-    baseURL: "http://127.0.0.1:18370",
+    baseURL: `http://127.0.0.1:${PORT}`,
     channel: process.env.PROMPTPRES_TEST_BROWSER_CHANNEL || undefined,
     launchOptions: { args: ["--no-proxy-server", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
     reducedMotion: "reduce",
