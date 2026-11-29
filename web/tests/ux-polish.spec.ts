@@ -225,7 +225,7 @@ test("/how shows loading, then a failed level description above the sections wit
   await page.goto("/how");
   const failed = page.getByText("โหลดคำอธิบายระดับไม่สำเร็จ");
   await expect(failed).toBeVisible();
-  const [panel, firstSection] = await Promise.all([failed.boundingBox(), page.locator("#main-content section.card").first().boundingBox()]);
+  const [panel, firstSection] = await Promise.all([failed.boundingBox(), page.locator("#main-content article section").first().boundingBox()]);
   expect(panel!.y).toBeLessThan(firstSection!.y);
   await page.getByRole("button", { name: "ลองใหม่" }).click();
   await expect(failed).toHaveCount(0);

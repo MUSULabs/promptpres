@@ -79,12 +79,13 @@
   .text-outline { -webkit-text-stroke: 1.5px rgb(255 255 255 / 0.45); color: transparent; }
   .text-outline-ink { -webkit-text-stroke: 1.5px rgb(18 18 58 / 0.2); color: transparent; }
   /* reading text on content pages (privacy, about, help, how) */
-  .prose-v2 { @apply space-y-3 text-[15px] leading-relaxed text-muted; }
+  .prose-v2 { @apply space-y-4 text-base leading-[1.8] text-muted; }
   .prose-v2 strong, .prose-v2 b { @apply font-semibold text-ink; }
-  .prose-v2 ul { @apply list-disc space-y-1.5 pl-5 marker:text-brand-300; }
-  .prose-v2 ol { @apply list-decimal space-y-1.5 pl-5 marker:font-semibold marker:text-brand; }
-  .prose-v2 a { @apply font-semibold text-brand underline-offset-2 hover:underline; }
-  .prose-v2 h3 { @apply pt-2 text-base font-bold text-ink; }
+  .prose-v2 ul { @apply list-disc space-y-2.5 pl-6 marker:text-brand; }
+  .prose-v2 ol { @apply list-decimal space-y-2.5 pl-6 marker:font-semibold marker:text-brand; }
+  .prose-v2 li { @apply pl-1.5; }
+  .prose-v2 a:not([class]) { @apply font-semibold text-brand underline decoration-brand-200 decoration-2 underline-offset-4 hover:decoration-brand; }
+  .prose-v2 h3 { @apply pt-2 text-lg font-bold text-ink; }
 }
 
 /* Lime light running round the edge of a card (login): a conic gradient turned by a registered angle, cut to a
