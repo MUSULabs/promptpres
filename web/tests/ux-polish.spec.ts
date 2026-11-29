@@ -171,12 +171,13 @@ test("under reduced motion the reveal does not play by itself, and a replay stay
 });
 
 test("help buttons are 24 px, each has its own name, and the link inside is reachable by keyboard", async ({ page, request }) => {
+  await finishedRound(request);                                       // a previous round, so the comparison row has its boxes
   const id = await finishedRound(request);
   await seenReveal(page, id);
   await page.goto(`/sessions/${id}`);
   await expect(page.locator("[data-criterion]")).toHaveCount(8);
   const tips = page.getByRole("button", { name: /^ความหมายของคำว่า / });
-  // the comparison row always shows up / same / down, plus "วิเคราะห์ไม่ได้" or "เทียบไม่ได้" when they hold a criterion
+  // with a previous round the comparison row shows up / same / down, plus "วิเคราะห์ไม่ได้" or "เทียบไม่ได้" when they hold a criterion
   await expect.poll(() => tips.count()).toBeGreaterThanOrEqual(3);
   // read all at once: the row changes its boxes when the round list arrives
   const boxes = await tips.evaluateAll((els) => els.map((el) => ({ name: el.getAttribute("aria-label"), ...el.getBoundingClientRect().toJSON() })));

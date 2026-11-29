@@ -28,7 +28,7 @@ gsap.registerPlugin(ScrollTrigger);
 /** What the system catches, named by the criterion it belongs to (owner, 30 Nov 2026: in place of 8 / 4 / 0). */
 const CATCHES: { Icon: LucideIcon; code: CriterionCode; text: string }[] = [
   { Icon: Mic, code: "S3", text: "เสียงเติม เอ่อ อ่า" },
-  { Icon: Timer, code: "S2", text: "หยุดพูดนาน" },
+  { Icon: Timer, code: "S2", text: "หยุดพูดยาว" },
   { Icon: ScanFace, code: "N2", text: "หันหน้าหาผู้ฟัง" },
 ];
 /** Pin only where the two columns sit side by side and the laptop fits on screen (layout breakpoints, not data). */

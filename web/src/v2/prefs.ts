@@ -38,18 +38,27 @@ export const PREF = {
   presentDay: "pp-v2-present-day", // yyyy-mm-dd
   weeklyGoal: "pp-v2-weekly-goal", // "1" | "2" | "3"
   readNotes: "pp-v2-read-notes",   // comma-separated ids
-  missions: "pp-v2-missions",      // ticked "next round" goals, comma-separated indexes
+  missions: "pp-v2-missions",      // ticked "next round" goals per round: "<id>:0,2|<id>:1" (last 10 rounds)
   revealSeen: "pp-v2-reveal-seen", // rounds whose result reveal already played, comma-separated ids (last 30)
   companionOff: "pp-v2-companion-off", // "1" = the landing P'Pre companion was closed
 } as const;
 
 /** The "next round" checklist (the coach's plan of one round), shared by the dashboard and the result page.
-    Ticks belong to that round: a newer round starts with none. Stored as "<session id>:0,2". */
+    Ticks belong to their own round: ticking an older round's plan never clears the newest round's ticks.
+    Stored as "<session id>:0,2|<session id>:1", the 10 most recently ticked rounds (an old one-round value still reads). */
 export function useMissions(sessionId: string | null | undefined): [number[], (i: number) => void] {
   const [raw, setRaw] = usePref(PREF.missions, "");
-  const [sid, list = ""] = raw.split(":");
-  const done = sessionId && sid === sessionId && list ? list.split(",").map(Number).filter((n) => Number.isInteger(n)) : [];
-  const toggle = (i: number) => { if (sessionId) setRaw(`${sessionId}:${(done.includes(i) ? done.filter((x) => x !== i) : [...done, i]).join(",")}`); };
+  const rounds = raw.split("|").filter(Boolean).map((part) => {
+    const [sid, list = ""] = part.split(":");
+    return [sid, list ? list.split(",").map(Number).filter((n) => Number.isInteger(n)) : []] as const;
+  });
+  const done = (sessionId && rounds.find(([sid]) => sid === sessionId)?.[1]) || [];
+  const toggle = (i: number) => {
+    if (!sessionId) return;
+    const next = done.includes(i) ? done.filter((x) => x !== i) : [...done, i];
+    const others = rounds.filter(([sid]) => sid !== sessionId).slice(-9);
+    setRaw([...others, [sessionId, next] as const].map(([sid, list]) => `${sid}:${list.join(",")}`).join("|"));
+  };
   return [done, toggle];
 }
 

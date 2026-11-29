@@ -12,7 +12,7 @@ import { SkipButton } from "@/v2/states";
 import { cn } from "@/v2/ui";
 
 const TEXT = "ซ้อมพรีเซนต์ให้พร้อมก่อนขึ้นเวที";
-const FILLER_AT = "0:02", PAUSE_AT = "0:04"; // where on the REC clock each moment happens in the timeline below
+const FILLER_AT = "0:01", PAUSE_AT = "0:04"; // where on the REC clock each moment happens in the timeline below
 
 type State = "waiting" | "playing" | "done";
 

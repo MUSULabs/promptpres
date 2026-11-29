@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, card, finishedRound, openResult, videoClock } from "./helpers";
+import { test, expect, card, finishedRound, onlyDone, openResult, videoClock } from "./helpers";
 
 // Result colours (owner, 30 Nov 2026): 4 จุดแข็ง green · 3 ใช้ได้ blue · 2 ควรปรับ orange · 1 ดูก่อน coral, always with the
 // number and the word; step 3 "ก้าวต่อไป" names what to fix first (the first one as a spotlight); cards are grouped by skill.
@@ -8,7 +8,7 @@ import { test, expect, card, finishedRound, openResult, videoClock } from "./hel
 const WORD: Record<string, string> = { "1": "ดูก่อน", "2": "ควรปรับ", "3": "ใช้ได้", "4": "จุดแข็ง" };
 
 /** Serve this round's result with changes (no coach, other levels) without touching the stored result. */
-async function patchResult(page: Page, id: string, change: (r: { coach: unknown; criteria: { code: string; level: number | null }[] }) => void) {
+async function patchResult(page: Page, id: string, change: (r: { coach: unknown; criteria: { code: string; level: number | null }[]; topics: unknown[] }) => void) {
   await page.route(`**/api/sessions/${id}/result`, async (route) => {
     const response = await route.fetch();
     const json = await response.json();
@@ -126,6 +126,83 @@ test("the first thing to fix is a spotlight with its evidence across the clip", 
   // no threshold numbers on the speaking-rate ruler (the band is drawn, never printed as "3–5")
   await expect(card(page, "S1")).toContainText("ช่วงที่ฟังสบาย");
   await expect(card(page, "S1")).not.toContainText(/\d\s*–\s*\d/);
+});
+
+test("the compare row says why there is nothing to compare, and a first round shows no empty boxes", async ({ page, request }) => {
+  const id = await finishedRound(request);
+  await onlyDone(page, id);                                          // this is the only finished round
+  await openResult(page, id);
+  await expect(page.locator('[data-compare-state="first"]')).toContainText("รอบนี้เป็นรอบแรก");
+  await expect(page.locator("[data-box]")).toHaveCount(0);
+  await expect(page.locator("[data-compare]")).not.toContainText("รุ่นที่เทียบกันได้");
+});
+
+test("the order picture compares only clearly explained topics and marks only lines that really cross", async ({ page, request }) => {
+  const id = await finishedRound(request);
+  let order: Record<string, [string, number | null]> = {};
+  await page.route(`**/api/sessions/${id}/result`, async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    for (const t of json.topics) if (order[t.order]) [t.coverage, t.first_mention_s] = order[t.order];
+    await route.fulfill({ response, json });
+  });
+  const lines = () => card(page, "C1").locator("[data-order-line]");
+  const swapped = () => card(page, "C1").locator("[data-swapped]");
+  // topic 2 skipped, the rest in plan order: nothing is out of order
+  order = { 1: ["clear", 10], 2: ["not_mentioned", null], 3: ["clear", 30], 4: ["clear", 40], 5: ["not_mentioned", null] };
+  await openResult(page, id);
+  await expect(lines()).toHaveCount(3);
+  await expect(swapped()).toHaveCount(0);
+  await expect(card(page, "C1").locator("[data-not-counted]")).toContainText("ไม่นับ 2 หัวข้อ");
+  // a brief topic said early is not compared (C1 counts clear topics only); 3 before 2 is the one real swap
+  order = { 1: ["clear", 10], 2: ["clear", 40], 3: ["clear", 30], 4: ["brief", 5], 5: ["clear", 50] };
+  await page.reload();
+  await expect(lines()).toHaveCount(4);
+  expect(await swapped().evaluateAll((els) => els.map((el) => el.getAttribute("data-order-line")).sort())).toHaveLength(2);
+});
+
+test("an older round's plan keeps its own ticks and never clears the newest round's", async ({ page, request }) => {
+  const older = await finishedRound(request);
+  const newer = await finishedRound(request);
+  const goal = (p: Page) => p.getByRole("region", { name: "เป้าหมายรอบถัดไป" }).getByRole("checkbox").first();
+  await openResult(page, newer);
+  await goal(page).check({ force: true });                           // the box is visually hidden behind its label
+  await openResult(page, older);
+  await expect(goal(page)).not.toBeChecked();
+  await goal(page).check({ force: true });
+  await openResult(page, newer);
+  await expect(goal(page)).toBeChecked();
+  await openResult(page, older);
+  await expect(goal(page)).toBeChecked();
+});
+
+test("a round where nothing could be analysed does not read as nothing to fix", async ({ page, request }) => {
+  const id = await finishedRound(request);
+  await patchResult(page, id, (r) => {
+    r.coach = null;
+    for (const c of r.criteria as { level: number | null; status?: string; reason?: string | null; feedback_id?: string | null }[]) {
+      c.level = null; c.status = "unanalyzable"; c.reason = "ไม่พบเสียงพูดในคลิป"; c.feedback_id = null;
+    }
+  });
+  await openResult(page, id);
+  const fix = page.getByRole("region", { name: "สิ่งที่ควรปรับ" });
+  await expect(fix.locator("[data-board-empty]")).toHaveAttribute("data-board-empty", "none-analysed");
+  await expect(fix).toContainText("รอบนี้วิเคราะห์ไม่ได้ทุกเกณฑ์");
+  await expect(fix).not.toContainText("ไม่มีเกณฑ์ที่ต้องรีบปรับ");
+  await expect(page.getByRole("region", { name: "สิ่งที่ทำได้ดี" })).toContainText("ยังไม่มีเกณฑ์ที่วิเคราะห์ได้");
+});
+
+test("a card shows every value that sets its level; an unanalysable card has nothing to expand", async ({ page, request }) => {
+  const id = await finishedRound(request, "partial");               // C2 unanalysable
+  await openResult(page, id);
+  // S2's level is the lower of pauses per minute and the longest pause: both are on the card face
+  const face = card(page, "S2").locator("[data-card-body]");
+  await expect(face).toContainText("หยุดยาว");
+  await expect(face).toContainText("หยุดนานสุด");
+  const c2 = card(page, "C2");
+  await expect(c2.locator("button[aria-expanded]")).toHaveCount(0);
+  await page.getByRole("region", { name: "แผนที่ทักษะ" }).locator('[data-outcome="C2"]').click();
+  await expect(c2).toBeFocused();
 });
 
 test("every card shows its level word and colour; unanalysable stays a dashed ?", async ({ page, request }) => {

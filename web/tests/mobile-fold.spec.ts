@@ -50,7 +50,8 @@ test("a criterion that could not be analysed never shows a level", async ({ page
   await expect(c2).toContainText("หลักฐานไม่พอ");
   await expect(c2.getByRole("img", { name: /ระดับ \d จาก 4/ })).toHaveCount(0);
   await expect(c2).not.toContainText(/ระดับ \d/);
-  await c2.locator("button[aria-expanded]").first().click();
+  // nothing to open on an unanalysable card: no toggle that claims to expand
+  await expect(c2.locator("button[aria-expanded]")).toHaveCount(0);
   await expect(page.getByRole("table", { name: "หัวข้อตามแผน" })).toHaveCount(0);
 });
 

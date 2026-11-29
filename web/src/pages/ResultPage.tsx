@@ -17,8 +17,8 @@ import {
 } from "lucide-react";
 import { api } from "@/api";
 import type { CriteriaMeta, Criterion, CriterionCode, CriterionMeta, Result, SessionRow, Topic, TranscriptItem } from "@/contract";
-import { COVERAGE_LABEL, CRITERION_NAME, SKILLS, TERM, VALUE_LABEL, fmtDuration, fmtTime, splitClocks } from "@/presentation";
-import { MIXED_RUBRIC_NOTE, previousRun } from "@/trend";
+import { COVERAGE_LABEL, CRITERION_NAME, SKILLS, TERM, VALUE_LABEL, fmtClock, fmtDuration, fmtTime, splitClocks } from "@/presentation";
+import { MIXED_RUBRIC_NOTE, finishedRuns, previousRun } from "@/trend";
 import { useSessionResult } from "@/useSessionResult";
 import { Button, SectionTitle, SHORT_NAME, SKILL_STYLE, SkillIcon, cn } from "@/v2/ui";
 import { Shell } from "@/v2/Shell";
@@ -42,8 +42,10 @@ type Levels = Partial<Record<CriterionCode, number | null>>;
 interface Ctx {
   meta: CriteriaMeta; fb: Record<string, string>; metaStatus: "loading" | "ready" | "failed"; retryMeta: () => void;
   prev: Levels | undefined; prevRow: SessionRow | null;
+  /** why there is (or is not) a previous round to compare with */ prevState: PrevState;
 }
-const R = createContext<Ctx>({ meta: {}, fb: {}, metaStatus: "loading", retryMeta: () => {}, prev: undefined, prevRow: null });
+type PrevState = "loading" | "failed" | "first" | "other-rubric" | "ok";
+const R = createContext<Ctx>({ meta: {}, fb: {}, metaStatus: "loading", retryMeta: () => {}, prev: undefined, prevRow: null, prevState: "loading" });
 const useR = () => useContext(R);
 
 /** Short reading of a card: the interpret word for its level, plus slow/fast (range) or over/under (sign). */
@@ -106,7 +108,11 @@ function ResultView({ result, data }: { result: Result; data: ReturnType<typeof 
   const { rows, error: listError, reload } = useSessions();
   const mine = useMemo(() => rehearsals(rows), [rows]);
   const prevRow = useMemo(() => previousRun(mine, result.session_id, result.versions.rubric), [mine, result]);
-  const ctx: Ctx = { meta: data.meta, fb: data.fb, metaStatus: data.metaStatus, retryMeta: data.retryMeta, prev: prevRow?.levels ?? undefined, prevRow };
+  // no previous round can mean: the list is still loading or failed, this is the first finished round, or every
+  // earlier round used a rubric that cannot be compared with this one; each gets its own sentence
+  const prevState: PrevState = prevRow ? "ok" : rows == null ? (listError ? "failed" : "loading")
+    : finishedRuns(mine).findIndex((r) => r.session_id === result.session_id) > 0 ? "other-rubric" : "first";
+  const ctx: Ctx = { meta: data.meta, fb: data.fb, metaStatus: data.metaStatus, retryMeta: data.retryMeta, prev: prevRow?.levels ?? undefined, prevRow, prevState };
   const stage = useMemo(() => stageLights(mine, new Date()), [mine]);
   // the stage-light moment belongs to the round that lit this week's light, not to an old round opened later
   const litThisRound = firstOfItsWeek(mine, result.session_id) && stage.practicedThisWeek
@@ -131,6 +137,8 @@ function ResultView({ result, data }: { result: Result; data: ReturnType<typeof 
     if (phase === "pending" && listReady) setPhase(newer && !data.waited ? "done" : still ? (litThisRound ? "stage" : "done") : "reveal");
   }, [phase, listReady, newer, data.waited, still, litThisRound]);
   useEffect(() => { if (phase === "reveal" || phase === "stage") rememberReveal(result.session_id); }, [phase, result.session_id]);
+  // a round list that never answers must not keep the result hidden
+  useEffect(() => { if (phase !== "pending") return; const t = window.setTimeout(() => setPhase("done"), 6_000); return () => window.clearTimeout(t); }, [phase]);
   const [active, setActive] = useState<CriterionCode | null>(null);
   const player = useVideo();
   const studio = useRef<HTMLDivElement>(null);
@@ -155,7 +163,7 @@ function ResultView({ result, data }: { result: Result; data: ReturnType<typeof 
     window.setTimeout(() => {
       const card = document.getElementById(`card-${c}`);
       card?.scrollIntoView({ block: "center" });
-      card?.querySelector<HTMLElement>("button[aria-expanded]")?.focus({ preventScroll: true });   // keyboard lands on the card too
+      (card?.querySelector<HTMLElement>("button[aria-expanded]") ?? card)?.focus({ preventScroll: true });   // keyboard lands on the card too
     }, 60);
   };
 
@@ -165,6 +173,9 @@ function ResultView({ result, data }: { result: Result; data: ReturnType<typeof 
       {phase === "stage" && <StageMoment key="s" stage={stage} onDone={() => setPhase("done")} />}
     </AnimatePresence>
 
+    {/* while it is still open whether the opening scene plays, the result stays hidden, so the scene never
+        pops in over a page the user has started reading */}
+    <div className={cn(phase === "pending" && "invisible")} aria-busy={phase === "pending" || undefined} data-result-body>
     <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
       <Button size="sm" variant="ghost" onClick={() => setPhase("reveal")}><RefreshCw />เล่นฉากเปิดผลอีกครั้ง</Button>
       {prevRow && <Button size="sm" variant="soft" asChild className="ml-auto"><Link to={PATH.compare(prevRow.session_id, result.session_id)}><ArrowLeftRight />เทียบกับรอบก่อน</Link></Button>}
@@ -181,6 +192,7 @@ function ResultView({ result, data }: { result: Result; data: ReturnType<typeof 
       <NextStep result={result} seek={seek} onOpen={pick} />
       <Cards result={result} active={active} setActive={setActive} seek={seek} />
       <div ref={studio} id="evidence" tabIndex={-1} className="scroll-mt-36 outline-none"><EvidenceStudio result={result} player={player} /></div>
+    </div>
     </div>
     <AnimatePresence>{back && studioSeen && <motion.div key="back" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       className="fixed bottom-[84px] right-4 z-40 lg:bottom-6 lg:right-6">
@@ -284,7 +296,7 @@ function Reveal({ result, onDone, onSkip }: { result: Result; onDone: () => void
             className={cn("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold", !t && "border border-dashed border-white/50 text-white/70")}
             style={t ? { background: t.solid, color: t.on } : undefined}>
             {t ? <t.Icon aria-hidden className="size-3.5" /> : <HelpCircle aria-hidden className="size-3.5" />}
-            {SHORT_NAME[c.code]} <span className="tabular-nums">{c.level ?? "?"}</span>
+            {SHORT_NAME[c.code]} <span className="tabular-nums">{c.level ?? "?"}</span>{t && <span className="font-normal opacity-80">{t.word}</span>}
           </motion.span>; })}
       </motion.div>
       <Button variant="lime" size="lg" className="mt-8" onClick={onDone}>ดูผลเลย <ArrowRight /></Button>
@@ -384,7 +396,7 @@ function Goal({ result }: { result: Result }) {
   const topics = [...result.topics].sort((a, b) => a.order - b.order);
   const figures: { key: string; label: string; value: number | null | undefined; Icon: LucideIcon; strong?: boolean }[] = [
     { key: "target", label: "เวลาเป้าหมาย", value: result.target_duration_s, Icon: Target, strong: true },
-    { key: "speech", label: "พูดจริง", value: t1?.values.speech_span_s, Icon: Mic },
+    { key: "speech", label: "เวลานำเสนอจริง", value: t1?.values.speech_span_s, Icon: Mic },
     { key: "clip", label: "ความยาวคลิป", value: result.duration_s, Icon: Clapperboard },
   ];
   return <section id="step-goal" tabIndex={-1} aria-labelledby="step-goal-h" className="scroll-mt-36 outline-none">
@@ -425,8 +437,15 @@ const BOX = {
   none: { label: "เทียบไม่ได้", Icon: Minus, cls: "bg-surface text-muted" },
 } as const;
 
+const PREV_TEXT: Record<Exclude<PrevState, "ok">, string> = {
+  loading: "กำลังโหลดรอบก่อน…",
+  failed: "โหลดรายการรอบก่อนไม่สำเร็จ จึงยังเทียบไม่ได้ ลองโหลดหน้านี้อีกครั้ง",
+  first: "รอบนี้เป็นรอบแรก ยังไม่มีรอบก่อนให้เทียบ ซ้อมอีกรอบแล้วจะเห็นว่าแต่ละเกณฑ์ดีขึ้น คงที่ หรือลดลง",
+  "other-rubric": "รอบก่อนหน้าใช้เกณฑ์คนละรุ่นกับรอบนี้ จึงเทียบระดับกันไม่ได้",
+};
+
 function Outcome({ result, onPick }: { result: Result; onPick: (c: CriterionCode) => void }) {
-  const { prev, prevRow } = useR();
+  const { prev, prevRow, prevState } = useR();
   const by = (code: CriterionCode) => result.criteria.find((c) => c.code === code) ?? EMPTY(code);
   // every one of the 8 criteria lands in exactly one box
   const counts = result.criteria.reduce((a, c) => {
@@ -434,7 +453,7 @@ function Outcome({ result, onPick }: { result: Result; onPick: (c: CriterionCode
     if (c.level == null) a.na++; else if (p == null) a.none++; else if (c.level > p) a.up++; else if (c.level < p) a.down++; else a.same++;
     return a;
   }, { up: 0, same: 0, down: 0, na: 0, none: 0 });
-  // up / same / down always show (stable while the round list loads), the other two only when they hold a criterion
+  // with a previous round: up / same / down always show, the other two only when they hold a criterion
   const keys = (["up", "same", "down", "na", "none"] as const).filter((k) => k === "up" || k === "same" || k === "down" || counts[k] > 0);
   const perLevel = (l: number) => result.criteria.filter((c) => c.status === "ok" && c.level === l).length;
   return <section id="step-result" tabIndex={-1} aria-labelledby="step-result-h" className="scroll-mt-36 outline-none">
@@ -470,14 +489,15 @@ function Outcome({ result, onPick }: { result: Result; onPick: (c: CriterionCode
     </div>
     <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl bg-white px-5 py-4 shadow-card" data-compare>
       <p className="text-sm font-semibold">{prevRow ? `เทียบกับรอบ ${thDate(prevRow.created_at)}` : "เทียบกับรอบก่อน"}</p>
-      <ul className="flex flex-wrap gap-2" aria-label="จำนวนเกณฑ์เมื่อเทียบกับรอบก่อน">
+      {prevState !== "ok" ? <p className="text-sm text-muted" data-compare-state={prevState}>{PREV_TEXT[prevState]}</p>
+      : <><ul className="flex flex-wrap gap-2" aria-label="จำนวนเกณฑ์เมื่อเทียบกับรอบก่อน">
         {keys.map((k) => { const b = BOX[k];
           return <li key={k} data-box={k} className={cn("flex items-center gap-1.5 rounded-full py-1 pl-3 pr-1.5 text-xs font-semibold", b.cls)}>
             <b.Icon aria-hidden className="size-3.5" />{b.label} <span className="tabular-nums">{counts[k]} เกณฑ์</span>
             <HelpTip label={`ความหมายของคำว่า ${b.label}`} href={`${PATH.how}#levels`}>{TERM[b.label]}</HelpTip>
           </li>; })}
       </ul>
-      <p className="w-full text-xs text-muted">{prevRow ? "ใช้เกณฑ์รุ่นที่เทียบกันได้" : "ยังไม่มีรอบก่อนที่ใช้เกณฑ์รุ่นที่เทียบกันได้"} · ระดับที่ระบบวัดได้ ไม่ใช่หลักฐานว่าทักษะเพิ่มขึ้น</p>
+      <p className="w-full text-xs text-muted">ใช้เกณฑ์รุ่นที่เทียบกันได้ · ระดับที่ระบบวัดได้ ไม่ใช่หลักฐานว่าทักษะเพิ่มขึ้น</p></>}
       {prevRow && prevRow.rubric_version !== result.versions.rubric && <p className="w-full text-xs text-muted" data-rubric-note>{MIXED_RUBRIC_NOTE}</p>}
     </div>
   </section>;
@@ -496,7 +516,7 @@ function OutcomeRow({ c, onPick }: { c: Criterion; onPick: (c: CriterionCode) =>
     </span>
     <span className="flex shrink-0 items-center gap-1.5">
       <span className="hidden md:inline-flex"><DeltaTag before={prev?.[c.code]} now={c.level} /></span>
-      {!na && <LevelWord level={c.level} className="max-sm:hidden" />}
+      {!na && <LevelWord level={c.level} />}
       <span className={cn("grid size-8 place-items-center rounded-lg text-sm font-bold tabular-nums", na && "border-[1.5px] border-dashed border-faint text-faint")}
         style={t && !na ? { background: t.solid, color: t.on } : undefined}>{na ? "?" : c.level}</span>
     </span>
@@ -522,7 +542,7 @@ function HeadShare({ c }: { c: Criterion }) {
     { label: "หันตรง", pct: v.front_pct ?? 0, color: "var(--color-brand)" },
     { label: "หันข้าง", pct: v.side_pct ?? 0, color: "var(--color-brand-300)" },
     { label: "ก้ม", pct: v.down_pct ?? 0, color: "var(--color-navy)" },
-    { label: "อื่น ๆ", pct: v.up_other_pct ?? 0, color: "var(--color-brand-100)" },
+    { label: "เงย/อื่น ๆ", pct: v.up_other_pct ?? 0, color: "var(--color-brand-100)" },
   ]} />;
 }
 
@@ -569,18 +589,18 @@ function EvidenceStudio({ result, player }: { result: Result; player: Player }) 
               <p className="mt-1 text-sm text-white/65">วิดีโออาจถูกลบอัตโนมัติแล้ว (Guest เก็บ 7 วัน สมาชิก 30 วัน) ผล หลักฐาน และคำแนะนำยังอ่านได้ครบ</p></div>
           </div>}
         <div className="relative rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10" onMouseLeave={() => setHover(null)} aria-label="แถบเวลาหลักฐานทุกเกณฑ์" role="group" data-playing={player.playing ? "true" : "false"}>
-          <div className="mb-2 flex items-center justify-between text-xs text-white/60"><span>ความหนาแน่นของช่วงหยุดและเสียงเติม</span><span className="tabular-nums">{fmtDuration(player.t)}{result.duration_s != null && <> / {fmtDuration(result.duration_s)}</>}</span></div>
+          <div className="mb-2 flex items-center justify-between text-xs text-white/60"><span>ความหนาแน่นของช่วงหยุดและเสียงเติม</span><span className="tabular-nums">{fmtClock(player.t)}{result.duration_s != null && <> / {fmtDuration(result.duration_s)}</>}</span></div>
           <div className="flex h-8 items-end gap-[2px]" {...(seek ? { role: "toolbar", "aria-label": "ความหนาแน่นของช่วงหยุดและเสียงเติม ใช้ลูกศรซ้ายขวาเลือกช่วง", onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => roveKeys(e, setBarAt) } : {})}>
             {/* without a video the bars and markers only show where things happened: plain shapes, not buttons */}
             {bins.map((v, i) => { const bar = { className: "flex-1 rounded-t-[2px] bg-lime hover:bg-white", style: { opacity: 0.18 + v * 0.82 },
               initial: { height: 2 }, whileInView: { height: `${10 + v * 90}%` }, viewport: { once: true }, transition: { delay: i * 0.01 } };
-              return seek ? <motion.button key={i} type="button" data-rove tabIndex={i === barAt ? 0 : -1} aria-label={`ไปที่ ${fmtDuration((i / bins.length) * d)}`} onClick={() => { setBarAt(i); seek((i / bins.length) * d); }} {...bar} />
+              return seek ? <motion.button key={i} type="button" data-rove tabIndex={i === barAt ? 0 : -1} aria-label={`ไปที่ ${fmtClock((i / bins.length) * d)}`} onClick={() => { setBarAt(i); seek((i / bins.length) * d); }} {...bar} />
                 : <motion.span key={i} aria-hidden {...bar} />; })}
           </div>
           <div className="relative mt-3 space-y-2" data-lanes>
             {LANES.map((code) => <Lane key={code} code={code} c={crit(code)} seek={seek} pct={pct} show={show} hide={() => setHover(null)} />)}
             <div className="pointer-events-none absolute inset-y-0 left-[88px] right-0">
-              <div className="absolute inset-y-[-6px] w-0.5 rounded-full bg-lime shadow-[0_0_12px_var(--color-lime)]" style={{ left: pct(player.t) }} />
+              <div className="absolute inset-y-[-6px] w-0.5 rounded-full bg-lime shadow-[0_0_12px_var(--color-lime)]" style={{ left: pct(Math.min(player.t, d)) }} />
             </div>
             <AnimatePresence>{hover && <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
               className="pointer-events-none absolute -top-9 z-10 whitespace-nowrap rounded-lg bg-white px-2 py-1 text-xs font-semibold text-ink shadow-lift" style={{ left: hover.x, x: `-${hover.f * 100}%` }}>{hover.text}</motion.div>}</AnimatePresence>
@@ -590,12 +610,12 @@ function EvidenceStudio({ result, player }: { result: Result; player: Player }) 
       <div className="min-w-0 space-y-4">
         <div className="rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10">
           <p className="mb-3 flex items-center gap-2 font-semibold"><Zap className="size-4 text-lime" />จุดที่ควรดู</p>
-          {highlights.length === 0 && <p className="text-sm text-white/60">รอบนี้ไม่มีจุดเด่นจากหลักฐานให้ดู</p>}
+          {highlights.length === 0 && <p className="text-sm text-white/60">รอบนี้ไม่มีจุดเวลาจากหลักฐานให้ดู</p>}
           <ol className="space-y-1.5">
             {highlights.map((h, i) => {
               const body = <>
                 <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-lime text-xs font-bold text-navy">{i + 1}</span>
-                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{h.title}</span><span className="text-xs text-white/55">{SHORT_NAME[h.code]} · {fmtDuration(h.s)}</span></span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{h.title}</span><span className="text-xs text-white/55">{SHORT_NAME[h.code]} · {fmtClock(h.s)}</span></span>
               </>;
               // without a playable video the list only names the moments (no buttons that do nothing)
               return <li key={i}>{seek
@@ -624,7 +644,7 @@ function Lane({ code, c, seek, pct, show, hide }: {
     <div className="relative h-6 rounded-md bg-white/[0.07]"
       {...(seek && c.evidence.length ? { role: "toolbar", "aria-label": `${SHORT_NAME[code]} ${c.evidence.length} จุด ใช้ลูกศรซ้ายขวาเลือกจุด`, onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => roveKeys(e, setAt) } : {})}>
       {c.status !== "ok" && <span className="absolute inset-0 grid place-items-center rounded-md border border-dashed border-white/35 text-[11px] text-white/55">วิเคราะห์ไม่ได้</span>}
-      {c.evidence.map((e, i) => { const text = `${fmtDuration(e.start_s)} · ${e.label ?? e.note ?? SHORT_NAME[code]}`; const mark = {
+      {c.evidence.map((e, i) => { const text = `${fmtClock(e.start_s)} · ${e.label ?? e.note ?? SHORT_NAME[code]}`; const mark = {
         onMouseEnter: (ev: React.MouseEvent<HTMLElement>) => show(ev.currentTarget, text),
         className: "absolute inset-y-1 rounded-[3px] bg-brand-300 transition-colors hover:bg-lime focus-visible:bg-lime",
         style: { left: pct(e.start_s), width: `max(5px, ${pct(e.end_s - e.start_s)})` } };
@@ -637,14 +657,15 @@ function Lane({ code, c, seek, pct, show, hide }: {
 }
 
 function buildHighlights(r: Result) {
-  const c = (code: CriterionCode) => r.criteria.find((x) => x.code === code) ?? EMPTY(code);
+  // an unanalysable criterion can still carry evidence; it is never offered as a moment to look at
+  const c = (code: CriterionCode) => r.criteria.find((x) => x.code === code && x.status === "ok") ?? EMPTY(code);
   const out: { s: number; code: CriterionCode; title: string }[] = [];
   const s2 = [...c("S2").evidence].sort((a, b) => (b.end_s - b.start_s) - (a.end_s - a.start_s))[0];
   if (s2) out.push({ s: s2.start_s, code: "S2", title: `เงียบนานสุด ${(s2.end_s - s2.start_s).toFixed(1)} วินาที` });
   const f = c("S3").evidence; let best = 0, at = 0;
   f.forEach((e, i) => { const n = f.filter((x) => x.start_s >= e.start_s && x.start_s < e.start_s + 20).length; if (n > best) { best = n; at = i; } });
   if (f[at]) out.push({ s: f[at].start_s, code: "S3", title: `เสียงเติมถี่ ${best} ครั้งใน 20 วินาที` });
-  const n1 = c("N1"); if (n1.status === "ok" && n1.evidence[0]) out.push({ s: n1.evidence[0].start_s, code: "N1", title: n1.evidence[0].note ?? "มือนิ่งนาน" });
+  const n1 = c("N1"); if (n1.evidence[0]) out.push({ s: n1.evidence[0].start_s, code: "N1", title: n1.evidence[0].note ?? "มือนิ่งนาน" });
   const n2 = c("N2").evidence[0]; if (n2) out.push({ s: n2.start_s, code: "N2", title: n2.note ?? "หันออกจากกล้อง" });
   const s1 = c("S1").evidence[0]; if (s1) out.push({ s: s1.start_s, code: "S1", title: s1.note ?? "ช่วงพูดเร็ว" });
   return out.slice(0, 5);
@@ -676,7 +697,7 @@ function Transcript({ id, t, seek }: { id: string; t: number; seek: Seek }) {
   }, [activeIdx, still]);
   return <div className="rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10" data-transcript>
     <p className="mb-2 font-semibold">บทพูดที่ถอดเสียง</p>
-    <p className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-white/55"><mark className="rounded bg-lime/85 px-1 text-navy">เอ่อ</mark>เสียงเติม <span className="inline-flex items-center gap-0.5 rounded bg-white/15 px-1"><Pause aria-hidden className="size-2.5" />เงียบ 4.2 วินาที</span>หยุดยาว</p>
+    <p className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-white/55"><mark className="rounded bg-lime/85 px-1 text-navy">เอ่อ</mark>เสียงเติม <span className="inline-flex items-center gap-0.5 rounded bg-white/15 px-1"><Pause aria-hidden className="size-2.5" />เงียบ</span>หยุดยาว</p>
     {items === null ? <div className="space-y-2" role="status" aria-label="กำลังโหลดบทพูด">{[0, 1, 2, 3].map((i) => <Skeleton key={i} dark className="h-4" />)}</div>
       : items === "error" ? <div className="text-sm text-white/70">โหลดบทพูดไม่สำเร็จ <button type="button" onClick={() => setAttempt((n) => n + 1)} className="ml-1 font-semibold text-lime hover:underline">ลองใหม่</button></div>
       : list.length === 0 ? <p className="text-sm text-white/60">รอบนี้ไม่มีบทพูดที่ถอดเสียงได้</p>
@@ -717,16 +738,21 @@ function NextStep({ result, seek, onOpen }: { result: Result; seek: Seek; onOpen
     const h = document.getElementById("result-criteria"); h?.scrollIntoView({ block: "start" }); h?.focus({ preventScroll: true });
   };
   const [first, ...rest] = fix.slice(0, BOARD_ROWS);
+  const anyOk = result.criteria.some((c) => c.status === "ok");
+  const sub = coach && focus.length ? "โค้ช AI เลือกเรื่องที่ควรปรับและแผนรอบหน้าจากการ์ดรายเกณฑ์ ทุกเวลาที่อ้างผ่านการตรวจกับหลักฐานแล้ว และโค้ชไม่เปลี่ยนระดับ"
+    : coach ? "รอบนี้โค้ช AI ไม่ได้เลือกเรื่องที่ควรปรับ จึงเรียงจากระดับที่ระบบวัด ส่วนจุดเด่นและแผนรอบหน้ามาจากโค้ช ซึ่งไม่เปลี่ยนระดับ"
+    : "เรียงจากระดับที่ระบบวัด เริ่มจากเกณฑ์ที่ระดับต่ำที่สุด";
   return <section id="step-next" tabIndex={-1} aria-labelledby="step-next-h" className="scroll-mt-36 outline-none">
-    <StepHead n={3} id="step-next-h" title="ก้าวต่อไป"
-      sub={coach ? "โค้ช AI เลือกเรื่องที่ควรปรับและแผนรอบหน้าจากการ์ดรายเกณฑ์ ทุกเวลาที่อ้างผ่านการตรวจกับหลักฐานแล้ว และโค้ชไม่เปลี่ยนระดับ" : "เรียงจากระดับที่ระบบวัด เริ่มจากเกณฑ์ที่ระดับต่ำที่สุด"} />
+    <StepHead n={3} id="step-next-h" title="ก้าวต่อไป" sub={sub} />
     <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
       <section aria-label="สิ่งที่ควรปรับ" data-board="fix">
         <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold"><Flag aria-hidden className="size-4 text-level-1-ink" />ควรปรับก่อน</h3>
         {!coach && <p className="mb-3 text-xs text-muted">รอบนี้ไม่มีสรุปจุดที่ควรปรับจากโค้ช (โค้ชตอบไม่ผ่านการตรวจหลักฐาน หรือปิดไว้) จึงเรียงจากระดับที่ระบบวัดแทน</p>}
-        {!first ? <div className="card p-5 text-sm text-muted" data-board-empty>
-          <p className="font-semibold text-ink">รอบนี้ไม่มีเกณฑ์ที่ต้องรีบปรับ</p>
-          <p className="mt-1">เกณฑ์ที่วิเคราะห์ได้ไม่มีระดับ 1–2 ลองเลือกเกณฑ์ที่อยากพัฒนาต่อจากการ์ดด้านล่าง</p>
+        {!first ? <div className="card p-5 text-sm text-muted" data-board-empty={anyOk ? "none-low" : "none-analysed"}>
+          {anyOk ? <><p className="font-semibold text-ink">รอบนี้ไม่มีเกณฑ์ที่ต้องรีบปรับ</p>
+            <p className="mt-1">เกณฑ์ที่วิเคราะห์ได้ไม่มีระดับ 1–2 ลองเลือกเกณฑ์ที่อยากพัฒนาต่อจากการ์ดด้านล่าง</p></>
+          : <><p className="font-semibold text-ink">รอบนี้วิเคราะห์ไม่ได้ทุกเกณฑ์</p>
+            <p className="mt-1">จึงยังบอกไม่ได้ว่าควรปรับเรื่องใด ดูเหตุผลของแต่ละเกณฑ์ในการ์ดด้านล่าง แล้วลองอัดคลิปใหม่</p></>}
         </div> : <ol className="space-y-3">
           <Spotlight item={first} result={result} seek={seek} onOpen={onOpen} />
           {rest.map((it, i) => <FocusRow key={i} n={i + 2} item={it} result={result} seek={seek} onOpen={onOpen} />)}
@@ -739,8 +765,9 @@ function NextStep({ result, seek, onOpen }: { result: Result; seek: Seek; onOpen
       <div className="space-y-5">
         <section aria-label="สิ่งที่ทำได้ดี" className="card overflow-hidden" data-board="strong">
           <h3 className="flex items-center gap-2 bg-level-4-soft px-5 py-3 text-sm font-semibold text-level-4-ink"><Trophy aria-hidden className="size-4" />ทำได้ดี</h3>
-          {strong.length === 0 ? <p className="p-5 text-sm text-muted">{coach ? "รอบนี้ไม่มีสรุปจุดเด่นจากโค้ช" : "รอบนี้ยังไม่มีเกณฑ์ระดับ 4 ดูเกณฑ์ที่ใช้ได้ในการ์ดด้านล่าง"}</p>
+          {strong.length === 0 ? <p className="p-5 text-sm text-muted">{!anyOk ? "รอบนี้ยังไม่มีเกณฑ์ที่วิเคราะห์ได้" : coach ? "รอบนี้ไม่มีสรุปจุดเด่นจากโค้ช" : "รอบนี้ยังไม่มีเกณฑ์ระดับ 4 ดูเกณฑ์ที่ใช้ได้ในการ์ดด้านล่าง"}</p>
             : <ul className="divide-y divide-line">{strong.slice(0, BOARD_ROWS).map((it, i) => <StrengthRow key={i} item={it} result={result} seek={seek} onOpen={onOpen} />)}</ul>}
+          {strong.length > BOARD_ROWS && <p className="border-t border-line px-5 py-3 text-xs text-muted">ยังมีอีก {strong.length - BOARD_ROWS} เกณฑ์ในการ์ดด้านล่าง</p>}
         </section>
         <Plan result={result} seek={seek} />
       </div>
@@ -779,7 +806,7 @@ function Spotlight({ item, result, seek, onOpen }: { item: BoardItem; result: Re
         </div>}
         {c && <div className="mt-5 flex flex-wrap gap-2">
           {seek && first && <Button size="sm" variant="lime" onClick={() => seek(first.start_s)} aria-label={`ดูหลักฐาน ${SHORT_NAME[c.code]} ที่ ${fmtTime(first.start_s)}`}>
-            <Play className="fill-current" />ดูหลักฐาน <span className="tabular-nums">{fmtTime(first.start_s)}</span></Button>}
+            <Play className="fill-current" />ดูหลักฐาน <span className="tabular-nums">{fmtClock(first.start_s)}</span></Button>}
           <Button size="sm" variant="outlineLight" onClick={() => onOpen(c.code)} aria-label={`เปิดการ์ด ${CRITERION_NAME[c.code]}`}>เปิดการ์ด<ChevronDown /></Button>
         </div>}
       </div>
@@ -814,7 +841,7 @@ function FocusRow({ n, item, result, seek, onOpen }: { n: number; item: BoardIte
     {item.text && <p className={cn("text-sm leading-relaxed", c && "mt-3")}><CoachLine text={item.text} seek={seek} /></p>}
     {c && <div className="mt-3 flex flex-wrap gap-2">
       {seek && first && <Button size="sm" variant="soft" onClick={() => seek(first.start_s)} aria-label={`ดูหลักฐาน ${SHORT_NAME[c.code]} ที่ ${fmtTime(first.start_s)}`}>
-        <Play className="fill-current" />ดูหลักฐาน <span className="tabular-nums">{fmtTime(first.start_s)}</span></Button>}
+        <Play className="fill-current" />ดูหลักฐาน <span className="tabular-nums">{fmtClock(first.start_s)}</span></Button>}
       <Button size="sm" variant="ghost" className="ring-1 ring-inset ring-line" onClick={() => onOpen(c.code)} aria-label={`เปิดการ์ด ${CRITERION_NAME[c.code]}`}>เปิดการ์ด<ChevronDown /></Button>
     </div>}
   </li>;
@@ -827,7 +854,7 @@ function StrengthRow({ item, result, seek, onOpen }: { item: BoardItem; result: 
   return <li className="flex items-start gap-3 px-5 py-4" data-board-row={c?.code ?? "coach"} data-level={c?.level ?? "na"}>
     {c && <LevelBadge level={c.level} className="size-8 rounded-lg text-sm" />}
     <div className="min-w-0 flex-1">
-      {c && <p className="text-sm font-semibold leading-snug">{CRITERION_NAME[c.code]}</p>}
+      {c && <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold leading-snug">{CRITERION_NAME[c.code]}<LevelWord level={c.level} /></p>}
       <p className="mt-0.5 text-sm leading-relaxed text-muted">{item.text ? <CoachLine text={item.text} seek={seek} /> : c ? <span data-board-reading>{readLine(c, meta[c.code])}</span> : null}</p>
     </div>
     {c && <button type="button" onClick={() => onOpen(c.code)} aria-label={`เปิดการ์ด ${CRITERION_NAME[c.code]}`}
@@ -894,26 +921,29 @@ function CriterionCard({ c, result, open, toggle, seek }: { c: Criterion; result
   const values = Object.entries(c.values).filter(([, v]) => v != null);
   const na = c.status !== "ok";
   const tone = levelTone(c.level);
-  const key = meta?.scored_values.find((k) => c.values[k] != null);
+  const keys = (meta?.scored_values ?? []).filter((k) => c.values[k] != null);
   const viz = na ? null : cardViz(c, result, seek, all);
   const advice = c.feedback_id ? fb[c.feedback_id] : undefined;
-  return <motion.article id={`card-${c.code}`} layout="position" data-criterion={c.code} data-level={c.level ?? "na"}
-    className={cn("@container scroll-mt-36 overflow-hidden rounded-panel", na ? "border-[1.5px] border-dashed border-faint bg-white/60" : "bg-white shadow-card", open && "ring-2 ring-brand md:col-span-2")}>
-    {tone && <div aria-hidden data-stripe className={cn("h-1", c.level === 4 && "bg-level-4-gradient")} style={c.level === 4 ? undefined : { background: tone.solid }} />}
-    <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full items-center gap-4 p-5 text-left transition-colors hover:bg-surface/50">
+  const head = <>
       <LevelBadge level={c.level} className="size-12 rounded-xl text-xl" />
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1"><b className="text-base leading-tight sm:text-lg">{CRITERION_NAME[c.code]}</b><LevelWord level={c.level} /><DeltaTag before={prev?.[c.code]} now={c.level} /></span>
         <span className="mt-0.5 block text-sm text-muted" data-reading>{na ? "วิเคราะห์ไม่ได้ในรอบนี้" : reading ? [reading.word, reading.detail].filter(Boolean).join(" · ") : metaStatus === "loading" ? "กำลังโหลดคำอ่าน…" : `ระดับ ${c.level} จาก 4`}</span>
-      </span>
-      <ChevronDown aria-hidden className={cn("size-5 shrink-0 text-faint transition-transform", open && "rotate-180 text-brand")} />
-    </button>
+      </span></>;
+  return <motion.article id={`card-${c.code}`} layout="position" data-criterion={c.code} data-level={c.level ?? "na"} tabIndex={-1}
+    className={cn("@container scroll-mt-36 overflow-hidden rounded-panel outline-none", na ? "border-[1.5px] border-dashed border-faint bg-white/60" : "bg-white shadow-card", open && "ring-2 ring-brand", open && !na && "md:col-span-2")}>
+    {tone && <div aria-hidden data-stripe className={cn("h-1", c.level === 4 && "bg-level-4-gradient")} style={c.level === 4 ? undefined : { background: tone.solid }} />}
+    {na ? <div className="flex w-full items-center gap-4 p-5">{head}</div>
+      : <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full items-center gap-4 p-5 text-left transition-colors hover:bg-surface/50">
+        {head}
+        <ChevronDown aria-hidden className={cn("size-5 shrink-0 text-faint transition-transform", open && "rotate-180 text-brand")} />
+      </button>}
     {na ? <div className="mx-5 mb-5 flex gap-3 rounded-xl bg-surface p-3 text-sm text-muted"><Info className="mt-0.5 size-4 shrink-0" /><span>{c.reason ?? "ระบบมีข้อมูลไม่พอจะวัดเกณฑ์นี้ในรอบนี้"}</span></div>
       : <div className={cn("grid grid-cols-1 gap-5 px-5 pb-5", viz && "@lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @lg:items-center")} data-card-body={viz ? "viz" : "text"}>
         {viz && <div className="min-w-0">{viz}</div>}
         <div className="min-w-0 space-y-3">
           <LevelMeter level={c.level} />
-          {key && <Val k={key} v={c.values[key]!} strong />}
+          {keys.length > 0 && <dl className="space-y-1">{keys.map((k) => <Val key={k} k={k} v={c.values[k]!} strong />)}</dl>}
           {advice && <div className="rounded-xl bg-brand-50/60 p-3" data-feedback><p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-brand"><Lightbulb aria-hidden className="size-3.5" />คำแนะนำ</p>
             <p className="text-sm leading-relaxed">{advice}</p></div>}
           {c.feedback_id && !advice && metaStatus === "failed" && <p className="text-sm text-muted">โหลดคำแนะนำไม่สำเร็จ ลองโหลดอีกครั้งจากแถบด้านบน</p>}
@@ -971,7 +1001,7 @@ function TopicTable({ topics, seek }: { topics: Topic[]; seek: Seek }) {
 function Val({ k, v, strong }: { k: string; v: number; strong?: boolean }) {
   const [label, unit] = VALUE_LABEL[k] ?? [k, ""];
   return <div className="flex items-baseline justify-between gap-3 text-sm"><dt className="text-muted">{label}</dt>
-    <dd className={cn("whitespace-nowrap tabular-nums", strong && "text-lg font-bold")}>{strong ? <CountUp to={v} decimals={Number.isInteger(v) ? 0 : 1} /> : v} <span className="text-xs font-normal text-muted">{unit}</span></dd></div>;
+    <dd className={cn("whitespace-nowrap tabular-nums", strong && "text-lg font-bold")}>{strong ? <CountUp to={v} decimals={Number.isInteger(v) ? 0 : Math.min(2, String(v).split(".")[1]?.length ?? 1)} /> : v}{unit.startsWith("%") ? "" : " "}<span className="text-xs font-normal text-muted">{unit}</span></dd></div>;
 }
 
 /** A measured value for a sentence: a dash when it is missing, never "null". */

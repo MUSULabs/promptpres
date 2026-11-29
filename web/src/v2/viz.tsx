@@ -3,7 +3,7 @@ import { roveKeys } from "./states";
 import { animate, motion, useInView, useReducedMotion } from "motion/react";
 import { ArrowDown, ArrowUp, Check, Equal, Flag, HelpCircle, Trophy, Wrench, type LucideIcon } from "lucide-react";
 import type { Criterion, CriterionCode, Topic } from "@/contract";
-import { COVERAGE_LABEL, fmtDuration } from "@/presentation";
+import { COVERAGE_LABEL, fmtClock, fmtDuration } from "@/presentation";
 import { cn, SHORT_NAME } from "./ui";
 
 /** What each level looks like and says (owner's palette, 30 Nov 2026; see the level tokens in theme.css).
@@ -48,12 +48,12 @@ export function LevelMeter({ level, className, size = "md", dark }: { level: num
 
 export function LevelBadge({ level, className, big }: { level: number | null; className?: string; big?: boolean }) {
   const s = big ? "size-14 text-2xl" : "size-10 text-lg";
-  if (level == null) return <div className={cn("grid shrink-0 place-items-center rounded-2xl border-[1.5px] border-dashed border-faint bg-white text-faint", s, className)} title="วิเคราะห์ไม่ได้" data-badge="na">
-    <HelpCircle className={big ? "size-7" : "size-5"} />
-  </div>;
+  if (level == null) return <span role="img" aria-label="วิเคราะห์ไม่ได้" className={cn("grid shrink-0 place-items-center rounded-2xl border-[1.5px] border-dashed border-faint bg-white text-faint", s, className)} title="วิเคราะห์ไม่ได้" data-badge="na">
+    <HelpCircle aria-hidden className={big ? "size-7" : "size-5"} />
+  </span>;
   const t = levelTone(level);
-  return <div className={cn("grid shrink-0 place-items-center rounded-2xl font-bold tabular-nums", s, className)}
-    style={{ background: t?.solid, color: t?.on }} aria-label={`ระดับ ${level}${t ? ` ${t.word}` : ""}`} data-badge={level}>{level}</div>;
+  return <span role="img" className={cn("grid shrink-0 place-items-center rounded-2xl font-bold tabular-nums", s, className)}
+    style={{ background: t?.solid, color: t?.on }} aria-label={`ระดับ ${level}${t ? ` ${t.word}` : ""}`} data-badge={level}>{level}</span>;
 }
 
 /** A small level square for tables (history, compare). Unanalysable is a dashed "?" and is named so. */
@@ -216,7 +216,7 @@ export function TimeGauge({ span, target, bands, className }: { span: number; ta
   const [tx1, ty1] = p(0, 66), [tx2, ty2] = p(0, 93);
   return <div className={cn("relative", className)}>
     <svg ref={ref} viewBox="0 -8 200 128" className="w-full overflow-visible" role="img"
-      aria-label={`เวลาพูด ${fmtDuration(span)} เป้าหมาย ${fmtDuration(target)} ${dev >= 0 ? "ยาวกว่า" : "สั้นกว่า"}เป้าหมาย ${Math.abs(dev).toFixed(1)}%`}>
+      aria-label={`เวลานำเสนอจริง ${fmtDuration(span)} เป้าหมาย ${fmtDuration(target)} ${dev >= 0 ? "ยาวกว่า" : "สั้นกว่า"}เป้าหมาย ${Math.abs(dev).toFixed(1)}%`}>
       <path d={arc(-90, 90)} fill="none" stroke="var(--color-brand-50)" strokeWidth={16} />
       {bands && <path d={arc(-deg(bands.l3), deg(bands.l3))} fill="none" stroke="color-mix(in srgb, var(--color-level-3) 32%, white)" strokeWidth={16} data-band="3" />}
       {bands && <path d={arc(-deg(bands.l4), deg(bands.l4))} fill="none" stroke="var(--color-level-4)" strokeWidth={16} data-band="4" />}
@@ -257,6 +257,7 @@ export function SpeedRuler({ value, band, className }: { value: number; band: [n
 
 /** C2: topic coverage donut (clear / brief / not mentioned). */
 export function CoverageDonut({ topics, size = 124, className }: { topics: Topic[]; size?: number; className?: string }) {
+  const still = useReducedMotion();      // MotionConfig "user" skips transforms only, not strokeDashoffset
   const n = topics.length || 1;
   const parts = [
     { k: "clear", label: COVERAGE_LABEL.clear, color: "var(--color-brand)", v: topics.filter((t) => t.coverage === "clear").length },
@@ -271,7 +272,8 @@ export function CoverageDonut({ topics, size = 124, className }: { topics: Topic
       {parts.map((p) => {
         const len = (p.v / n) * C; const off = acc; acc += len;
         return <motion.circle key={p.k} cx={60} cy={60} r={r} fill="none" stroke={p.color} strokeWidth={14}
-          strokeDasharray={`${Math.max(0, len - 2)} ${C}`} initial={{ strokeDashoffset: C }} whileInView={{ strokeDashoffset: -off }} viewport={{ once: true }}
+          strokeDasharray={`${Math.max(0, len - 2)} ${C}`} initial={still ? false : { strokeDashoffset: C }} animate={still ? { strokeDashoffset: -off } : undefined}
+          whileInView={still ? undefined : { strokeDashoffset: -off }} viewport={{ once: true }}
           transition={{ duration: 0.9, ease: "easeOut" }} />;
       })}
     </svg>
@@ -283,25 +285,32 @@ export function CoverageDonut({ topics, size = 124, className }: { topics: Topic
   </div>;
 }
 
-/** C1: planned order (left) vs order first explained (right). Crossing lines = swapped pairs. */
+/** C1: planned order (left) vs order first explained (right). Crossing lines = swapped pairs.
+ *  Like C1 itself (thresholds counted_labels), only topics explained clearly and found in the clip are compared;
+ *  a line is marked swapped only when some other compared topic is in the opposite order, so a skipped topic in
+ *  between never makes the rest look out of order. */
 export function OrderFlow({ topics, className }: { topics: Topic[]; className?: string }) {
+  const still = useReducedMotion();
   const planned = [...topics].sort((a, b) => a.order - b.order);
-  const spoken = planned.filter((t) => t.first_mention_s != null).sort((a, b) => a.first_mention_s! - b.first_mention_s!);
+  const spoken = planned.filter((t) => t.coverage === "clear" && t.first_mention_s != null).sort((a, b) => a.first_mention_s! - b.first_mention_s!);
   const row = 26, h = planned.length * row + 6;
   const spokenIdx = new Map(spoken.map((t, i) => [t.id, i]));
-  return <div className={cn("grid grid-cols-[1fr_56px_1fr] items-start gap-1 text-[12px]", className)}>
+  const crosses = (t: Topic) => spoken.some((o) => o.id !== t.id && Math.sign(o.order - t.order) !== Math.sign(o.first_mention_s! - t.first_mention_s!));
+  return <div className={className}><div className="grid grid-cols-[1fr_56px_1fr] items-start gap-1 text-[12px]">
     <div><p className="mb-1 font-semibold text-faint">แผน</p>{planned.map((t) => <p key={t.id} className="truncate" style={{ height: row, lineHeight: `${row}px` }}>{t.order}. {t.title}</p>)}</div>
     <svg viewBox={`0 0 56 ${h}`} width={56} height={h} className="mt-[22px] overflow-visible">
       {planned.map((t, i) => {
         const j = spokenIdx.get(t.id); if (j == null) return null;
-        const y1 = i * row + row / 2, y2 = j * row + row / 2, swapped = i !== j;
+        const y1 = i * row + row / 2, y2 = j * row + row / 2, swapped = crosses(t);
         return <motion.path key={t.id} d={`M2 ${y1} C28 ${y1} 28 ${y2} 54 ${y2}`} fill="none" stroke={swapped ? "var(--color-navy)" : "var(--color-brand-300)"}
-          strokeWidth={swapped ? 3 : 2} strokeDasharray={swapped ? "5 4" : undefined}
-          initial={{ pathLength: 0 }} whileInView={{ pathLength: 1 }} viewport={{ once: true }} transition={{ duration: 0.7, delay: i * 0.1 }} />;
+          strokeWidth={swapped ? 3 : 2} strokeDasharray={swapped ? "5 4" : undefined} data-order-line={t.id} data-swapped={swapped || undefined}
+          initial={still ? false : { pathLength: 0 }} whileInView={still ? undefined : { pathLength: 1 }} viewport={{ once: true }} transition={{ duration: 0.7, delay: i * 0.1 }} />;
       })}
     </svg>
     <div><p className="mb-1 font-semibold text-faint">พูดจริง</p>{spoken.map((t) => <p key={t.id} className="truncate" style={{ height: row, lineHeight: `${row}px` }}>{t.order}. {t.title}</p>)}
-      {planned.length > spoken.length && <p className="text-faint" style={{ height: row, lineHeight: `${row}px` }}>ไม่พูดถึง {planned.length - spoken.length}</p>}</div>
+      {planned.length > spoken.length && <p className="truncate text-faint" style={{ height: row, lineHeight: `${row}px` }} data-not-counted>ไม่นับ {planned.length - spoken.length} หัวข้อ</p>}</div>
+  </div>
+    {planned.length > spoken.length && <p className="mt-2 text-[11px] text-muted">เกณฑ์นี้ดูลำดับเฉพาะหัวข้อที่อธิบายชัดเจน หัวข้อที่พูดสั้น ๆ หรือไม่พูดถึงจึงไม่นับ</p>}
   </div>;
 }
 
@@ -332,7 +341,7 @@ export function MomentStrip({ evidence, duration, color = "var(--color-brand)", 
       const style = { left: `${(e.start_s / duration) * 100}%`, width: `${w}%`, background: color, minWidth: 4 };
       const anim = { initial: { scaleY: 0 }, whileInView: { scaleY: 1 }, viewport: { once: true }, transition: { delay: i * 0.03 } };
       // only clickable when there is a video to jump in; otherwise a plain mark, not a dead button
-      return onSeek ? <motion.button key={i} type="button" data-rove tabIndex={i === focusAt ? 0 : -1} aria-label={`ไปที่ ${fmtDuration(e.start_s)}`} onClick={() => { setAt(i); onSeek(e.start_s); }}
+      return onSeek ? <motion.button key={i} type="button" data-rove tabIndex={i === focusAt ? 0 : -1} aria-label={`ไปที่ ${fmtClock(e.start_s)}`} onClick={() => { setAt(i); onSeek(e.start_s); }}
         className="absolute inset-y-1 rounded-sm hover:brightness-125 focus-visible:z-10" style={style} {...anim} />
         : <motion.span key={i} aria-hidden className="absolute inset-y-1 rounded-sm" style={style} {...anim} />;
     })}

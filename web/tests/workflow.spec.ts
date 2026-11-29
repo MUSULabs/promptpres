@@ -493,7 +493,8 @@ test("a rubric version outside the v0.7-v0.9 drafts is not compared", async ({ p
   await openResult(page, latest);
   await expect(page.locator("[data-delta]")).toHaveCount(0);
   await expect(page.locator("[data-rubric-note]")).toHaveCount(0);
-  await expect(page.getByText("ยังไม่มีรอบก่อนที่ใช้เกณฑ์รุ่นที่เทียบกันได้", { exact: false })).toBeVisible();
+  await expect(page.locator('[data-compare-state="other-rubric"]')).toHaveText("รอบก่อนหน้าใช้เกณฑ์คนละรุ่นกับรอบนี้ จึงเทียบระดับกันไม่ได้");
+  await expect(page.locator("[data-box]")).toHaveCount(0);
   await page.goto("/");
   await expect(page.locator(`#history [data-session="${latest}"]`)).toBeVisible();     // history stays listed
 });

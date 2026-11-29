@@ -22,7 +22,7 @@ export const VALUE_LABEL: Record<string, [string, string]> = {
   hands_active_pct: ["มือเคลื่อนไหว", "% ของเวลา"], hands_visible_pct: ["เห็นมือ", "% ของเวลา"],
   front_pct: ["หันตรง", "% ของเวลา"], side_pct: ["หันข้าง", "% ของเวลา"], down_pct: ["ก้ม", "% ของเวลา"],
   face_visible_pct: ["เห็นใบหน้า", "% ของเวลา"],
-  speech_span_s: ["ช่วงนำเสนอ", "วินาที"], deviation_pct: ["ต่างจากเวลาเป้าหมาย", "%"],
+  speech_span_s: ["เวลานำเสนอจริง (เริ่มพูดถึงจบ)", "วินาที"], deviation_pct: ["ต่างจากเวลาเป้าหมาย", "%"],
   topics_ordered: ["หัวข้อที่ใช้ดูลำดับ (อธิบายชัดเจน)", "หัวข้อ"], concordant_pairs: ["คู่ที่เรียงตามแผน", "คู่"],
   swapped_pairs: ["คู่ที่สลับกับแผน", "คู่"],
   clear: ["อธิบายชัดเจน", "หัวข้อ"], brief: ["พูดถึงสั้น ๆ", "หัวข้อ"], not_mentioned: ["ไม่พูดถึง", "หัวข้อ"],
