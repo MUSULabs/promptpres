@@ -17,10 +17,30 @@ test("a dropped connection while waiting does not stop the result page", async (
   await page.goto(`/sessions/${id}`);
   await expect(page.locator("[data-waiting]")).toHaveAttribute("data-waiting", "queued");
   await expect(page.getByText("รอบของคุณอยู่ในคิวแล้ว")).toBeVisible();
+  // only the status is announced, not the ticking timer
+  await expect(page.locator("[data-waiting]")).not.toHaveAttribute("aria-live", /.+/);
+  await expect(page.getByRole("status").filter({ hasText: "รอบของคุณอยู่ในคิวแล้ว" })).not.toContainText("มาแล้ว");
   // The next poll (4 s later) is dropped by the network; the page keeps asking.
   await expect(page.getByText("กำลังเชื่อมต่อใหม่…").first()).toBeVisible({ timeout: 10_000 });
   await expect(page.locator("[data-criterion]")).toHaveCount(8, { timeout: 15_000 });
   await expect(page.getByText("โหลดผลไม่สำเร็จ")).toHaveCount(0);
+});
+
+test("the waiting timer counts from when the video was sent, and the tab title says the state", async ({ page, request }) => {
+  const id = await finishedRound(request);                  // a finished round shown as queued: holds no queue place
+  await seenReveal(page, id);
+  await page.route(`**/api/sessions/${id}/result`, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), status: "queued", criteria: [], coach: null } });
+  });
+  await page.route(`**/api/sessions/${id}`, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), status: "queued", queued_at: new Date(Date.now() - 90_000).toISOString() } });
+  });
+  await page.goto(`/sessions/${id}`);
+  await expect(page.locator("[data-waiting]")).toContainText(/ส่งวิดีโอมาแล้ว 1:\d\d/, { timeout: 15_000 });
+  await expect(page.getByText("สร้างรอบนี้มาแล้ว")).toHaveCount(0);
+  await expect(page).toHaveTitle("รอคิววิเคราะห์ · PromptPre's");
 });
 
 test("a server error (e.g. a cold start) on the first load is retried", async ({ page, request }) => {

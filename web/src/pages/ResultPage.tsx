@@ -67,6 +67,12 @@ export default function ResultPage() {
 function ResultRoute({ id }: { id: string }) {
   const data = useSessionResult(id);
   const { res, err, retry, reconnecting, now } = data;
+  // the waiting page says "you can close this": the tab title tells when the result is ready (or failed)
+  const status = res?.status;
+  useEffect(() => {
+    if (status === "queued" || status === "processing") document.title = `${status === "queued" ? "รอคิววิเคราะห์" : "กำลังวิเคราะห์"} · PromptPre's`;
+    else if (data.waited && (status === "done" || status === "failed")) document.title = `${status === "done" ? "ผลออกแล้ว" : "วิเคราะห์ไม่สำเร็จ"} · PromptPre's`;
+  }, [status, data.waited]);
   const frame = (title: string, body: ReactNode) => <Shell page="result" title={title}>{body}</Shell>;
   if (err?.status === 404) return frame("ไม่พบรอบซ้อม", <EmptyState pose="think" title="ไม่พบรอบซ้อมนี้" action={<Button asChild><Link to={PATH.history}>ไปที่ประวัติการซ้อม</Link></Button>}>ลิงก์อาจผิด หรือรอบนี้เป็นของบัญชีอื่น</EmptyState>);
   if (err?.status === 409) return <NotSentView id={id} />;

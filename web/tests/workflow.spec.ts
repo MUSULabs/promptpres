@@ -509,9 +509,36 @@ test("a recorded round goes from the video step to its result in one tab", async
   await page.getByRole("button", { name: "ส่งวิเคราะห์", exact: true }).click();
   await expect(page).toHaveURL(`/sessions/${id}`);
   await expect(page.locator("[data-waiting]")).toBeVisible();
+  await expect(page).toHaveTitle("รอคิววิเคราะห์ · PromptPre's");          // the tab says the state while waiting
   expect((await page.request.post(`/browser-test/${id}/processing`)).ok()).toBeTruthy();
   expect((await page.request.post(`/browser-test/${id}/partial`)).ok()).toBeTruthy();
   await expect(page.locator("[data-criterion]")).toHaveCount(8, { timeout: 10_000 });
+  await expect(page).toHaveTitle("ผลออกแล้ว · PromptPre's");
+});
+
+test("compare shows before and after with the time, and keeps a working clock when one video is gone", async ({ page, request }) => {
+  test.setTimeout(60_000);
+  const older = await finishedRound(request), newer = await finishedRound(request);
+  // the older round is the longer one, and its video was deleted (Guest 7 days): the clock must follow the other clip
+  await page.route("**/api/sessions", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    const rows = await response.json() as { session_id: string; created_at: string }[];
+    // both rounds were made in the same second: put the older one an hour earlier so "before" is certain
+    await route.fulfill({ response, json: rows.map((r) => r.session_id === older
+      ? { ...r, duration_s: 9, created_at: new Date(Date.parse(r.created_at) - 3_600_000).toISOString() } : r) });
+  });
+  await page.route(`**/api/media/${older}**`, (route) => route.fulfill({ status: 404, body: "" }));
+  await page.goto(`/compare?a=${newer}&b=${older}`);
+  await expect(page.getByRole("button", { name: "สลับรอบ A และ B" })).toHaveCount(0);
+  await expect(page.getByLabel("รอบ A").locator(`option[value="${older}"]`)).toContainText("น.");
+  await expect(page.getByText("รอบนี้ไม่มีวิดีโอให้ดู")).toBeVisible();
+  await expect(page.getByLabel("วิดีโอรอบก่อน")).toHaveCount(0);
+  await expect(page.getByLabel("วิดีโอรอบหลัง")).toBeVisible();
+  await expect(page.getByText(/เสียงจากรอบหลัง/)).toBeVisible();
+  await page.getByRole("button", { name: "เล่นทั้งสองคลิป" }).click();
+  await expect.poll(async () => Number(await page.getByLabel("เลื่อนเวลาทั้งสองคลิป").inputValue()), { timeout: 10_000 }).toBeGreaterThan(0);
+  await expect(page.getByRole("button", { name: "เล่นทั้งสองคลิป" })).toBeVisible({ timeout: 15_000 });   // the clip ended
 });
 
 test("T1 'just right' bands come from the config, and are left out when it cannot be loaded", async ({ page, request }) => {

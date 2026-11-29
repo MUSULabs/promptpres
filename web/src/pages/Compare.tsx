@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
-import { ArrowLeftRight, ArrowRight, Pause, Play, RotateCcw } from "lucide-react";
+import { ArrowRight, Pause, Play, RotateCcw } from "lucide-react";
 import type { CriterionCode, SessionRow } from "@/contract";
 import { CRITERION_NAME, SKILLS, fmtDuration } from "@/presentation";
 import { compatibleRubric, doneRuns } from "@/trend";
@@ -14,11 +14,12 @@ import { ErrorPanel, HelpTip } from "@/v2/states";
 import { PPre } from "@/v2/PPre";
 import { api } from "@/api";
 import { DashboardSkeleton, EmptyState } from "@/v2/states";
-import { ListLoadError, rehearsals, useSessions } from "@/v2/sessions";
+import { ListLoadError, rehearsals, roundName, useSessions } from "@/v2/sessions";
 import { PATH } from "@/v2/paths";
-import { thDate } from "@/v2/time";
+import { thDate, thTime } from "@/v2/time";
 
-const label = (r: SessionRow) => `${thDate(r.created_at, { day: "numeric", month: "short", year: "2-digit" })}${r.duration_s != null ? ` · ${fmtDuration(r.duration_s)}` : ""}`;
+// date and time, so two rounds of the same day can be told apart
+const label = (r: SessionRow) => `${thDate(r.created_at, { day: "numeric", month: "short", year: "2-digit" })} ${thTime(r.created_at)} น.${r.duration_s != null ? ` · ${fmtDuration(r.duration_s)}` : ""}`;
 
 export default function Compare() {
   const { rows, error } = useSessions();
@@ -46,11 +47,11 @@ function CompareRuns({ runs, params, setParams }: { runs: SessionRow[]; params: 
   codes.forEach((c) => { const x = older.levels?.[c], y = newer.levels?.[c]; if (x == null || y == null) count.na++; else if (y > x) count.up++; else if (y < x) count.down++; else count.same++; });
 
   return <Shell page="history" title="เทียบ 2 รอบ" subtitle="ดูวิดีโอคู่กัน และระดับแต่ละเกณฑ์วางเทียบกัน">
-    <div className="grid grid-cols-1 items-end gap-3 md:grid-cols-[1fr_auto_1fr]">
+    <div className="grid grid-cols-1 items-end gap-3 md:grid-cols-2">
       <Picker title="รอบ A" value={a.session_id} runs={runs} onChange={(id) => set("a", id)} />
-      <Button variant="white" size="icon" className="mx-auto" aria-label="สลับรอบ A และ B" onClick={() => setParams({ a: b.session_id, b: a.session_id }, { replace: true })}><ArrowLeftRight /></Button>
       <Picker title="รอบ B" value={b.session_id} runs={runs} onChange={(id) => set("b", id)} />
     </div>
+    <p className="mt-2 text-xs text-muted">วิดีโอและตารางเรียงจากรอบที่ซ้อมก่อนไปรอบหลังเสมอ</p>
 
     {same ? <ErrorPanel tone="info" className="mt-5" what="เลือกรอบเดียวกันทั้งสองฝั่ง" todo="เปลี่ยนรอบ A หรือ B ให้เป็นคนละรอบ เพื่อดูความต่าง" />
       : !comparable ? <ErrorPanel tone="info" className="mt-5" what="สองรอบนี้ใช้เกณฑ์คนละรุ่น" why="ระดับจากเกณฑ์ต่างรุ่นเทียบกันตรง ๆ ไม่ได้" todo="เลือกรอบที่ใช้เกณฑ์รุ่นเดียวกัน" />
@@ -61,7 +62,7 @@ function CompareRuns({ runs, params, setParams }: { runs: SessionRow[]; params: 
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="text-sm font-semibold text-brand">ระดับรายเกณฑ์ที่ระบบวัดได้</p>
-              <h2 className="text-xl font-bold">{thDate(older.created_at)} → {thDate(newer.created_at)}</h2>
+              <h2 className="text-xl font-bold">{roundName(older)} → {roundName(newer)}</h2>
             </div>
             <div className="flex flex-wrap gap-1.5">
               <Chip tone="lime">ดีขึ้นจากรอบก่อน {count.up}</Chip><Chip tone="soft">คงที่ {count.same}</Chip><Chip tone="line">ลดลงจากรอบก่อน {count.down}</Chip>
@@ -122,7 +123,11 @@ function SyncedVideos({ older, newer }: { older: SessionRow; newer: SessionRow }
     return () => c.abort();
   }, [ids[0], ids[1]]); // eslint-disable-line react-hooks/exhaustive-deps
   const vids = useRef<(HTMLVideoElement | null)[]>([null, null]);
-  const max = Math.max(older.duration_s ?? 0, newer.duration_s ?? 0);
+  // the clock follows the longer clip that can play; a clip whose video is gone (deleted after 7/30 days) drops out
+  const ok = urls.map(Boolean), d = [older.duration_s ?? 0, newer.duration_s ?? 0];
+  const lead = ok[0] && ok[1] ? (d[0] > d[1] ? 0 : 1) : ok[0] ? 0 : 1;
+  const max = ok[0] && ok[1] ? Math.max(d[0], d[1]) : d[lead];
+  const gone = (i: number) => setUrls((u) => { const n = [...u]; n[i] = null; return n; });
   const [t, setT] = useState(0), [playing, setPlaying] = useState(false);
   const each = (f: (v: HTMLVideoElement) => void) => vids.current.forEach((v) => { if (v) f(v); });
   const seekAll = (x: number) => { setT(x); each((v) => { v.currentTime = Math.min(x, v.duration || x); }); };
@@ -136,23 +141,28 @@ function SyncedVideos({ older, newer }: { older: SessionRow; newer: SessionRow }
 
   return <section className="mt-5 rounded-panel bg-navy p-4 text-white sm:p-6">
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-      {([["A", older], ["B", newer]] as const).map(([k, row], i) => { const d = row.duration_s ?? 0, ended = t >= d && d > 0, url = urls[i];
+      {([["ก่อน", older], ["หลัง", newer]] as const).map(([k, row], i) => { const d = row.duration_s ?? 0, ended = t >= d && d > 0, url = urls[i];
         return <div key={k}>
           <div className="relative aspect-video overflow-hidden rounded-2xl bg-black">
-            {url ? <video ref={(el) => { vids.current[i] = el; }} src={url} playsInline preload="metadata" muted={i === 0} aria-label={`วิดีโอรอบ ${k}`} className="size-full object-contain"
-              onTimeUpdate={(e) => { if (row.duration_s === max) setT(e.currentTarget.currentTime); }} onEnded={() => { if (row.duration_s === max) setPlaying(false); }} />
+            {url ? <video ref={(el) => { vids.current[i] = el; }} src={url} playsInline preload="metadata" muted={i === 0 && ok[1]} aria-label={`วิดีโอรอบ${k}`} className="size-full object-contain"
+              onTimeUpdate={(e) => { if (i === lead) setT(e.currentTarget.currentTime); }} onEnded={() => { if (i === lead) setPlaying(false); }} onError={() => gone(i)} />
               : <div className="grid size-full place-items-center bg-white/[0.06] p-4 text-center text-sm text-white/70">{url === undefined ? "กำลังโหลดวิดีโอ…" : "รอบนี้ไม่มีวิดีโอให้ดู (ลบอัตโนมัติแล้ว หรือโหลดไม่สำเร็จ)"}</div>}
-            <span className="absolute left-3 top-3 rounded-full bg-navy/70 px-3 py-1 text-xs font-semibold backdrop-blur">{k === "A" ? "ก่อน" : "หลัง"} · {thDate(row.created_at)}</span>
+            <span className="absolute left-3 top-3 rounded-full bg-navy/70 px-3 py-1 text-xs font-semibold backdrop-blur">{k} · {thDate(row.created_at)} {thTime(row.created_at)} น.</span>
             {ended && url && <span className="absolute inset-0 grid place-items-center bg-navy/60 text-sm font-semibold">คลิปนี้จบที่ {fmtDuration(d)}</span>}
-            <span className="absolute bottom-3 right-3 rounded-full bg-navy/70 px-2.5 py-0.5 text-xs tabular-nums backdrop-blur">{fmtDuration(Math.min(t, d))} / {fmtDuration(d)}</span>
+            {url && <span className="absolute bottom-3 right-3 rounded-full bg-navy/70 px-2.5 py-0.5 text-xs tabular-nums backdrop-blur">{fmtDuration(Math.min(t, d))} / {fmtDuration(d)}</span>}
           </div>
         </div>; })}
     </div>
     <div className="mt-4 flex items-center gap-3">
       <Button size="icon" variant="lime" disabled={!anyVideo} aria-label={playing ? "หยุดทั้งสองคลิป" : "เล่นทั้งสองคลิป"} onClick={toggle}>{playing ? <Pause /> : <Play className="fill-current" />}</Button>
-      <input type="range" min={0} max={max || 1} step={1} value={t} disabled={!anyVideo} onChange={(e) => seekAll(Number(e.target.value))} aria-label="เลื่อนเวลาทั้งสองคลิป" className="h-2 flex-1 cursor-pointer accent-lime" />
+      <input type="range" min={0} max={max || 1} step={1} value={t} disabled={!anyVideo} onChange={(e) => {
+        const x = Number(e.target.value);
+        seekAll(x);
+        // dragging back while playing restarts a clip that had already ended
+        if (playing) each((v) => { if (v.paused && x < (v.duration || Infinity)) void v.play().catch(() => {}); });
+      }} aria-label="เลื่อนเวลาทั้งสองคลิป" className="h-2 flex-1 cursor-pointer accent-lime" />
       <Button size="icon" variant="outlineLight" disabled={!anyVideo} aria-label="กลับไปเริ่มต้น" onClick={() => { each((v) => v.pause()); setPlaying(false); seekAll(0); }}><RotateCcw /></Button>
     </div>
-    <p className="mt-2 text-xs text-white/50">ทั้งสองคลิปเล่นและเลื่อนพร้อมกันที่วินาทีเดียวกัน (เสียงจากรอบ B)</p>
+    <p className="mt-2 text-xs text-white/50">ทั้งสองคลิปเล่นและเลื่อนพร้อมกันที่วินาทีเดียวกัน (เสียงจากรอบ{ok[1] || !ok[0] ? "หลัง" : "ก่อน"})</p>
   </section>;
 }
