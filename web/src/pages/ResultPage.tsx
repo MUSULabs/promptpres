@@ -652,7 +652,7 @@ function LookFirst({ result, seek, onOpen }: { result: Result; seek: Seek; onOpe
             <p className="font-semibold text-ink">รอบนี้ไม่มีเกณฑ์ที่ต้องรีบปรับ</p>
             <p className="mt-1">เกณฑ์ที่วิเคราะห์ได้ไม่มีระดับ 1–2 ลองเลือกเกณฑ์ที่อยากพัฒนาต่อจากการ์ดด้านล่าง</p>
           </div> : <ol className="space-y-3">
-            {fix.slice(0, BOARD_ROWS).map((it, i) => <BoardRow key={i} item={it} result={result} seek={seek} onOpen={onOpen} delay={i * 0.06} />)}
+            {fix.slice(0, BOARD_ROWS).map((it, i) => <BoardRow key={i} item={it} result={result} seek={seek} onOpen={onOpen} delay={i * 0.06} inFix />)}
           </ol>}
           {fix.length > BOARD_ROWS && <p className="mt-3 text-xs text-muted">ยังมีอีก {fix.length - BOARD_ROWS} เกณฑ์ในการ์ดด้านล่าง</p>}
           <a href="#result-criteria" className="mt-3 inline-block text-sm font-semibold text-brand hover:underline" onClick={toCards}>เปิดข้อเสนอแนะรายเกณฑ์</a>
@@ -673,7 +673,7 @@ function LookFirst({ result, seek, onOpen }: { result: Result; seek: Seek; onOpe
 
 /** One board row: level badge and word, name, the card's reading, the coach's words (if any), and two ways in:
     "ดูหลักฐาน" jumps the video to the first evidence, "เปิดการ์ด" scrolls to the card and opens it. */
-function BoardRow({ item, result, seek, onOpen, delay, compact }: { item: BoardItem; result: Result; seek: Seek; onOpen: (c: CriterionCode) => void; delay: number; compact?: boolean }) {
+function BoardRow({ item, result, seek, onOpen, delay, compact, inFix }: { item: BoardItem; result: Result; seek: Seek; onOpen: (c: CriterionCode) => void; delay: number; compact?: boolean; inFix?: boolean }) {
   const { meta } = useR();
   const c = item.code ? result.criteria.find((x) => x.code === item.code) : undefined;
   const first = c?.evidence[0];
@@ -684,7 +684,12 @@ function BoardRow({ item, result, seek, onOpen, delay, compact }: { item: BoardI
     {c && <div className="flex items-start gap-3">
       <LevelBadge level={c.level} className="size-9 rounded-xl text-base" />
       <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><b className="leading-tight">{CRITERION_NAME[c.code]}</b><LevelWord level={c.level} /></p>
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><b className="leading-tight">{CRITERION_NAME[c.code]}</b>
+          {/* the coach may pick a level 3-4 card to try next (when nothing is lower): under "ควรปรับก่อน" a green
+              "จุดแข็ง" would contradict the heading, so the row says it is the coach's pick; the badge keeps the level */}
+          {inFix && item.text && (c.level ?? 0) >= 3
+            ? <span data-coach-pick className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand"><Lightbulb className="size-3" />โค้ชแนะนำให้ลอง</span>
+            : <LevelWord level={c.level} />}</p>
         {!compact || !item.text ? <p className="mt-0.5 text-sm text-muted" data-board-reading>{readLine(c, meta[c.code])}</p> : null}
       </div>
     </div>}

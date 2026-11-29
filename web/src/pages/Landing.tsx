@@ -335,7 +335,7 @@ function SpeechDemo() {
       {bars.map((h, i) => <span key={i} className={cn("flex-1 origin-center rounded-full", i === filler ? "bg-lime" : h ? "bg-white/70" : "bg-transparent", !still && h > 0 && "pp-bar")}
         style={{ height: `${h ? 18 + h * 5 : 0}%`, animationDelay: `${i * 0.06}s` }} />)}
       <span aria-hidden className="absolute bottom-0 left-[37%] right-[44%] top-0 rounded-lg border border-dashed border-lime/70" />
-      {!still && <span aria-hidden className="pp-sweep absolute bottom-0 top-0 w-0.5 rounded bg-lime shadow-[0_0_12px_var(--color-lime)]" />}
+      {!still && <span aria-hidden className="pp-sweep pointer-events-none absolute inset-0"><span className="absolute inset-y-0 left-0 w-0.5 rounded bg-lime shadow-[0_0_12px_var(--color-lime)]" /></span>}
     </div>
     <figcaption className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
       <span className="inline-flex items-center gap-1 rounded-full bg-lime px-2 py-0.5 text-navy"><Mic aria-hidden className="size-3" />เสียงเติม · 0:08</span>
@@ -352,7 +352,7 @@ function BodyDemo() {
     <p className="flex items-center gap-1.5 text-xs text-white/65"><ScanFace aria-hidden className="size-3.5" />ทิศทางศีรษะ ทุก 1 วินาที</p>
     <div className="relative mt-2 flex h-8 gap-[3px]">
       {[...dirs].map((d, i) => <span key={i} className={cn("flex-1 rounded-[4px]", d === "F" ? "bg-lime" : d === "S" ? "bg-white/35" : "bg-white/10 ring-1 ring-inset ring-white/30")} />)}
-      {!still && <span aria-hidden className="pp-sweep absolute -bottom-1 -top-1 w-0.5 rounded bg-white shadow-[0_0_10px_white]" />}
+      {!still && <span aria-hidden className="pp-sweep pointer-events-none absolute inset-x-0 -bottom-1 -top-1"><span className="absolute inset-y-0 left-0 w-0.5 rounded bg-white shadow-[0_0_10px_white]" /></span>}
     </div>
     <p className="mt-4 flex items-center gap-1.5 text-xs text-white/65"><Hand aria-hidden className="size-3.5" />ช่วงที่มือนิ่งนาน</p>
     <div className="relative mt-2 h-3 rounded-full bg-white/10"><span className="absolute inset-y-0 left-[46%] w-[22%] rounded-full bg-white/60" /></div>

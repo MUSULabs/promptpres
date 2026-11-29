@@ -351,3 +351,12 @@ def test_migration_v5_adds_the_avatar_column_to_an_old_database(tmp_path, monkey
     assert client.get("/api/auth/me").json()["user"]["avatar"] is None
     assert client.patch("/api/auth/me", json={"avatar": "star"}).json()["user"]["avatar"] == "star"
     store.reset_engine()
+
+
+def test_avatar_ids_match_the_web_presets():
+    """api AVATARS and web/src/v2/avatars.tsx must list the same ids in the same order (a picture the web offers
+    must be one the API accepts, and a saved id must be one the web can draw)."""
+    import re
+    from pathlib import Path
+    web = (Path(__file__).resolve().parents[2] / "web" / "src" / "v2" / "avatars.tsx").read_text(encoding="utf-8")
+    assert tuple(re.findall(r'\bid: "([a-z0-9-]+)"', web)) == auth.AVATARS

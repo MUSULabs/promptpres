@@ -65,3 +65,19 @@ test("a member picks a preset avatar and a new name in Settings, and the header 
   await expect(chip).toContainText("ฝนพร้อมพรีเซนต์");
   expect((await page.request.post("/api/auth/login", { data: { email, password: "a-new-password-456" } })).ok()).toBeTruthy();
 });
+
+test("against a backend without the account routes (the preview before a deploy) the forms stay hidden", async ({ page }) => {
+  expect((await page.request.post("/api/auth/guest")).ok()).toBe(true);
+  // an older API answers /api/auth/me without the `avatar` key
+  await page.route("**/api/auth/me", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    const body = await response.json();
+    if (body.user) delete body.user.avatar;
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto("/settings");
+  await expect(page.locator("[data-account-soon]")).toBeVisible();
+  await expect(page.getByRole("button", { name: "แก้ไขโปรไฟล์" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "เปลี่ยนรหัสผ่าน" })).toHaveCount(0);
+});

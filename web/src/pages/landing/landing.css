@@ -3,8 +3,9 @@
 /* Skills: the sample waveform breathes and a playhead sweeps across the demos */
 .pp-bar { animation: pp-bar 1.4s ease-in-out infinite alternate; }
 @keyframes pp-bar { from { transform: scaleY(0.55); } to { transform: scaleY(1); } }
-.pp-sweep { left: 0; animation: pp-sweep 5s linear infinite; }
-@keyframes pp-sweep { from { left: 0%; } to { left: 100%; } }
+/* the sweep is a full-width layer moved with transform (no layout or repaint per frame); its line sits on its left edge */
+.pp-sweep { animation: pp-sweep 5s linear infinite; will-change: transform; }
+@keyframes pp-sweep { from { transform: translateX(0); } to { transform: translateX(100%); } }
 
 @media (prefers-reduced-motion: reduce) {
   .pp-bar, .pp-sweep { animation: none; }

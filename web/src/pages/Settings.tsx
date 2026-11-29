@@ -90,6 +90,9 @@ function AccountCard() {
   const editBtn = useRef<HTMLButtonElement>(null);
   const passBtn = useRef<HTMLButtonElement>(null);
   const kind = !user ? "โหมดทดลองในเครื่อง" : isGuest ? "Guest (ทดลองใช้)" : "สมาชิก";
+  // A backend with the account routes (30 Nov 2026) always sends `avatar` (null = none picked). The dev preview
+  // shares the live backend, which may not have them yet: then the forms stay hidden instead of failing on save.
+  const canEdit = !!user && "avatar" in user;
   const close = (back: "profile" | "password") => {
     setOpen(null);
     requestAnimationFrame(() => (back === "profile" ? editBtn : passBtn).current?.focus());
@@ -99,11 +102,12 @@ function AccountCard() {
       <Avatar name={name} avatar={avatar} size={56} rounded="2xl" />
       <div className="min-w-0 flex-1"><p className="truncate font-semibold">{name}</p>
         <div className="mt-1 flex flex-wrap items-center gap-2"><Chip tone="soft">{kind}</Chip>{user && !isGuest && <span className="truncate text-sm text-muted">{user.email}</span>}</div></div>
-      {user && open !== "profile" && <Button ref={editBtn} variant="soft" size="sm" onClick={() => setOpen("profile")}><Pencil />แก้ไขโปรไฟล์</Button>}
+      {canEdit && open !== "profile" && <Button ref={editBtn} variant="soft" size="sm" onClick={() => setOpen("profile")}><Pencil />แก้ไขโปรไฟล์</Button>}
     </div>
-    {user && open === "profile" && <ProfileForm onDone={() => close("profile")} />}
+    {user && !canEdit && <p className="mt-4 flex items-start gap-2 rounded-xl bg-surface p-3 text-xs text-muted" data-account-soon><Info className="mt-0.5 size-4 shrink-0 text-brand" />การแก้ชื่อ รูปโปรไฟล์ และรหัสผ่าน จะเปิดให้ใช้เมื่อระบบหลังบ้านอัปเดตเป็นรุ่นล่าสุด</p>}
+    {canEdit && open === "profile" && <ProfileForm onDone={() => close("profile")} />}
     {user && !isGuest && <p className="mt-4 flex items-start gap-2 rounded-xl bg-surface p-3 text-xs text-muted"><Info className="mt-0.5 size-4 shrink-0 text-brand" />อีเมลที่ใช้เข้าสู่ระบบยังเปลี่ยนเองไม่ได้ในรุ่นนี้ ถ้าจำเป็นต้องเปลี่ยน แจ้งทีมได้ที่หน้าแจ้งปัญหา</p>}
-    {user && !isGuest && (open === "password" ? <PasswordForm onDone={() => close("password")} />
+    {canEdit && !isGuest && (open === "password" ? <PasswordForm onDone={() => close("password")} />
       : <Button ref={passBtn} variant="ghost" size="sm" className="mt-3 text-muted" onClick={() => setOpen("password")}><KeyRound />เปลี่ยนรหัสผ่าน</Button>)}
   </>;
 }

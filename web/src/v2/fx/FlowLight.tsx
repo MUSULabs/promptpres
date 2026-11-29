@@ -75,8 +75,9 @@ export function FlowLight({ className }: { className?: string }) {
   }, [still, visible, pointer]);
 
   return <div aria-hidden className={cn("pointer-events-none absolute inset-0 overflow-hidden", className)}>
-    {/* moving fallback underneath (still under reduced motion): also what shows before the first frame */}
-    <div className="pp-flow absolute inset-0" />
+    {/* underneath: a still gradient while the shader runs (also before its first frame); it moves by itself only
+        when WebGL is unavailable, so the page never repaints a hidden layer every frame */}
+    <div className={cn("absolute inset-0", failed ? "pp-flow" : "bg-[radial-gradient(70%_60%_at_20%_20%,var(--color-brand),transparent),radial-gradient(50%_50%_at_85%_80%,color-mix(in_srgb,var(--color-lime)_30%,transparent),transparent),var(--color-navy)]")} />
     {!failed && !still && <canvas ref={canvas} className="absolute inset-0 size-full" />}
     {still && <canvas ref={canvas} className="hidden" />}
   </div>;

@@ -55,7 +55,10 @@ test("the coach's focus items come first on the board", async ({ page, request }
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toHaveAttribute("data-board-row", "N1");
   await expect(rows.nth(1)).toHaveAttribute("data-board-row", "S2");
-  await expect(rows.nth(1)).toContainText("ใช้ได้");                 // the coach picked it; the card's own level shows
+  // the coach picked a level-3 card: under "ควรปรับก่อน" it says it is the coach's pick, the badge keeps the level
+  await expect(rows.nth(1)).toHaveAttribute("data-level", "3");
+  await expect(rows.nth(1).locator("[data-coach-pick]")).toHaveText("โค้ชแนะนำให้ลอง");
+  await expect(rows.nth(1)).not.toContainText("ใช้ได้");
 });
 
 test("with nothing at level 1–2 the board says so plainly", async ({ page, request }) => {
