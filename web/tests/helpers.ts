@@ -72,8 +72,13 @@ export const keepDone = <T extends { session_id: string; status: string }>(rows:
 export async function onlyDone(page: Page, ...keep: string[]) {
   await page.route("**/api/sessions", async (route) => {
     if (route.request().method() !== "GET") return route.continue();
-    const response = await route.fetch();
-    await route.fulfill({ response, json: keepDone(await response.json(), keep) });
+    try {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: keepDone(await response.json(), keep) });
+    } catch (error) {
+      // the page refreshes its round list; a refresh still in flight when the test ends is not a failure
+      if (!String(error).includes("Test ended") && !String(error).includes("closed")) throw error;
+    }
   });
 }
 
