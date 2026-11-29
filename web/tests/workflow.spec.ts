@@ -1,9 +1,10 @@
 import { test, expect, type Page } from "./helpers";
 import {
-const OPEN_ORIGIN = `http://127.0.0.1:${Number(process.env.PROMPTPRES_TEST_PORT) || 18370}`;
   GUEST, PASSWORD, card, finishedRound, keepTracks, mainNav, newRound, noSideScroll, openCard, openResult,
   recordingClock, sample, seenReveal, startRecording, trackStates, videoClock,
 } from "./helpers";
+
+const OPEN_ORIGIN = `http://127.0.0.1:${Number(process.env.PROMPTPRES_TEST_PORT) || 18370}`;
 
 async function setPdfAvailability(page: Page, enabled: boolean) {
   await page.route("**/api/sessions", async (route) => {
@@ -382,33 +383,32 @@ test("two finished rounds show the trend and a comparison badge on every card", 
 
 test("four university presentation templates, each with 4-5 topics so C1 can give a level", async ({ page }) => {
   await page.goto("/new");
-  const templates = page.getByRole("group", { name: "เลือกแม่แบบโครงสร้างการนำเสนอ" });
-  await expect(templates).toHaveCount(0);
-  await page.getByRole("button", { name: /^เลือกแม่แบบ/ }).click();
-  await expect(templates.getByRole("button")).toHaveCount(4);
-  for (const [label, summary] of [
-    ["สอบเค้าโครงโครงงาน", "10 นาที · 4 หัวข้อ"],
-    ["สอบความก้าวหน้าโครงงาน", "10 นาที · 4 หัวข้อ"],
-    ["สอบป้องกันโครงงานฉบับสมบูรณ์", "15 นาที · 5 หัวข้อ"],
-    ["สัมมนา / นำเสนอบทความวิจัย", "10 นาที · 4 หัวข้อ"],
+  const cards = page.getByRole("radiogroup", { name: "คุณจะนำเสนออะไร" });
+  await expect(cards.getByRole("radio")).toHaveCount(6);
+  for (const [label, minutes, topics] of [
+    ["สอบเค้าโครงโครงงาน", "10 นาที", "ร่าง 4 หัวข้อ"],
+    ["สอบความก้าวหน้าโครงงาน", "10 นาที", "ร่าง 4 หัวข้อ"],
+    ["สอบป้องกันโครงงาน", "15 นาที", "ร่าง 5 หัวข้อ"],
+    ["สัมมนา / นำเสนอบทความ", "10 นาที", "ร่าง 4 หัวข้อ"],
   ]) {
-    await expect(templates.getByRole("button", { name: label })).toContainText(summary);
+    const card = cards.getByRole("radio", { name: label, exact: true });
+    await expect(card).toContainText(minutes);
+    await expect(card).toContainText(topics);
   }
 });
 
 test("a presentation template sets the target time and draft topics", async ({ page }) => {
   await page.goto("/new");
-  const templates = page.getByRole("group", { name: "เลือกแม่แบบโครงสร้างการนำเสนอ" });
-  await page.getByRole("button", { name: /^เลือกแม่แบบ/ }).click();
-  await templates.getByRole("button", { name: /สอบความก้าวหน้าโครงงาน/ }).click();
-  await expect(templates.getByRole("button", { name: /สอบความก้าวหน้าโครงงาน/ })).toHaveAttribute("aria-pressed", "true");
+  const templates = page.getByRole("radiogroup", { name: "คุณจะนำเสนออะไร" });
+  await templates.getByRole("radio", { name: /สอบความก้าวหน้าโครงงาน/ }).click();
+  await expect(templates.getByRole("radio", { name: /สอบความก้าวหน้าโครงงาน/ })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByLabel("เวลาเป้าหมายในการนำเสนอ (นาที)")).toHaveValue("10");
   await page.getByRole("button", { name: "ไปตั้งหัวข้อ", exact: true }).click();
   await expect(page.getByLabel("ชื่อหัวข้อที่ 1", { exact: true })).toHaveValue("ทบทวนเป้าหมายและขอบเขตโครงงาน");
   await expect(page.getByLabel("ชื่อหัวข้อที่ 4", { exact: true })).toHaveValue("แผนการดำเนินงานขั้นถัดไป");
   await expect(page.getByLabel("ชื่อหัวข้อที่ 5", { exact: true })).toHaveCount(0);
   page.once("dialog", (dialog) => dialog.accept());
-  await templates.getByRole("button", { name: /สอบป้องกันโครงงานฉบับสมบูรณ์/ }).click();
+  await templates.getByRole("radio", { name: /สอบป้องกันโครงงาน/ }).click();
   await expect(page.getByLabel("เวลาเป้าหมายในการนำเสนอ (นาที)")).toHaveValue("15");
   await expect(page.getByLabel("ชื่อหัวข้อที่ 5", { exact: true })).toHaveValue("สรุปผล ข้อจำกัด และข้อเสนอแนะ");
 });

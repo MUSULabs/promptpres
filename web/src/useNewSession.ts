@@ -75,10 +75,13 @@ export function useNewSession(initialMinutes = 15) {
     });
   }
 
-  /** Apply a presentation template: target time now, its topics now or as soon as the session exists. */
-  function applyTemplate(id: string) {
+  /** Apply a presentation template: target time now, its topics now or as soon as the session exists.
+      `null` drops the template (a situation without draft topics): topics already on screen stay as they are. */
+  function applyTemplate(id: string | null) {
+    if (pending.current) return;
+    if (id === null) { setTemplate(null); setError(null); return; }
     const chosen = TEMPLATES.find((t) => t.id === id);
-    if (!chosen || pending.current) return;
+    if (!chosen) return;
     if (session && topics && topics.some((t) => t.title.trim())
         && !window.confirm("แทนที่หัวข้อที่มีอยู่ด้วยหัวข้อจากแม่แบบ?")) return;
     setTemplate(chosen);
