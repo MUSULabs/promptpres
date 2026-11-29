@@ -38,10 +38,11 @@ async function start(port: number, mode: string[]) {
 }
 
 export default async function startBrowserApi() {
-  const open = await start(18370, []);
+  const port = Number(process.env.PROMPTPRES_TEST_PORT) || 18370; // see playwright.config.ts
+  const open = await start(port, []);
   let login: () => Promise<void>;
   try {
-    login = await start(18371, ["login"]);
+    login = await start(port + 1, ["login"]);
   } catch (error) {
     await open();
     throw error;
