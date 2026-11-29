@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./helpers";
 import {
+const OPEN_ORIGIN = `http://127.0.0.1:${Number(process.env.PROMPTPRES_TEST_PORT) || 18370}`;
   GUEST, PASSWORD, card, finishedRound, keepTracks, mainNav, newRound, noSideScroll, openCard, openResult,
   recordingClock, sample, seenReveal, startRecording, trackStates, videoClock,
 } from "./helpers";
@@ -430,18 +431,18 @@ test("Guest registration preserves the rehearsal and member login works in anoth
   const second = await browser.newContext({ reducedMotion: "reduce" });
   const other = await second.newPage();
   await other.addInitScript(() => localStorage.setItem("pp-v2-tour-done", "1"));
-  await other.goto("http://127.0.0.1:18370/login");
+  await other.goto(`${OPEN_ORIGIN}/login`);
   await other.getByLabel("อีเมล", { exact: true }).fill(email);
   await other.getByLabel("รหัสผ่าน", { exact: true }).fill(PASSWORD);
   await other.locator("[data-auth-card] form").getByRole("button", { name: "เข้าสู่ระบบ", exact: true }).click();
   await expect(other.locator("[data-account-menu]")).toContainText("สมาชิกทดสอบ");
   await seenReveal(other, id);
-  await other.goto(`http://127.0.0.1:18370/sessions/${id}`);
+  await other.goto(`${OPEN_ORIGIN}/sessions/${id}`);
   await expect(other.locator("[data-criterion]")).toHaveCount(8);
   await other.getByLabel("บัญชี สมาชิกทดสอบ").click();
   await other.getByRole("menuitem", { name: "ออกจากระบบ" }).click();
   await expect(other).toHaveURL(/\/login$/);
-  expect((await other.request.get(`http://127.0.0.1:18370/api/sessions/${id}`)).status()).toBe(404);
+  expect((await other.request.get(`${OPEN_ORIGIN}/api/sessions/${id}`)).status()).toBe(404);
   await second.close();
 });
 

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./helpers";
 import { GUEST, PASSWORD, finishedRound, frames, lineCount, noSideScroll, openResult, recordingClock, seenReveal, startRecording } from "./helpers";
+const LOGIN_ORIGIN = `http://127.0.0.1:${(Number(process.env.PROMPTPRES_TEST_PORT) || 18370) + 1}`;
 
 // Runs against the second test API (port 18371) started with PROMPTPRES_REQUIRE_LOGIN=1.
 
@@ -220,6 +221,58 @@ test("an unknown address is a backstage door with a way home", async ({ page }) 
   await expect(page.getByText(/ประตูนี้พาไปหลังเวที/)).toBeVisible();
 });
 
+test("every link and button on the landing takes a real click, footer links included", async ({ page }) => {
+  test.setTimeout(90_000);
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: width > 400 ? 800 : 740 });
+    await page.goto("/");
+    await page.evaluate(() => localStorage.setItem("pp-v2-cookie-seen", "1"));
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const all = page.locator("main a, main button, footer a").filter({ visible: true });
+    const n = await all.count();
+    expect(n).toBeGreaterThan(20);
+    const blocked: string[] = [];
+    for (let i = 0; i < n; i++) {
+      const el = all.nth(i);
+      // trial: Playwright scrolls it into view and checks that the click would land on it, then does not click
+      await el.click({ trial: true, timeout: 3_000 }).catch(async () => blocked.push(`${width}px: ${(await el.innerText().catch(() => "")) || await el.getAttribute("aria-label")}`));
+    }
+    expect(blocked).toEqual([]);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator("footer").getByRole("link", { name: "เกี่ยวกับ" }).click();
+  await expect(page).toHaveURL(/\/about$/);
+});
+
+test("stage lights start fully lit, the skills lead with speech and body, and the hero names what it catches", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  await expect(page.locator("#stage-lights").getByRole("button", { pressed: true })).toHaveCount(5);
+  await expect(page.locator("[data-skill-lead]")).toHaveCount(2);
+  await expect(page.locator('[data-skill-lead="speech"]')).toContainText("จุดเด่น");
+  await expect(page.locator('[data-skill-lead="body"]')).toContainText("ไม่ใช่การสบตา");   // says what N2 measures today
+  const catches = page.getByRole("list", { name: "ตัวอย่างสิ่งที่ระบบจับได้" });
+  await expect(catches).toContainText("เสียงเติม");
+  await expect(catches).toContainText("หันหน้าหาผู้ฟัง");
+  await expect(page.locator("#hero dl")).toHaveCount(0);                                   // no 8 / 4 / 0 numbers
+});
+
+test("switching login and register grows the card in place instead of jumping", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/#start");
+  const card = page.locator("#start [data-auth-card]");
+  await expect(card).toBeInViewport();
+  const top = (await card.boundingBox())!.y;
+  const mode = page.getByRole("group", { name: "เลือกเข้าสู่ระบบหรือสมัครสมาชิก" });
+  await mode.getByRole("button", { name: "สมัครสมาชิก" }).click();
+  await expect(page.getByLabel("ชื่อที่แสดง")).toBeVisible();
+  expect(Math.abs((await card.boundingBox())!.y - top)).toBeLessThan(2);
+  await mode.getByRole("button", { name: "เข้าสู่ระบบ" }).click();
+  await expect(page.getByLabel("ชื่อที่แสดง")).toHaveCount(0);
+  expect(Math.abs((await card.boundingBox())!.y - top)).toBeLessThan(2);
+});
+
 test("Guest button on the landing opens practice setup and a rehearsal can be analysed", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
@@ -360,25 +413,25 @@ test("registering from Guest moves the rehearsal to the new account and other ac
   const again = await second.newPage();
   await again.addInitScript(() => localStorage.setItem("pp-v2-tour-done", "1"));
   await seenReveal(again, id);
-  await again.goto(`http://127.0.0.1:18371/sessions/${id}`);
+  await again.goto(`${LOGIN_ORIGIN}/sessions/${id}`);
   await expect(again).toHaveURL((url) => url.pathname === "/login" && url.searchParams.get("next") === `/sessions/${id}`);
   await login(again, email);
-  await expect(again).toHaveURL(`http://127.0.0.1:18371/sessions/${id}`);
+  await expect(again).toHaveURL(`${LOGIN_ORIGIN}/sessions/${id}`);
   await expect(again.locator("[data-criterion]")).toHaveCount(8);
   await expect(account(again)).toContainText("เจ้าของรอบซ้อม");
   await signOut(again);
   await expect(again).toHaveURL((url) => url.pathname === "/login");
-  expect((await again.request.get(`http://127.0.0.1:18371/api/sessions/${id}`)).status()).toBe(401);
+  expect((await again.request.get(`${LOGIN_ORIGIN}/api/sessions/${id}`)).status()).toBe(401);
   await second.close();
 
   // A different Guest has an empty history and gets 404 for that rehearsal.
   const third = await browser.newContext();
   const stranger = await third.newPage();
-  await stranger.goto("http://127.0.0.1:18371/login");
+  await stranger.goto(`${LOGIN_ORIGIN}/login`);
   await stranger.getByRole("button", { name: GUEST }).click();
   await expect(account(stranger)).toContainText("Guest (ทดลองใช้)");
-  expect((await stranger.request.get(`http://127.0.0.1:18371/api/sessions/${id}`)).status()).toBe(404);
-  expect(await (await stranger.request.get("http://127.0.0.1:18371/api/sessions")).json()).toEqual([]);
+  expect((await stranger.request.get(`${LOGIN_ORIGIN}/api/sessions/${id}`)).status()).toBe(404);
+  expect(await (await stranger.request.get(`${LOGIN_ORIGIN}/api/sessions`)).json()).toEqual([]);
   await third.close();
 });
 
