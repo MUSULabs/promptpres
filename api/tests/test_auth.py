@@ -121,7 +121,7 @@ def test_login_does_not_merge_guest_and_rejects_wrong_password():
 def test_additive_migration_and_checkpoint_reopen():
     sid = store.create_session(60, "legacy")["session_id"]
     with store.engine().connect() as db:
-        assert db.exec_driver_sql("SELECT MAX(version) FROM schema_versions").scalar() == 4   # v4 = RLS (PostgreSQL only)
+        assert db.exec_driver_sql("SELECT MAX(version) FROM schema_versions").scalar() == 5   # v4 = RLS (PostgreSQL only), v5 = avatar
         db.commit()
         db.exec_driver_sql("PRAGMA wal_checkpoint(TRUNCATE)")
     store.reset_engine()
@@ -243,7 +243,7 @@ def test_upgrade_from_the_schema_before_accounts(tmp_path, monkeypatch):
     db.close()
     assert store.get_session(sid)["owner_id"] == "legacy"
     with store.engine().connect() as c:
-        assert c.exec_driver_sql("SELECT MAX(version) FROM schema_versions").scalar() == 4
+        assert c.exec_driver_sql("SELECT MAX(version) FROM schema_versions").scalar() == 5
         assert c.execute(select(store.users)).first() is None
     assert TestClient(main.app).post("/api/auth/register", json=BODY).status_code == 201
     store.checkpoint()
@@ -279,3 +279,75 @@ def test_a_failed_statement_is_logged_without_its_values():
     with pytest.raises(IntegrityError) as failed, store.engine().begin() as db:
         db.execute(insert(store.users).values(id="u_x", email=None, password_hash=secret))
     assert secret not in str(failed.value) and "hidden due to hide_parameters" in str(failed.value)
+
+
+def test_edit_profile_name_and_preset_avatar():
+    member, guest = TestClient(main.app), TestClient(main.app)
+    uid = member.post("/api/auth/register", json=BODY).json()["user"]["id"]
+    assert member.get("/api/auth/me").json()["user"]["avatar"] is None
+    done = member.patch("/api/auth/me", json={"display_name": "  ฝน  ", "avatar": "rocket"})
+    assert done.status_code == 200 and done.json()["required"] is False
+    assert done.json()["user"] == {"id": uid, "email": BODY["email"], "display_name": "ฝน", "avatar": "rocket", "is_guest": False}
+    assert member.get("/api/auth/me").json()["user"]["avatar"] == "rocket"
+    assert member.patch("/api/auth/me", json={"avatar": None}).json()["user"] == done.json()["user"] | {"avatar": None}
+    assert member.patch("/api/auth/me", json={}).json()["user"]["display_name"] == "ฝน"   # nothing sent, nothing changed
+    guest.post("/api/auth/guest")
+    edited = guest.patch("/api/auth/me", json={"avatar": auth.AVATARS[0]}).json()["user"]
+    assert edited["is_guest"] and edited["avatar"] == auth.AVATARS[0]
+    assert member.get("/api/auth/me").json()["user"]["avatar"] is None   # the Guest changed only itself
+
+
+@pytest.mark.parametrize("body", [{"avatar": "my-photo.png"}, {"avatar": ""}, {"display_name": "   "},
+                                  {"display_name": None}, {"display_name": "x" * 81}])
+def test_edit_profile_rejects_unknown_avatar_and_empty_name(body):
+    client = TestClient(main.app)
+    client.post("/api/auth/register", json=BODY)
+    assert client.patch("/api/auth/me", json=body).status_code == 422
+    user = client.get("/api/auth/me").json()["user"]
+    assert user["display_name"] == BODY["display_name"] and user["avatar"] is None
+
+
+def test_edit_profile_and_password_need_a_login():
+    client = TestClient(main.app)
+    assert client.patch("/api/auth/me", json={"display_name": "x"}).status_code == 401
+    assert client.post("/api/auth/password", json={"current_password": "x", "new_password": "y" * 8}).status_code == 401
+    client.post("/api/auth/guest")
+    assert client.post("/api/auth/password", json={"current_password": "!guest", "new_password": "y" * 8}).status_code == 403
+
+
+def test_change_password_keeps_this_login_and_signs_out_others():
+    here, there = TestClient(main.app), TestClient(main.app)
+    here.post("/api/auth/register", json=BODY)
+    there.post("/api/auth/login", json=BODY)
+    new = "a brand new passphrase"
+    wrong = here.post("/api/auth/password", json={"current_password": "not my password", "new_password": new})
+    assert wrong.status_code == 403 and wrong.json()["detail"] == "รหัสผ่านปัจจุบันไม่ถูกต้อง"
+    assert here.post("/api/auth/password", json={"current_password": BODY["password"], "new_password": "short"}).status_code == 422
+    ok = here.post("/api/auth/password", json={"current_password": BODY["password"], "new_password": new})
+    assert ok.status_code == 200 and ok.json()["user"]["email"] == BODY["email"]
+    assert here.get("/api/auth/me").json()["user"]["email"] == BODY["email"]
+    assert there.get("/api/auth/me").json()["user"] is None
+    fresh = TestClient(main.app)
+    assert fresh.post("/api/auth/login", json=BODY).status_code == 401
+    assert fresh.post("/api/auth/login", json=BODY | {"password": new}).status_code == 200
+
+
+def test_migration_v5_adds_the_avatar_column_to_an_old_database(tmp_path, monkeypatch):
+    """A version-4 users table (no avatar) gains the column; the account and its login keep working."""
+    path = tmp_path / "v4.db"
+    store.reset_engine()
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{path.as_posix()}")
+    client = TestClient(main.app)
+    client.post("/api/auth/register", json=BODY)
+    store.checkpoint()
+    store.reset_engine()
+    db = sqlite3.connect(path)
+    db.executescript("ALTER TABLE users DROP COLUMN avatar; DELETE FROM schema_versions WHERE version >= 5;")
+    assert "avatar" not in {row[1] for row in db.execute("PRAGMA table_info(users)")}
+    db.close()
+    with store.engine().connect() as c:
+        assert c.exec_driver_sql("SELECT MAX(version) FROM schema_versions").scalar() == 5
+        assert "avatar" in {row[1] for row in c.exec_driver_sql("PRAGMA table_info(users)")}
+    assert client.get("/api/auth/me").json()["user"]["avatar"] is None
+    assert client.patch("/api/auth/me", json={"avatar": "star"}).json()["user"]["avatar"] == "star"
+    store.reset_engine()

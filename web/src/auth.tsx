@@ -45,6 +45,7 @@ export function useAccount() {
     user,
     name: user?.display_name?.trim() || (user?.is_guest ? "Guest" : "ผู้ใช้ทดลอง"),
     isGuest: !!user?.is_guest,
+    avatar: user?.avatar ?? null,
   };
 }
 

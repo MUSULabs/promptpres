@@ -1,13 +1,16 @@
-/* /settings: account (from the API, read-only in this version), practice goal, presentation day, sound, replay
-   the tour, my data. Things the system cannot do yet (rename, download or delete my data) are shown switched off
-   with the reason and the way to ask the team instead. Goal, day and sound are kept in this browser. */
-import { useMemo, type ReactNode } from "react";
+/* /settings: account (name and preset picture for members and Guests, password for members; saved in the account
+   through PATCH /api/auth/me and POST /api/auth/password), practice goal, presentation day, sound, replay the tour,
+   my data. Things the system cannot do yet (change email, download or delete my data) say so plainly, with the way
+   to ask the team instead. Goal, day and sound are kept in this browser. */
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { CalendarClock, Database, Download, Info, LogOut, Map, Target, Trash2, UserRound, Volume2 } from "lucide-react";
-import { useAccount } from "@/auth";
+import { AlertTriangle, CalendarClock, Check, Database, Download, Info, KeyRound, LogOut, Map, Pencil, Target, Trash2, UserRound, Volume2 } from "lucide-react";
+import { useAccount, useAuth } from "@/auth";
+import { api } from "@/api";
 import { Button, Chip, cn } from "@/v2/ui";
 import { Shell } from "@/v2/Shell";
-import { useToast } from "@/v2/states";
+import { roveKeys, useToast } from "@/v2/states";
+import { Avatar, AVATARS } from "@/v2/avatars";
 import { PREF, usePref } from "@/v2/prefs";
 import { countsAsPractice } from "@/v2/streak";
 import { rehearsals, useSessions } from "@/v2/sessions";
@@ -18,24 +21,18 @@ const NOT_YET = "ยังไม่เปิดในรุ่นนี้ ข�
 
 export default function Settings() {
   const toast = useToast();
-  const { user, name, isGuest } = useAccount();
+  const { user, isGuest } = useAccount();
   const { rows, error } = useSessions();
   const rounds = useMemo(() => rehearsals(rows).filter(countsAsPractice).length, [rows]);
   const [goal, setGoal] = usePref(PREF.weeklyGoal, "1");
   const [sound, setSound] = usePref(PREF.sound, "on");
   const [day, setDay] = usePref(PREF.presentDay, "");
-  const kind = !user ? "โหมดทดลองในเครื่อง" : isGuest ? "Guest (ทดลองใช้)" : "สมาชิก";
 
   return <Shell page="settings" title="ตั้งค่า" subtitle="บัญชี เป้าหมาย และข้อมูลของคุณ">
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
       <div className="space-y-5 lg:col-span-7">
         <Block Icon={UserRound} title="บัญชี">
-          <div className="flex items-center gap-4">
-            <span className="grid size-14 place-items-center rounded-2xl bg-brand-gradient text-xl font-bold text-white">{[...name.trim()][0]?.toUpperCase() ?? "G"}</span>
-            <div className="min-w-0"><p className="truncate font-semibold">{name}</p>
-              <div className="mt-1 flex flex-wrap items-center gap-2"><Chip tone="soft">{kind}</Chip>{user && !isGuest && <span className="truncate text-sm text-muted">{user.email}</span>}</div></div>
-          </div>
-          <p className="mt-4 flex items-start gap-2 rounded-xl bg-surface p-3 text-xs text-muted"><Info className="mt-0.5 size-4 shrink-0 text-brand" />แก้ชื่อที่แสดงหรืออีเมล{NOT_YET}</p>
+          <AccountCard />
           {isGuest && <div className="mt-4 rounded-2xl bg-lime-200/50 p-4 text-sm">
             <b>สมัครสมาชิกเพื่อเก็บวิดีโอนานขึ้น</b>
             <p className="mt-0.5 text-muted">Guest เก็บวิดีโอ 7 วัน สมาชิก 30 วัน สมัครจากเบราว์เซอร์นี้ รอบซ้อมที่มีอยู่จะย้ายเข้าบัญชีใหม่ทั้งหมด</p>
@@ -81,6 +78,130 @@ export default function Settings() {
       </div>
     </div>
   </Shell>;
+}
+
+const FIELD = "h-11 w-full rounded-xl bg-white px-3 outline-none ring-1 ring-inset ring-line focus:ring-2 focus:ring-brand";
+
+/** Who I am: picture, name, kind of account. "แก้ไขโปรไฟล์" opens the name + picture form in place;
+    members also get "เปลี่ยนรหัสผ่าน". Email is shown but cannot be changed in this version. */
+function AccountCard() {
+  const { user, name, isGuest, avatar } = useAccount();
+  const [open, setOpen] = useState<"profile" | "password" | null>(null);
+  const editBtn = useRef<HTMLButtonElement>(null);
+  const passBtn = useRef<HTMLButtonElement>(null);
+  const kind = !user ? "โหมดทดลองในเครื่อง" : isGuest ? "Guest (ทดลองใช้)" : "สมาชิก";
+  const close = (back: "profile" | "password") => {
+    setOpen(null);
+    requestAnimationFrame(() => (back === "profile" ? editBtn : passBtn).current?.focus());
+  };
+  return <>
+    <div className="flex flex-wrap items-center gap-4">
+      <Avatar name={name} avatar={avatar} size={56} rounded="2xl" />
+      <div className="min-w-0 flex-1"><p className="truncate font-semibold">{name}</p>
+        <div className="mt-1 flex flex-wrap items-center gap-2"><Chip tone="soft">{kind}</Chip>{user && !isGuest && <span className="truncate text-sm text-muted">{user.email}</span>}</div></div>
+      {user && open !== "profile" && <Button ref={editBtn} variant="soft" size="sm" onClick={() => setOpen("profile")}><Pencil />แก้ไขโปรไฟล์</Button>}
+    </div>
+    {user && open === "profile" && <ProfileForm onDone={() => close("profile")} />}
+    {user && !isGuest && <p className="mt-4 flex items-start gap-2 rounded-xl bg-surface p-3 text-xs text-muted"><Info className="mt-0.5 size-4 shrink-0 text-brand" />อีเมลที่ใช้เข้าสู่ระบบยังเปลี่ยนเองไม่ได้ในรุ่นนี้ ถ้าจำเป็นต้องเปลี่ยน แจ้งทีมได้ที่หน้าแจ้งปัญหา</p>}
+    {user && !isGuest && (open === "password" ? <PasswordForm onDone={() => close("password")} />
+      : <Button ref={passBtn} variant="ghost" size="sm" className="mt-3 text-muted" onClick={() => setOpen("password")}><KeyRound />เปลี่ยนรหัสผ่าน</Button>)}
+  </>;
+}
+
+function ProfileForm({ onDone }: { onDone: () => void }) {
+  const { name, avatar } = useAccount();
+  const { refresh } = useAuth();
+  const toast = useToast();
+  const id = useId();
+  const options = useMemo(() => [null, ...AVATARS.map((a) => a.id)], []);
+  const [pick, setPick] = useState<string | null>(options.includes(avatar) ? avatar : null);
+  const [draft, setDraft] = useState(name);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const grid = useRef<HTMLDivElement>(null);
+  useEffect(() => { grid.current?.querySelector<HTMLElement>("[aria-checked=true]")?.focus(); }, []);
+  const label = (o: string | null) => o === null ? "ตัวอักษรแรกของชื่อ" : AVATARS.find((a) => a.id === o)?.label ?? o;
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    const clean = draft.trim();
+    if (!clean) { setProblem("กรุณากรอกชื่อที่แสดง"); return; }
+    setBusy(true); setProblem("");
+    try {
+      await api.updateMe({ display_name: clean, avatar: pick });
+      await refresh();
+      toast("บันทึกโปรไฟล์แล้ว");
+      onDone();
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : "บันทึกไม่สำเร็จ กรุณาลองใหม่");
+    } finally { setBusy(false); }
+  }
+  return <form onSubmit={save} className="mt-5 space-y-5 rounded-2xl bg-surface p-4" aria-label="แก้ไขโปรไฟล์" data-profile-form>
+    <div>
+      <p id={`${id}-pic`} className="text-sm font-semibold">รูปโปรไฟล์</p>
+      <p className="text-xs text-muted">เลือกจากชุดที่มีให้ ใช้ปุ่มลูกศรเลื่อนเลือกได้</p>
+      <div ref={grid} role="radiogroup" aria-labelledby={`${id}-pic`} onKeyDown={(e) => roveKeys(e, (i) => setPick(options[i]))}
+        className="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-6">
+        {options.map((o) => {
+          const on = pick === o;
+          return <button key={o ?? "initial"} type="button" role="radio" aria-checked={on} aria-label={label(o)} title={label(o)} data-rove
+            tabIndex={on ? 0 : -1} onClick={() => setPick(o)}
+            className={cn("relative grid aspect-square place-items-center rounded-2xl bg-white outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2",
+              on ? "shadow-card ring-2 ring-brand" : "ring-1 ring-line hover:shadow-card")}>
+            <Avatar name={draft || name} avatar={o} size={44} />
+            {on && <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-brand text-white"><Check className="size-3" strokeWidth={3} /></span>}
+          </button>;
+        })}
+      </div>
+    </div>
+    <label className="block text-sm">
+      <span className="font-semibold">ชื่อที่แสดง</span>
+      <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={80} required autoComplete="nickname" className={cn(FIELD, "mt-1.5")} />
+    </label>
+    {problem && <p role="alert" className="flex items-start gap-2 rounded-xl bg-white p-3 text-sm font-medium ring-1 ring-inset ring-brand-100"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-brand" />{problem}</p>}
+    <div className="flex flex-wrap gap-2">
+      <Button type="submit" disabled={busy}>{busy ? "กำลังบันทึก…" : "บันทึก"}</Button>
+      <Button type="button" variant="ghost" onClick={onDone} disabled={busy}>ยกเลิก</Button>
+    </div>
+  </form>;
+}
+
+function PasswordForm({ onDone }: { onDone: () => void }) {
+  const toast = useToast();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const first = useRef<HTMLInputElement>(null);
+  useEffect(() => { first.current?.focus(); }, []);
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (next.length < 8) { setProblem("รหัสผ่านใหม่ต้องยาวอย่างน้อย 8 ตัวอักษร"); return; }
+    if (next !== again) { setProblem("รหัสผ่านใหม่สองช่องไม่ตรงกัน"); return; }
+    setBusy(true); setProblem("");
+    try {
+      await api.changePassword(current, next);
+      toast("เปลี่ยนรหัสผ่านแล้ว อุปกรณ์อื่นต้องเข้าสู่ระบบใหม่");
+      onDone();
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : "เปลี่ยนรหัสผ่านไม่สำเร็จ กรุณาลองใหม่");
+    } finally { setBusy(false); }
+  }
+  const field = (text: string, value: string, set: (v: string) => void, auto: string, ref?: typeof first) =>
+    <label className="block text-sm"><span className="font-semibold">{text}</span>
+      <input ref={ref} type="password" value={value} onChange={(e) => set(e.target.value)} required maxLength={128} autoComplete={auto} className={cn(FIELD, "mt-1.5")} /></label>;
+  return <form onSubmit={save} className="mt-4 space-y-4 rounded-2xl bg-surface p-4" aria-label="เปลี่ยนรหัสผ่าน">
+    <p className="flex items-center gap-2 text-sm font-semibold"><KeyRound className="size-4 text-brand" />เปลี่ยนรหัสผ่าน</p>
+    {field("รหัสผ่านปัจจุบัน", current, setCurrent, "current-password", first)}
+    {field("รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)", next, setNext, "new-password")}
+    {field("พิมพ์รหัสผ่านใหม่อีกครั้ง", again, setAgain, "new-password")}
+    <p className="text-xs text-muted">เบราว์เซอร์นี้ยังเข้าสู่ระบบอยู่ อุปกรณ์อื่นที่เข้าบัญชีนี้ไว้จะต้องเข้าสู่ระบบใหม่</p>
+    {problem && <p role="alert" className="flex items-start gap-2 rounded-xl bg-white p-3 text-sm font-medium ring-1 ring-inset ring-brand-100"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-brand" />{problem}</p>}
+    <div className="flex flex-wrap gap-2">
+      <Button type="submit" disabled={busy}>{busy ? "กำลังบันทึก…" : "เปลี่ยนรหัสผ่าน"}</Button>
+      <Button type="button" variant="ghost" onClick={onDone} disabled={busy}>ยกเลิก</Button>
+    </div>
+  </form>;
 }
 
 function Block({ Icon, title, children }: { Icon: typeof UserRound; title: string; children: ReactNode }) {

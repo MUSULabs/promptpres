@@ -6,6 +6,7 @@ import { useAccount } from "@/auth";
 import { isMac, openPalette } from "./CommandPalette";
 import { Button, cn, Logo } from "./ui";
 import { PPre } from "./PPre";
+import { Avatar } from "./avatars";
 import { Notifications } from "./Notifications";
 import { StageLightsMini } from "./StageLights";
 import { MAX_LIGHTS, type StageState } from "./streak";
@@ -143,7 +144,7 @@ function MoreMenu({ page, items }: { page: ShellPage; items: NavItem[] }) {
 
 /** Name chip in the header: opens the account menu (register for a Guest, settings, sign out). */
 function AccountMenu() {
-  const { user, name, isGuest } = useAccount();
+  const { user, name, isGuest, avatar } = useAccount();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
@@ -161,7 +162,7 @@ function AccountMenu() {
   return <div ref={box} className="relative" data-account-menu>
     <button ref={btn} type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu" aria-label={`บัญชี ${name}`}
       className="flex min-h-10 items-center gap-2.5 rounded-full bg-white py-1 pl-1 pr-1 shadow-card transition-shadow hover:shadow-lift sm:pr-3">
-      <span className="grid size-8 place-items-center rounded-full bg-brand-gradient text-sm font-bold text-white">{[...name.trim()][0]?.toUpperCase() ?? "G"}</span>
+      <Avatar name={name} avatar={avatar} size={32} />
       <span className="hidden max-w-32 text-left leading-tight sm:block"><b className="block truncate text-sm">{name}</b><span className="text-[11px] text-muted">{kind}</span></span>
       <ChevronDown className="hidden size-4 text-faint sm:block" />
     </button>

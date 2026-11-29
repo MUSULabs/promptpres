@@ -118,7 +118,8 @@ function earlyAuth(): Promise<Response | null> | undefined {
   return early;
 }
 
-export interface AuthState { user: { id: string; email: string; display_name: string; is_guest: boolean } | null; required: boolean }
+/** `avatar`: a preset id from v2/avatars.tsx, or null/absent = the first letter of the name. */
+export interface AuthState { user: { id: string; email: string; display_name: string; avatar?: string | null; is_guest: boolean } | null; required: boolean }
 export const api = {
   async me(): Promise<AuthState> {
     const early = await earlyAuth();
@@ -128,6 +129,10 @@ export const api = {
   login: (email: string, password: string) => sendJson<AuthState>("POST", "/api/auth/login", { email, password }),
   guest: () => sendJson<AuthState>("POST", "/api/auth/guest", {}),
   logout: () => sendJson<AuthState>("POST", "/api/auth/logout", {}),
+  /** Only the fields given are changed; avatar null = back to the initial. Email cannot be changed. */
+  updateMe: (changes: { display_name?: string; avatar?: string | null }) => sendJson<AuthState>("PATCH", "/api/auth/me", changes),
+  /** Members only; this browser stays signed in, other logins of the account are signed out. */
+  changePassword: (current_password: string, new_password: string) => sendJson<AuthState>("POST", "/api/auth/password", { current_password, new_password }),
   resultMetadata: (id: string, signal?: AbortSignal) => requestJson<ResultMetadata>(`${sid(id)}/metadata`, { signal }),
   sessions: (signal?: AbortSignal) => requestJson<SessionRow[]>("/api/sessions", { signal }),
   session: (id: string, signal?: AbortSignal) => requestJson<SessionInfo>(sid(id), { signal }),
