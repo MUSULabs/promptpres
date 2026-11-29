@@ -71,7 +71,7 @@ test.describe("with motion", () => {
   });
 });
 
-test("reduced motion shows the landing without the curtain or the 3D stage", async ({ page }) => {
+test("reduced motion shows the landing without the curtain, and P'Pre (not a 3D scene) stands by the sign-up card", async ({ page }) => {
   const loaded: string[] = [];
   page.on("request", (r) => loaded.push(new URL(r.url()).pathname));
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -80,7 +80,8 @@ test("reduced motion shows the landing without the curtain or the 3D stage", asy
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.locator("#start").scrollIntoViewIfNeeded();
   await expect(page.locator("#start [data-auth-card]")).toBeVisible();
-  expect(loaded.filter((p) => /Stage3D-/.test(p))).toEqual([]);
+  await expect(page.locator("#start").getByRole("img", { name: /พี่พรีต์/ })).toBeVisible();
+  expect(loaded.filter((p) => /Stage3D|three/i.test(p))).toEqual([]);
 });
 
 test("landing headings keep their lines, and the page has a description for search and link previews", async ({ page }) => {

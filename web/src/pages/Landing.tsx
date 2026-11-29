@@ -3,12 +3,12 @@
    8 criteria (pinned) → ซ้อม ดูผล ปรับ → 3 steps (flowing light) → try a sample result (quiet pixel grid) →
    stage lights (beams + dust) → skills → start (3D, loaded late) → footer word that fills with lime.
    Smooth scrolling with Lenis. "Reduce motion" turns all of it into still pictures. */
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { motion, useAnimationFrame, useMotionValue, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform, useVelocity } from "motion/react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { Link } from "react-router-dom";
-import { Asterisk, Camera, CheckCircle2, Cookie, FileText, Gauge, Mic, PlayCircle, ShieldCheck, Timer, Video } from "lucide-react";
+import { Asterisk, Camera, CheckCircle2, Cookie, FileText, Gauge, PlayCircle, ShieldCheck, Timer, Video } from "lucide-react";
 import { StageLights } from "@/v2/StageLights";
 import { AuthCard } from "@/v2/AuthCard";
 import { SITE_LINKS } from "@/v2/ContentPage";
@@ -22,7 +22,7 @@ import { PixelGrid } from "@/v2/fx/PixelGrid";
 import { StageBeams } from "@/v2/fx/StageBeams";
 import { FlowLight } from "@/v2/fx/FlowLight";
 import { Squiggle } from "@/v2/fx/Squiggle";
-import { isLowPower, useInView } from "@/v2/fx/useFx";
+import { useInView } from "@/v2/fx/useFx";
 import { useSmoothScroll } from "@/v2/fx/useSmoothScroll";
 import { CurtainIntro } from "./landing/CurtainIntro";
 import { Hero } from "./landing/Hero";
@@ -30,7 +30,6 @@ import { CardSplit } from "./landing/CardSplit";
 import { META, RESULT } from "@/v2/sample";
 import { PATH } from "@/v2/paths";
 
-const Stage3D = lazy(() => import("./landing/Stage3D"));
 gsap.registerPlugin(ScrollTrigger);
 
 export default function Landing() {
@@ -322,45 +321,67 @@ function Promise3() {
   </section>;
 }
 
-/* ---------- Start: sign-up card with the 3D stage (three.js loads only near this part) ---------- */
+/* ---------- Start: sign-up card with P'Pre on a lit podium ---------- */
 
 function Start() {
-  const ref = useRef<HTMLElement>(null);
-  const near = useInView(ref, "100% 0px");
-  const still = useReducedMotion();
-  const [use3D] = useState(() => !isLowPower());
-  const [load, setLoad] = useState(false);
-  const [ready, setReady] = useState(false);
-  useEffect(() => { if (near && use3D && !still) setLoad(true); }, [near, use3D, still]);
-  return <section id="start" ref={ref} className="bg-navy-gradient relative overflow-hidden py-24">
+  const [cardActive, setCardActive] = useState(false);
+  return <section id="start" className="bg-navy-gradient relative overflow-hidden py-24">
     <div className="grid-lines absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_70%)]" />
     <div className="relative mx-auto grid grid-cols-1 max-w-6xl items-center gap-12 px-4 md:grid-cols-2">
       <div>
         <h2 className="text-4xl font-bold leading-tight sm:text-6xl md:text-5xl lg:text-6xl">พร้อมซ้อมแล้ว<br /><span className="text-lime">เริ่มได้ใน 1&nbsp;คลิก</span></h2>
         <p className="mt-4 max-w-md text-white/70">ทดลองใช้ได้ทันทีโดยไม่ต้องสมัคร ถ้าสมัครภายหลัง ประวัติการซ้อมจะย้ายไปอยู่ในบัญชีให้</p>
-        <div className="relative mt-6 hidden h-[380px] md:block">
-          <StillStage hidden={ready} />
-          {load && <Suspense fallback={null}><Stage3D className="absolute inset-0" onReady={() => setReady(true)} /></Suspense>}
-        </div>
+        {/* decoration only from md: on phones the sign-up card stays in view after "เริ่มใช้งานฟรี" */}
+        <div className="relative mt-6 hidden h-[380px] md:block"><StageMascot pointAtCard={cardActive} /></div>
       </div>
-      <motion.div initial={{ y: 30, opacity: 0 }} whileInView={{ y: 0, opacity: 1 }} viewport={{ once: true }} transition={{ duration: 0.6 }}>
+      <motion.div initial={{ y: 30, opacity: 0 }} whileInView={{ y: 0, opacity: 1 }} viewport={{ once: true }} transition={{ duration: 0.6 }}
+        onPointerEnter={() => setCardActive(true)} onPointerLeave={() => setCardActive(false)}
+        onFocusCapture={() => setCardActive(true)} onBlurCapture={() => setCardActive(false)}>
         <AuthCard className="mx-auto" next={PATH.new} />
       </motion.div>
     </div>
   </section>;
 }
 
-/** 2D stand-in for the 3D stage: phones, slow machines, "reduce motion", and while three.js loads. */
-function StillStage({ hidden }: { hidden?: boolean }) {
-  const tiles: { Icon: typeof Mic; cls: string; d: string }[] = [
-    { Icon: Mic, cls: "left-[6%] top-[8%]", d: "0s" }, { Icon: Camera, cls: "right-[8%] top-[6%]", d: "1.2s" }, { Icon: Timer, cls: "right-[12%] bottom-[10%]", d: "2.1s" },
+const MASCOT_LINES = ["ซ้อมรอบแรกกันเลย!", "ไม่ต้องสมัครก็ลองได้", "ทุกระดับมีหลักฐานให้ดู", "ไม่มีคะแนนรวม ไม่มีเกรด"];
+
+/** P'Pre on a lime-lit podium: the eyes follow the pointer, the bubble changes every few seconds, and P'Pre points
+    at the sign-up card while it has the pointer or focus. Reduced motion: one line, nothing rotates. */
+function StageMascot({ pointAtCard }: { pointAtCard: boolean }) {
+  const still = useReducedMotion();
+  const ref = useRef<HTMLDivElement>(null);
+  const [line, setLine] = useState(0);
+  const [look, setLook] = useState<{ x: number; y: number } | null>(null);
+  const seen = useInView(ref, "0px");
+  useEffect(() => {
+    if (still || !seen) return;
+    const id = window.setInterval(() => setLine((n) => (n + 1) % MASCOT_LINES.length), 3500);
+    return () => window.clearInterval(id);
+  }, [still, seen]);
+  useEffect(() => {
+    if (!seen) return;
+    let frame = 0;
+    const move = (e: PointerEvent) => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => setLook({ x: e.clientX, y: e.clientY })); };
+    window.addEventListener("pointermove", move);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener("pointermove", move); };
+  }, [seen]);
+  const bits: { cls: string; d: string; shape: string }[] = [
+    { cls: "left-[8%] top-[10%] size-5 rounded-full bg-lime", d: "0s", shape: "dot" },
+    { cls: "right-[10%] top-[16%] h-3 w-8 rotate-12 rounded-full bg-white/80", d: "1.1s", shape: "bar" },
+    { cls: "left-[16%] bottom-[30%] size-9 rounded-full border-[6px] border-lime", d: "0.6s", shape: "ring" },
+    { cls: "right-[16%] bottom-[24%] size-4 rotate-45 rounded-[3px] bg-white", d: "1.8s", shape: "diamond" },
+    { cls: "left-[44%] top-[4%] h-2.5 w-6 -rotate-12 rounded-full bg-lime/80", d: "2.4s", shape: "bar2" },
   ];
-  return <div aria-hidden className={cn("pointer-events-none absolute inset-0 transition-opacity duration-700", hidden && "opacity-0")}>
-    <div className="absolute bottom-6 left-1/2 h-10 w-64 -translate-x-1/2 rounded-[50%] bg-lime/25 blur-xl" />
-    <PPre pose="wave" color="white" size={160} className="absolute bottom-6 left-1/2 -translate-x-1/2" />
-    {tiles.map(({ Icon, cls, d }) => <span key={d} className={cn("absolute grid size-16 animate-float place-items-center rounded-2xl bg-brand-gradient text-white shadow-glow ring-1 ring-white/20 sm:size-20", cls)} style={{ animationDelay: d }}>
-      <Icon className="size-7 sm:size-9" /><span className="absolute inset-x-2 top-1.5 h-1/3 rounded-xl bg-white/20 blur-[2px]" /></span>)}
-    <span className="absolute bottom-[14%] left-[10%] size-10 animate-float rounded-full border-[10px] border-lime" style={{ animationDelay: "0.6s" }} />
+  return <div ref={ref} className="absolute inset-0">
+    {bits.map((b) => <span key={b.shape} aria-hidden className={cn("absolute", !still && "animate-float", b.cls)} style={{ animationDelay: b.d }} />)}
+    {/* podium with its own pool of light */}
+    <div aria-hidden className="absolute bottom-10 left-1/2 h-56 w-72 -translate-x-1/2 bg-[radial-gradient(ellipse_at_bottom,rgb(212_245_60/0.28),transparent_70%)]" />
+    <div aria-hidden className="absolute bottom-4 left-1/2 h-12 w-72 -translate-x-1/2 rounded-[50%] bg-white/10 ring-1 ring-inset ring-white/20" />
+    <div aria-hidden className="absolute bottom-7 left-1/2 h-6 w-56 -translate-x-1/2 rounded-[50%] bg-lime/30 blur-md" />
+    <div className="absolute bottom-9 left-1/2 -translate-x-1/2">
+      <PPre pose={pointAtCard ? "point" : "wave"} size={230} color="white" label="พี่พรีต์ยืนรอบนเวที" lookAt={look}
+        say={pointAtCard ? "กดปุ่มนี้ได้เลย!" : MASCOT_LINES[still ? 0 : line]} sayTone="lime" saySide="right" />
+    </div>
   </div>;
 }
 
