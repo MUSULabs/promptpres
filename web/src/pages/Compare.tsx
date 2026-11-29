@@ -62,7 +62,7 @@ function CompareRuns({ runs, params, setParams }: { runs: SessionRow[]; params: 
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="text-sm font-semibold text-brand">ระดับรายเกณฑ์ที่ระบบวัดได้</p>
-              <h2 className="text-xl font-bold">{roundName(older)} → {roundName(newer)}</h2>
+              <h2 className="text-xl font-bold">{roundName(older)}<ArrowRight aria-label="ไปยัง" className="mx-2 inline size-5 align-[-3px] text-brand" />{roundName(newer)}</h2>
             </div>
             <div className="flex flex-wrap gap-1.5">
               <Chip tone="lime">ดีขึ้นจากรอบก่อน {count.up}</Chip><Chip tone="soft">คงที่ {count.same}</Chip><Chip tone="line">ลดลงจากรอบก่อน {count.down}</Chip>

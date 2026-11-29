@@ -126,9 +126,9 @@ function CountdownTile({ now }: { now: Date }) {
     <div className="flex items-center justify-between"><p className="text-sm text-muted">วันพรีเซนต์จริง</p><span className="grid size-9 place-items-center rounded-xl bg-lime text-navy"><CalendarClock className="size-5" /></span></div>
     {left == null || left < 0
       ? <><p className="mt-2 text-lg font-bold leading-snug">{left == null ? "ยังไม่ได้ตั้งวัน" : "วันพรีเซนต์ผ่านไปแล้ว"}</p>
-        <Link to={PATH.newDay} className="mt-auto pt-4 text-xs font-semibold text-brand hover:underline">ตั้งวันเพื่อดูแผนซ้อม →</Link></>
+        <Link to={PATH.newDay} className="mt-auto pt-4 text-xs font-semibold text-brand hover:underline">ตั้งวันเพื่อดูแผนซ้อม<ArrowRight aria-hidden className="ml-1 inline size-3.5 align-[-2px]" /></Link></>
       : <><p className="mt-2 text-4xl font-bold leading-none">{left > 0 ? <><CountUp to={left} /><span className="ml-1.5 text-base font-semibold text-muted">วัน</span></> : <span className="text-2xl">วันนี้!</span>}</p>
-        <Link to={PATH.newDay} className="mt-auto pt-4 text-xs font-semibold text-brand hover:underline">{thDate(day!, { day: "numeric", month: "long" })} · ดูแผนซ้อม →</Link></>}
+        <Link to={PATH.newDay} className="mt-auto pt-4 text-xs font-semibold text-brand hover:underline">{thDate(day!, { day: "numeric", month: "long" })} · ดูแผนซ้อม<ArrowRight aria-hidden className="ml-1 inline size-3.5 align-[-2px]" /></Link></>}
   </motion.div>;
 }
 
@@ -176,7 +176,7 @@ function RunningTile({ rows }: { rows: SessionRow[] }) {
   return <motion.div {...rise(4)} className="card flex h-full flex-col p-5" role="region" aria-label="กำลังดำเนินการ" data-running>
     <div className="flex items-center justify-between"><p className="text-sm text-muted">{draft ? "ทำต่อจากที่ค้างไว้" : "กำลังวิเคราะห์"}</p><span className="grid size-9 place-items-center rounded-xl bg-brand-50 text-brand">{draft ? <Upload className="size-5" /> : <Loader2 className={cn("size-5", r && "animate-spin")} />}</span></div>
     {r ? <>
-      <Link to={PATH.result(r.session_id)} className="mt-2 text-sm font-semibold hover:text-brand">{STATUS[r.status]}{r.duration_s ? ` · คลิป ${fmtDuration(r.duration_s)}` : ""} · ดูสถานะ →</Link>
+      <Link to={PATH.result(r.session_id)} className="mt-2 text-sm font-semibold hover:text-brand">{STATUS[r.status]}{r.duration_s ? ` · คลิป ${fmtDuration(r.duration_s)}` : ""} · ดูสถานะ<ArrowRight aria-hidden className="ml-1 inline size-3.5 align-[-2px]" /></Link>
       <ol className="mt-auto flex items-center pt-4">
         {steps.map((s, i) => <li key={s} className="flex flex-1 items-center last:flex-none">
           <span className="flex flex-col items-center gap-1 text-[10px] text-muted">
@@ -245,7 +245,7 @@ function MissionTile({ latest }: { latest?: SessionRow }) {
               {p.text.replace(/\[(\d{1,2}:\d{2})\]/g, "$1")}
             </button></li>; })}
         </ul>
-        {latest && <Link to={PATH.result(latest.session_id)} className="mt-3 inline-block text-xs font-semibold text-brand hover:underline">จากโค้ช AI ของรอบ {thDate(latest.created_at)} · ดูหลักฐาน →</Link>}
+        {latest && <Link to={PATH.result(latest.session_id)} className="mt-3 inline-block text-xs font-semibold text-brand hover:underline">จากโค้ช AI ของรอบ {thDate(latest.created_at)} · ดูหลักฐาน<ArrowRight aria-hidden className="ml-1 inline size-3.5 align-[-2px]" /></Link>}
       </>}
   </section>;
 }

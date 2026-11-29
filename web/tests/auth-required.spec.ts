@@ -256,6 +256,7 @@ test("stage lights start fully lit, the skills lead with speech and body, and th
   await expect(catches).toContainText("เสียงเติม");
   await expect(catches).toContainText("หันหน้าหาผู้ฟัง");
   await expect(page.locator("#hero dl")).toHaveCount(0);                                   // no 8 / 4 / 0 numbers
+  expect((await page.locator("body").innerText()).match(/[\p{Extended_Pictographic}→⚠↑↓▶]/u)?.[0] ?? null).toBeNull(); // icons, not symbols
 });
 
 test("switching login and register grows the card in place instead of jumping", async ({ page }) => {

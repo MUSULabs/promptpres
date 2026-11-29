@@ -6,7 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type React
 import { Link } from "react-router-dom";
 import { AlertTriangle, CalendarClock, Check, Database, Download, Info, KeyRound, LogOut, Map, Pencil, Target, Trash2, UserRound, Volume2 } from "lucide-react";
 import { useAccount, useAuth } from "@/auth";
-import { api } from "@/api";
+import { ApiError, api } from "@/api";
 import { Button, Chip, cn } from "@/v2/ui";
 import { Shell } from "@/v2/Shell";
 import { roveKeys, useToast } from "@/v2/states";
@@ -132,7 +132,7 @@ function ProfileForm({ onDone }: { onDone: () => void }) {
       toast("บันทึกโปรไฟล์แล้ว");
       onDone();
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : "บันทึกไม่สำเร็จ กรุณาลองใหม่");
+      setProblem(accountError(err, "บันทึกไม่สำเร็จ กรุณาลองใหม่"));
     } finally { setBusy(false); }
   }
   return <form onSubmit={save} className="mt-5 space-y-5 rounded-2xl bg-surface p-4" aria-label="แก้ไขโปรไฟล์" data-profile-form>
@@ -184,7 +184,7 @@ function PasswordForm({ onDone }: { onDone: () => void }) {
       toast("เปลี่ยนรหัสผ่านแล้ว อุปกรณ์อื่นต้องเข้าสู่ระบบใหม่");
       onDone();
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : "เปลี่ยนรหัสผ่านไม่สำเร็จ กรุณาลองใหม่");
+      setProblem(accountError(err, "เปลี่ยนรหัสผ่านไม่สำเร็จ กรุณาลองใหม่"));
     } finally { setBusy(false); }
   }
   const field = (text: string, value: string, set: (v: string) => void, auto: string, ref?: typeof first) =>
@@ -218,4 +218,11 @@ function Toggle({ label, note, on, onChange }: { label: string; note?: string; o
       <span className={cn("absolute top-1 size-5 rounded-full bg-white shadow transition-[left]", on ? "left-6" : "left-1")} />
     </button>
   </label>;
+}
+
+/** The account routes are new (30 Nov 2026). Until the backend that serves this page has them, the server answers
+    404/405: say so plainly instead of showing the server's English text. */
+function accountError(err: unknown, fallback: string): string {
+  if (err instanceof ApiError && (err.status === 404 || err.status === 405)) return "เซิร์ฟเวอร์ยังไม่รองรับการแก้ไขบัญชีในรุ่นนี้ ระบบหลังบ้านกำลังจะอัปเดต ลองใหม่ภายหลัง";
+  return err instanceof Error ? err.message : fallback;
 }

@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { AlertTriangle, CheckCircle2, ChevronsRight, CircleHelp, Info, Loader2, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, ChevronsRight, CircleHelp, Info, Loader2, X } from "lucide-react";
 import { Button, cn } from "./ui";
 import { PPre, type Pose } from "./PPre";
 
@@ -280,7 +280,7 @@ export function HelpTip({ children, href, label, className, dark }: { children: 
         style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: "min(16rem, calc(100vw - 24px))" }}>
         {children}
         {href && <Link ref={link} to={href} onClick={() => setOpen(false)} className="mt-2 block font-semibold text-lime hover:underline"
-          onKeyDown={(e) => { if (e.key === "Tab") { e.preventDefault(); setOpen(false); btn.current?.focus(); } }}>อ่านวิธีวัดเต็ม ๆ →</Link>}
+          onKeyDown={(e) => { if (e.key === "Tab") { e.preventDefault(); setOpen(false); btn.current?.focus(); } }}>อ่านวิธีวัดเต็ม ๆ<ArrowRight aria-hidden className="ml-1 inline size-3.5 align-[-2px]" /></Link>}
       </motion.span>}
     </AnimatePresence>, document.body)}
   </span>;

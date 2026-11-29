@@ -187,7 +187,7 @@ test("help buttons are 24 px, each has its own name, and the link inside is reac
   await tips.first().focus();
   await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
-  const link = page.getByRole("link", { name: "อ่านวิธีวัดเต็ม ๆ →" });
+  const link = page.getByRole("link", { name: "อ่านวิธีวัดเต็ม ๆ" });
   await expect(link).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(link).toHaveCount(0);
@@ -230,4 +230,16 @@ test("/how shows loading, then a failed level description above the sections wit
   await page.getByRole("button", { name: "ลองใหม่" }).click();
   await expect(failed).toHaveCount(0);
   await expect(page.locator("#T1 ol li")).not.toHaveCount(0);
+});
+
+// Owner rule (30 Nov 2026): icons wherever an icon fits, lucide only, never emoji or text symbols standing in for icons.
+const NOT_ICONS = /[\p{Extended_Pictographic}→⚠↑↓▶]/u;
+test("pages use icons, never emoji or arrow characters in their text", async ({ page }) => {
+  for (const path of ["/", "/new", "/progress", "/settings", "/about", "/how", "/help", "/privacy"]) {
+    await page.goto(path);
+    await expect(page.locator("main, #main-content").first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const text = await page.locator("body").innerText();
+    expect(text.match(NOT_ICONS)?.[0] ?? null, path).toBeNull();
+  }
 });

@@ -3,7 +3,7 @@
    reacts to each step; on the result step three notes spring out around the laptop. Everything inside is one
    labelled image; the step buttons are the way through it without scrolling. */
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { BarChart3, Loader2, Video } from "lucide-react";
+import { BarChart3, Loader2, Play, Video } from "lucide-react";
 import { PPre, type Pose } from "@/v2/PPre";
 import { cn } from "@/v2/ui";
 import { LevelBadge } from "@/v2/viz";
@@ -50,7 +50,7 @@ export function HeroDevice({ step, onPick, className }: { step: number; onPick: 
       <AnimatePresence>
         {step === 2 && <>
           <Note key="lvl" className="-left-3 top-[18%] sm:-left-10" d={0}><LevelBadge level={S3.level} className="size-8 rounded-xl text-base" /><span>เสียงเติม</span></Note>
-          <Note key="ev" className="-right-2 top-[44%] sm:-right-12" d={0.12}><span className="grid size-6 place-items-center rounded-full bg-brand text-[10px] text-white">▶</span>หลักฐาน {fmtDuration(S3.evidence[0].start_s)}</Note>
+          <Note key="ev" className="-right-2 top-[44%] sm:-right-12" d={0.12}><span className="grid size-6 place-items-center rounded-full bg-brand text-white"><Play aria-hidden className="size-3 fill-current" /></span>หลักฐาน {fmtDuration(S3.evidence[0].start_s)}</Note>
           <Note key="none" className="bottom-[16%] left-[6%] sm:-left-6" d={0.24} lime>ไม่มีคะแนนรวม</Note>
         </>}
       </AnimatePresence>

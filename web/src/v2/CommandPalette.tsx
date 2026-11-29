@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { CornerDownLeft, Search, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, CornerDownLeft, Search, type LucideIcon } from "lucide-react";
 import { cn } from "./ui";
 import { PATH } from "./paths";
 import { useFocusTrap } from "./states";
@@ -84,7 +84,7 @@ export function CommandPalette({ commands }: { commands: Command[] }) {
           </li>)}
         </ul>
         <div className="flex items-center gap-4 border-t border-line bg-surface px-5 py-2.5 text-[11px] text-muted">
-          <span><kbd className="font-semibold">↑ ↓</kbd> เลือก</span><span><kbd className="font-semibold">Enter</kbd> เปิด</span><span className="ml-auto">{isMac() ? "⌘" : "Ctrl"} K เปิดได้ทุกหน้า</span>
+          <span><kbd className="inline-flex items-center gap-0.5 font-semibold" aria-label="ลูกศรขึ้นลง"><ArrowUp aria-hidden className="size-3" /><ArrowDown aria-hidden className="size-3" /></kbd> เลือก</span><span><kbd className="font-semibold">Enter</kbd> เปิด</span><span className="ml-auto">{isMac() ? "⌘" : "Ctrl"} K เปิดได้ทุกหน้า</span>
         </div>
       </motion.div>
     </motion.div>}
