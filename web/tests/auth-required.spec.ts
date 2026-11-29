@@ -116,6 +116,25 @@ test("dashboard shows an empty state, then a real unfinished round with a resume
   await expect(page).toHaveURL(`/sessions/${id}/video`);
 });
 
+test("a round that was set up but not sent can be continued from /new without making another", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("button", { name: GUEST }).click();
+  await expect(page.getByRole("heading", { name: "ยังไม่มีรอบซ้อม" })).toBeVisible();
+  const response = await page.request.post("/api/sessions", { data: { target_duration_s: 600 } });
+  expect(response.status()).toBe(201);
+  const { session_id: id } = await response.json();
+  await page.goto("/new");
+  let created = 0;
+  page.on("request", (r) => { if (r.method() === "POST" && new URL(r.url()).pathname === "/api/sessions") created += 1; });
+  await page.locator("[data-unsent]").getByRole("button", { name: "ทำรอบนั้นต่อ" }).click();
+  await expect(page.getByRole("heading", { name: "หัวข้อที่จะนำเสนอ" })).toBeFocused();
+  await expect(page.getByLabel("เวลาเป้าหมายในการนำเสนอ (นาที)")).toHaveValue("10");
+  await page.getByRole("button", { name: "ข้ามหัวข้อ" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "ข้ามและไปขั้นวิดีโอ" }).click();
+  await expect(page).toHaveURL(`/sessions/${id}/video`);
+  expect(created).toBe(0);
+});
+
 test("a visitor can record, submit, review and start another rehearsal at narrow widths", async ({ page }) => {
   const widths = [320, 360, 390, 430, 768, 1024, 1280, 1440];
   async function reflows() {

@@ -4,7 +4,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AlertTriangle, ArrowLeftRight, ArrowRight, ArrowUp, BarChart3, CalendarClock, CalendarDays, CheckCircle2, ChevronRight, Clock3, Flag, Lightbulb, Loader2, Mic, RefreshCw, Table2, Upload } from "lucide-react";
 import { api } from "@/api";
 import { useAccount } from "@/auth";
@@ -13,7 +12,7 @@ import { TERM, fmtDuration } from "@/presentation";
 import { MIXED_RUBRIC_NOTE, compatibleRubric, doneRuns, finishedRuns, previousRun } from "@/trend";
 import { Button, Chip, SectionTitle, SHORT_NAME, cn } from "@/v2/ui";
 import { Shell } from "@/v2/Shell";
-import { CountUp, LevelCell, Radar } from "@/v2/viz";
+import { CountUp, LevelCell, Radar, TrendLines } from "@/v2/viz";
 import { StageLights } from "@/v2/StageLights";
 import { MAX_LIGHTS, countsAsPractice, stageLights, weekIndex, type StageState } from "@/v2/streak";
 import { DashboardSkeleton, EmptyState, ErrorPanel, HelpTip, PRACTICE_STEPS } from "@/v2/states";
@@ -21,7 +20,7 @@ import { HOME_TOUR, Tour } from "@/v2/Tour";
 import { PREF, readPref, usePref, useMissions } from "@/v2/prefs";
 import { rehearsals, rowCriteria, useSessions } from "@/v2/sessions";
 import { PATH } from "@/v2/paths";
-import { TARGET_PRESETS, daysUntil, isoDay, presentDay, thDate } from "@/v2/time";
+import { TARGET_PRESETS, daysUntil, isoDay, presentDay, thDate, thTime } from "@/v2/time";
 
 const CODES: CriterionCode[] = ["C1", "C2", "S1", "S2", "S3", "N1", "N2", "T1"];
 const rise = (i: number) => ({ initial: { opacity: 0, y: 16 }, animate: { opacity: 1, y: 0 }, transition: { delay: 0.04 + i * 0.06, duration: 0.45, ease: [0.2, 0.7, 0.2, 1] as const } });
@@ -111,7 +110,8 @@ function StageTile({ stage, rows, now }: { stage: StageState; rows: SessionRow[]
         {!stage.practicedThisWeek && <Button asChild variant="lime" size="sm" className="mt-4"><Link to={PATH.new}>ซ้อมรอบใหม่ <ArrowRight /></Link></Button>}
       </div>
     </div>
-    {stage.weeks.length > 0 && <div className="relative mt-5 flex items-end justify-between gap-1 border-t border-white/10 pt-4" aria-label="8 สัปดาห์ล่าสุด">
+    {stage.weeks.length > 0 && <div className="relative mt-5 flex items-end justify-between gap-1 border-t border-white/10 pt-4" role="img"
+      aria-label={`ไฟเวที ${stage.weeks.length} สัปดาห์ล่าสุด: ` + stage.weeks.map((w) => `${w.current ? "สัปดาห์นี้" : thDate(w.start)} ${w.lights} ดวง`).join(", ")}>
       {stage.weeks.map((w) => <div key={w.week} className="flex flex-1 flex-col items-center gap-1.5">
         <span className="flex h-6 items-end gap-[2px]">{Array.from({ length: MAX_LIGHTS }, (_, i) => <span key={i} className={cn("w-1 rounded-full", i < w.lights ? "h-full bg-lime" : "h-1.5 bg-white/15")} />)}</span>
         <span className={cn("text-[10px]", w.current ? "font-bold text-lime" : w.practiced ? "text-white/70" : "text-white/35")}>{w.current ? "สัปดาห์นี้" : thDate(w.start)}</span>
@@ -259,10 +259,12 @@ function CalendarHeat({ rows, now }: { rows: SessionRow[]; now: Date }) {
   rows.forEach((r) => { const k = isoDay(new Date(r.created_at)); perDay.set(k, (perDay.get(k) ?? 0) + 1); });
   const count = (d: Date) => perDay.get(isoDay(d)) ?? 0;
   const cells = Array.from({ length: weeks }, (_, w) => Array.from({ length: 7 }, (_, d) => { const x = new Date(start); x.setDate(start.getDate() + w * 7 + d); return x; }));
+  const past = cells.flat().filter((d) => d <= now);
+  const days = past.filter((d) => count(d) > 0).length, total = past.reduce((s, d) => s + count(d), 0);
   return <section className="card p-6 lg:col-span-7">
     <div className="mb-4 flex items-center justify-between"><p className="flex items-center gap-2 font-bold"><CalendarDays className="size-5 text-brand" />ปฏิทินการซ้อม</p><span className="text-xs text-faint">{weeks} สัปดาห์ล่าสุด · นับรอบที่ส่งซ้อม</span></div>
     <div className="overflow-x-auto pb-1">
-      <div className="flex min-w-max gap-1.5">
+      <div className="flex min-w-max gap-1.5" role="img" aria-label={`ปฏิทินการซ้อม ${weeks} สัปดาห์ล่าสุด: ซ้อม ${days} วัน รวม ${total} รอบ`}>
         {cells.map((col, w) => <div key={w} className="flex flex-col gap-1.5">
           {col.map((d) => { const n = count(d), future = d > now;
             return <motion.div key={d.toISOString()} title={`${thDate(d.toISOString(), { day: "numeric", month: "short" })}: ${n} รอบ`}
@@ -285,7 +287,8 @@ function TrendBoard({ rows }: { rows: SessionRow[] }) {
   const chron = all.filter((r) => compatibleRubric(r.rubric_version, newest?.rubric_version ?? null)).slice(-8);
   const mixed = new Set(chron.map((r) => r.rubric_version)).size > 1;
   const left = all.length - chron.length;
-  const data = chron.map((r) => ({ name: thDate(r.created_at), ...r.levels }));
+  // two rounds on the same day are told apart by the time
+  const runLabel = (r: SessionRow) => chron.some((o) => o !== r && isoDay(new Date(o.created_at)) === isoDay(new Date(r.created_at))) ? `${thDate(r.created_at)} ${thTime(r.created_at)}` : thDate(r.created_at);
   return <section data-tour="trend" aria-label="แนวโน้มผลการฝึกซ้อมข้ามรอบ" className="card p-6 lg:col-span-8">
     <SectionTitle eyebrow="แนวโน้มผลการฝึกซ้อมข้ามรอบ" title="ระดับรายเกณฑ์ที่ระบบวัดได้" className="mb-4">
       <div className="flex rounded-full bg-surface p-1">
@@ -297,20 +300,8 @@ function TrendBoard({ rows }: { rows: SessionRow[] }) {
       {CODES.map((c) => { const on = pick === c;
         return <button key={c} type="button" aria-pressed={on} onClick={() => setPick(on ? null : c)} className={cn("min-h-8 rounded-full px-3 py-1 text-xs font-semibold transition-colors", on ? "bg-brand text-white" : "bg-surface text-muted hover:bg-brand-50 hover:text-brand")}>{SHORT_NAME[c]}</button>; })}
     </div>
-    {view === "chart" ? <div className="h-64">
-      <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 10, right: 12, left: -24, bottom: 0 }}>
-          <CartesianGrid stroke="var(--color-line)" strokeDasharray="3 6" vertical={false} />
-          <XAxis dataKey="name" tick={{ fontSize: 11, fill: "var(--color-faint)" }} axisLine={false} tickLine={false} dy={6} />
-          <YAxis domain={[1, 4]} ticks={[1, 2, 3, 4]} tick={{ fontSize: 11, fill: "var(--color-faint)" }} axisLine={false} tickLine={false} />
-          <Tooltip cursor={{ stroke: "var(--color-brand-200)" }} contentStyle={{ border: "none", borderRadius: 12, boxShadow: "var(--shadow-lift)", fontFamily: "Prompt", fontSize: 12 }}
-            formatter={(v, n) => [v == null ? "วิเคราะห์ไม่ได้" : `ระดับ ${v}`, SHORT_NAME[n as CriterionCode]]} />
-          {CODES.map((c) => { const on = pick === c;
-            return <Line key={c} type="linear" dataKey={c} stroke={on ? "var(--color-brand)" : "var(--color-brand-200)"} strokeWidth={on ? 3 : 1.5} strokeOpacity={pick == null || on ? 1 : 0.35}
-              dot={on ? { r: 4.5, stroke: "white", strokeWidth: 2, fill: "var(--color-brand)" } : false} activeDot={on ? { r: 6 } : false} connectNulls={false} isAnimationActive animationDuration={900} />; })}
-        </LineChart>
-      </ResponsiveContainer>
-    </div> : <TrendTable runs={chron} />}
+    {view === "chart" ? <TrendLines runs={chron.map((r) => ({ key: r.session_id, label: runLabel(r), levels: r.levels ?? {} }))} pick={pick} />
+      : <TrendTable runs={chron} label={runLabel} />}
     {chron.length < 2 && <p className="mt-3 text-sm text-muted">ซ้อมอีกอย่างน้อย 1 รอบเพื่อเห็นเส้นแนวโน้ม</p>}
     <p className="mt-3 text-xs text-faint">ระดับที่ระบบวัดได้ในแต่ละรอบ ไม่ใช่หลักฐานว่าทักษะเพิ่มขึ้น · เส้นขาด = รอบนั้นวิเคราะห์เกณฑ์นี้ไม่ได้</p>
     {mixed && <p className="mt-1 text-xs text-faint" data-rubric-note>{MIXED_RUBRIC_NOTE}</p>}
@@ -318,10 +309,10 @@ function TrendBoard({ rows }: { rows: SessionRow[] }) {
   </section>;
 }
 
-function TrendTable({ runs }: { runs: SessionRow[] }) {
+function TrendTable({ runs, label }: { runs: SessionRow[]; label: (r: SessionRow) => string }) {
   return <div className="overflow-x-auto">
     <table className="w-full min-w-[600px] text-sm" aria-label="ระดับรายเกณฑ์แต่ละรอบ">
-      <thead><tr className="text-left text-xs text-faint"><th scope="col" className="py-2 pr-3 font-medium">เกณฑ์</th>{runs.map((r) => <th scope="col" key={r.session_id} className="px-1 py-2 text-center font-medium">{thDate(r.created_at)}</th>)}</tr></thead>
+      <thead><tr className="text-left text-xs text-faint"><th scope="col" className="py-2 pr-3 font-medium">เกณฑ์</th>{runs.map((r) => <th scope="col" key={r.session_id} className="px-1 py-2 text-center font-medium">{label(r)}</th>)}</tr></thead>
       <tbody>{CODES.map((c) => <tr key={c} className="border-t border-line">
         <th scope="row" className="py-2 pr-3 text-left font-medium">{c} {SHORT_NAME[c]}</th>
         {runs.map((r, i) => { const v = r.levels?.[c] ?? null, before = i ? runs[i - 1].levels?.[c] ?? null : null;
@@ -338,7 +329,8 @@ function HistoryList({ rows }: { rows: SessionRow[] }) {
     <SectionTitle eyebrow="ประวัติการซ้อม" title={`ส่งซ้อมแล้ว ${rows.filter(countsAsPractice).length} รอบ`} className="mb-3">
       <Button asChild size="sm" variant="soft"><Link to={PATH.compare()}><ArrowLeftRight />เทียบ 2 รอบ</Link></Button>
     </SectionTitle>
-    <div className="hidden grid-cols-[9rem_1fr_12rem_1.5rem] gap-4 px-3 pb-2 text-xs text-faint md:grid"><span>วันที่</span><span>ระดับ 8 เกณฑ์</span><span>เทียบรอบก่อน</span><span /></div>
+    <div className="hidden grid-cols-[9rem_1fr_12rem_1.5rem] gap-4 px-3 pb-2 text-xs text-faint md:grid"><span>วันที่</span><CodeRow /><span>เทียบรอบก่อน</span><span /></div>
+    {rows.some((r) => r.status === "done") && <div className="px-3 pb-2 text-xs text-faint md:hidden"><CodeRow /></div>}
     <ul className="divide-y divide-line">
       {rows.map((r, i) => { const prev = previousRun(rows, r.session_id, r.rubric_version); const n = r.levels && prev?.levels ? countUp(prev, r) : 0;
         const to = PATH.round(r.session_id, r.status);
@@ -348,8 +340,9 @@ function HistoryList({ rows }: { rows: SessionRow[] }) {
               <p className="font-semibold">{thDate(r.created_at, { day: "numeric", month: "short", year: "2-digit" })}</p>
               <p className="flex items-center gap-1 text-xs text-muted"><Clock3 className="size-3.5" />{r.duration_s ? fmtDuration(r.duration_s) : "ยังไม่มีคลิป"} · {r.topics_count} หัวข้อ</p>
             </div>
-            {r.levels && r.status === "done" ? <div className="flex items-center gap-1" aria-label="ระดับ 8 เกณฑ์">
-              {CODES.map((c) => <LevelCell key={c} v={r.levels![c] ?? null} className="h-7 min-w-7 flex-1" />)}
+            {r.levels && r.status === "done" ? <div className="flex items-center gap-0.5 sm:gap-1" role="img"
+              aria-label={"ระดับ 8 เกณฑ์: " + CODES.map((c) => `${SHORT_NAME[c]} ${r.levels![c] ?? "วิเคราะห์ไม่ได้"}`).join(", ")}>
+              {CODES.map((c) => <LevelCell key={c} v={r.levels![c] ?? null} className="h-7 min-w-6 flex-1 sm:min-w-7" />)}
             </div> : <div><Chip tone={r.status === "failed" ? "line" : "soft"}>{(r.status === "queued" || r.status === "processing") && <Loader2 className="animate-spin" />}{STATUS[r.status]}{r.status === "created" ? " · ทำต่อ" : ""}</Chip></div>}
             <div>{n > 0 && <Chip tone="lime"><ArrowUp />ดีขึ้นจากรอบก่อน {n} เกณฑ์</Chip>}</div>
             <ChevronRight className="hidden size-5 text-faint transition-transform group-hover:translate-x-1 group-hover:text-brand md:block" />
@@ -357,7 +350,13 @@ function HistoryList({ rows }: { rows: SessionRow[] }) {
         </motion.li>; })}
     </ul>
     <p className="mt-3 px-3 text-xs text-faint">"ดีขึ้นจากรอบก่อน" = ระดับที่ระบบวัดได้สูงกว่ารอบก่อน ไม่ใช่หลักฐานว่าทักษะเพิ่มขึ้น</p>
+    <p className="mt-1 px-3 text-xs text-faint">{CODES.map((c) => `${c} ${SHORT_NAME[c]}`).join(" · ")}</p>
   </section>;
+}
+
+/** The criterion codes over the level squares of each history row (same widths and gaps as the squares). */
+function CodeRow() {
+  return <span aria-hidden className="flex gap-0.5 sm:gap-1">{CODES.map((c) => <span key={c} className="min-w-6 flex-1 text-center sm:min-w-7">{c}</span>)}</span>;
 }
 
 function countUp(prev: SessionRow, row: SessionRow) {

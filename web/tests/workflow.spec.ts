@@ -362,8 +362,16 @@ test("two finished rounds show the trend and a comparison badge on every card", 
   await page.goto("/");
   const trend = page.getByRole("region", { name: "แนวโน้มผลการฝึกซ้อมข้ามรอบ" });
   await expect(trend).toBeVisible();
+  // the chart is plain SVG with a text alternative for the picked criterion (S3 by default)
+  await expect(trend.getByRole("img", { name: /^กราฟเส้นระดับรายเกณฑ์ \d+ รอบล่าสุด · เสียงเติม: / })).toBeVisible();
+  await expect(trend.locator(`[data-trend-dot="S3"][data-session="${second}"]`)).toHaveCount(1);
+  // history squares say which criterion each one is
+  await expect(page.locator(`#history [data-session="${second}"]`).getByRole("img", { name: /^ระดับ 8 เกณฑ์: ลำดับหัวข้อ \d, ความครอบคลุม/ })).toBeVisible();
+  await expect(page.locator("#history")).toContainText("C1 ลำดับหัวข้อ");
+  await expect(page.getByRole("img", { name: /^ปฏิทินการซ้อม 20 สัปดาห์ล่าสุด: ซ้อม \d+ วัน/ })).toBeVisible();
   await trend.getByRole("button", { name: "ตาราง" }).click();
   await expect(trend.getByRole("table").getByRole("row")).toHaveCount(9);   // header + 8 criteria
+  await expect(trend.getByRole("columnheader").nth(1)).toHaveText(/\d{1,2}:\d{2}/);   // same-day rounds show the time
   await openResult(page, second);
   await expect(card(page, "S2").locator("[data-delta]")).toHaveText("คงที่");
   await expect(page.locator("[data-criterion] [data-delta]")).toHaveCount(8);

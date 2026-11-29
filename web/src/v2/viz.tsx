@@ -127,6 +127,45 @@ export function Radar({ criteria, previous, size = 320, showLabels = true, class
   </svg>;
 }
 
+/* ---------- Trend lines (home page) ---------- */
+
+type TrendRun = { key: string; label: string; levels: Partial<Record<CriterionCode, number | null>> };
+
+/** Levels 1–4 of each criterion across rounds (oldest left). The picked criterion is drawn strong with dots; a round
+    that could not analyse it breaks the line (never a drop to a low level). Plain SVG, no chart library, no motion. */
+export function TrendLines({ runs, pick }: { runs: TrendRun[]; pick: CriterionCode | null }) {
+  const n = runs.length;
+  const x = (i: number) => ((i + 0.5) / Math.max(1, n)) * 100;
+  const y = (level: number) => ((4 - level) / 3) * 100;
+  // one polyline per unbroken stretch of levels
+  const segments = (code: CriterionCode) => {
+    const out: string[][] = [[]];
+    runs.forEach((r, i) => { const v = r.levels[code]; if (v == null) out.push([]); else out[out.length - 1].push(`${x(i)},${y(v)}`); });
+    return out.filter((s) => s.length > 0);
+  };
+  const said = pick ? ` · ${SHORT_NAME[pick]}: ` + runs.map((r) => `${r.label} ${r.levels[pick] == null ? "วิเคราะห์ไม่ได้" : `ระดับ ${r.levels[pick]}`}`).join(", ") : "";
+  return <div role="img" aria-label={`กราฟเส้นระดับรายเกณฑ์ ${n} รอบล่าสุด${said}`} className="grid grid-cols-[1.25rem_1fr] gap-x-2">
+    <div aria-hidden className="relative h-64 text-[11px] text-faint">
+      {[4, 3, 2, 1].map((l) => <span key={l} className="absolute right-0 -translate-y-1/2 tabular-nums" style={{ top: `calc(0.5rem + (100% - 1rem) * ${y(l) / 100})` }}>{l}</span>)}
+    </div>
+    <div className="relative h-64">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-x-0 top-2 h-[calc(100%-1rem)] w-full overflow-visible" aria-hidden>
+        {[1, 2, 3, 4].map((l) => <line key={l} x1="0" x2="100" y1={y(l)} y2={y(l)} stroke="var(--color-line)" strokeDasharray="3 6" vectorEffect="non-scaling-stroke" />)}
+        {ORDER.filter((c) => c !== pick).map((c) => segments(c).map((s, k) => <polyline key={`${c}-${k}`} points={s.join(" ")} fill="none" stroke="var(--color-brand-200)"
+          strokeWidth={1.5} strokeOpacity={pick ? 0.35 : 1} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />))}
+        {pick && segments(pick).map((s, k) => <polyline key={`p-${k}`} points={s.join(" ")} fill="none" stroke="var(--color-brand)" strokeWidth={3} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />)}
+      </svg>
+      {pick && runs.map((r, i) => { const v = r.levels[pick]; if (v == null) return null;
+        return <span key={r.key} data-trend-dot={pick} data-session={r.key} title={`${r.label}: ระดับ ${v}`}
+          className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand ring-2 ring-white"
+          style={{ left: `${x(i)}%`, top: `calc(0.5rem + (100% - 1rem) * ${y(v) / 100})` }} />; })}
+    </div>
+    <div aria-hidden className="col-start-2 mt-1.5 grid text-center text-[11px] text-faint" style={{ gridTemplateColumns: `repeat(${Math.max(1, n)}, minmax(0, 1fr))` }}>
+      {runs.map((r, i) => <span key={r.key} className={cn("truncate px-0.5", n > 4 && i % 2 === 1 && "max-sm:invisible")}>{r.label}</span>)}
+    </div>
+  </div>;
+}
+
 /* ---------- Per-criterion mini charts ---------- */
 
 /** T1: deviation from the target on a −30%…+30% arc. The level-4/3 zones come from config (`bands`, via

@@ -4,12 +4,11 @@ import { api } from "./api";
 import type { DraftTopic, SessionInfo } from "./contract";
 import { topicProblems } from "./topicProblems";
 import { TEMPLATES, type PresentationTemplate } from "./templates";
-
-type Task = "start" | "pdf" | "confirm";
-
 import { MAX_TARGET_MIN } from "./presentation";
 
 export { MAX_TARGET_MIN };
+
+type Task = "start" | "pdf" | "confirm";
 
 export function useNewSession(initialMinutes = 15) {
   const navigate = useNavigate();
@@ -50,6 +49,19 @@ export function useNewSession(initialMinutes = 15) {
       if (signal.aborted) return;
       setSession(created);
       if (template && !topics) setTopics(template.topics.map((topic) => ({ ...topic })));
+    });
+  }
+
+  /** Carry on with a round that was set up but never sent: its target and saved topics come back, no new round. */
+  function resume(id: string) {
+    return run("start", async (signal) => {
+      const info = await api.session(id, signal);
+      if (signal.aborted) return;
+      if (info.status !== "created") throw new Error("รอบนี้ส่งวิดีโอไปแล้ว เริ่มรอบใหม่ได้เลย");
+      setSession(info);
+      setMinutes(info.target_duration_s / 60);
+      const saved = info.confirmed_topics ?? info.suggested_topics;
+      setTopics(saved?.length ? saved.map((t) => ({ title: t.title, key_point: t.key_point ?? "" })) : null);
     });
   }
 
@@ -98,5 +110,5 @@ export function useNewSession(initialMinutes = 15) {
   }
 
   return { minutes, setMinutes, validTarget, session, topics, setTopics, draft, busy, error, problems, template,
-    start, readPdf, addManualTopics, applyTemplate, goToVideo };
+    start, resume, readPdf, addManualTopics, applyTemplate, goToVideo };
 }

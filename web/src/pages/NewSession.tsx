@@ -15,7 +15,7 @@ import { ConfirmDialog, StatusStepper, ErrorPanel, HelpTip, PRACTICE_STEPS, useT
 import { StageLightsMini } from "@/v2/StageLights";
 import { TopicEditor } from "@/v2/TopicEditor";
 import { PREF, writePref } from "@/v2/prefs";
-import { useShellData } from "@/v2/sessions";
+import { rehearsals, roundName, useSessions, useShellData } from "@/v2/sessions";
 import { PATH } from "@/v2/paths";
 import { TARGET_PRESETS, daysUntil, isoDay, practicePlan, presentDay, thDate } from "@/v2/time";
 
@@ -33,12 +33,15 @@ export default function NewSession() {
   const asked = Number(params.get("min"));
   const via = params.get("via") === "camera" || params.get("via") === "file" ? params.get("via") : null;
   const { minutes, setMinutes, validTarget, session, topics, setTopics, draft, busy, error, problems, template,
-    start, readPdf, addManualTopics, applyTemplate, goToVideo } = useNewSession(asked >= 1 && asked <= MAX_TARGET_MIN ? asked : 15);
+    start, resume, readPdf, addManualTopics, applyTemplate, goToVideo } = useNewSession(asked >= 1 && asked <= MAX_TARGET_MIN ? asked : 15);
   const topicsHeading = useRef<HTMLHeadingElement>(null);
   const pdfInput = useRef<HTMLInputElement>(null);
   const [pdfProblem, setPdfProblem] = useState<ReturnType<typeof checkPdf>>(null);
   const [skipping, setSkipping] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  // the newest round that was set up but not sent (the shell already loads this list: no extra request)
+  const { rows } = useSessions();
+  const unsent = useMemo(() => rehearsals(rows).find((r) => r.status === "created"), [rows]);
 
   useEffect(() => { if (session) topicsHeading.current?.focus(); }, [session]);
   const filled = topics?.filter((t) => t.title.trim()).length ?? 0;
@@ -73,6 +76,10 @@ export default function NewSession() {
           {!session && error && <ErrorPanel className="mt-3" what="สร้างรอบซ้อมไม่สำเร็จ" why={error} todo="ลองกดอีกครั้ง" />}
           {!session && <Button type="submit" size="lg" className="mt-4 w-full sm:w-auto" disabled={!!busy || !validTarget}>
             {busy === "start" ? <><Loader2 className="animate-spin" />กำลังสร้างรอบ…</> : <>ไปตั้งหัวข้อ <ArrowRight /></>}</Button>}
+          {!session && unsent && <div className="mt-3 flex flex-wrap items-center gap-x-2 text-sm text-muted" data-unsent>
+            <span>{roundName(unsent)} ตั้งค่าไว้แล้วแต่ยังไม่ได้ส่งวิดีโอ</span>
+            <button type="button" disabled={!!busy} onClick={() => void resume(unsent.session_id)} className="min-h-11 font-semibold text-brand hover:underline disabled:opacity-50">ทำรอบนั้นต่อ</button>
+          </div>}
           {session && <p className="mt-3 flex items-center gap-1.5 text-xs text-muted"><CheckCircle2 className="size-4 text-brand" />สร้างรอบซ้อมแล้ว เปลี่ยนเวลาได้จนกว่าจะไปขั้นวิดีโอ</p>}
 
           {/* templates: time + draft topics, all editable */}
