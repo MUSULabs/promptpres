@@ -79,11 +79,37 @@ test("the page reads goal, result, next step, then the detail grouped by the fou
   await expect(page.locator("[data-skill-group]")).toHaveCount(4);
   const codes = await page.locator("[data-criterion]").evaluateAll((els) => els.map((el) => el.getAttribute("data-criterion")));
   expect(codes).toEqual(["C1", "C2", "S1", "S2", "S3", "N1", "N2", "T1"]);
-  // the step nav jumps and marks where you are
+  // the step nav jumps, marks where you are, and moves keyboard focus into the step
   const nav = page.getByRole("navigation", { name: "ส่วนของหน้าผล" });
-  await nav.getByRole("link", { name: /ก้าวต่อไป/ }).click();
+  await nav.getByRole("link", { name: /ก้าวต่อไป/ }).press("Enter");
   await expect(nav.getByRole("link", { name: /ก้าวต่อไป/ })).toHaveAttribute("aria-current", "location");
+  await expect(page.locator("#step-next")).toBeFocused();
   await expect(page.getByRole("heading", { name: "ก้าวต่อไป" })).toBeInViewport();
+  // "เปิดข้อเสนอแนะรายเกณฑ์" lands with the cards' heading below the header and the sticky nav, not under them
+  await page.getByRole("link", { name: "เปิดข้อเสนอแนะรายเกณฑ์" }).click();
+  const navBottom = await nav.evaluate((el) => el.getBoundingClientRect().bottom);
+  const headTop = await page.getByRole("heading", { name: "เจาะลึกทีละเกณฑ์" }).evaluate((el) => el.getBoundingClientRect().top);
+  expect(headTop).toBeGreaterThanOrEqual(navBottom);
+});
+
+test("the time gauge turns to the measured time and names its zones; a card with nothing to draw uses its full width", async ({ page, request }) => {
+  const id = await finishedRound(request);
+  let target: number | null = 4;                                     // fixture speaks 3 s: 25% short of 4 s
+  await page.route(`**/api/sessions/${id}/result`, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), target_duration_s: target } });
+  });
+  await openResult(page, id);
+  const needle = card(page, "T1").locator("[data-angle]");
+  await needle.scrollIntoViewIfNeeded();
+  await expect(needle).toHaveAttribute("data-angle", "-75");
+  await expect(needle).toHaveAttribute("data-drawn", "-75", { timeout: 8_000 });   // the needle really moved there
+  await expect(card(page, "T1").locator("[data-gauge-legend]")).toContainText("ระดับ 4 จุดแข็ง");
+  await expect(card(page, "T1").locator("[data-card-body]")).toHaveAttribute("data-card-body", "viz");
+  // no target: nothing to draw, so the text side takes the whole card
+  target = null;
+  await page.reload();
+  await expect(card(page, "T1").locator("[data-card-body]")).toHaveAttribute("data-card-body", "text");
 });
 
 test("the first thing to fix is a spotlight with its evidence across the clip", async ({ page, request }) => {

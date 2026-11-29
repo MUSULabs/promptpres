@@ -76,8 +76,8 @@ export async function onlyDone(page: Page, ...keep: string[]) {
       const response = await route.fetch();
       await route.fulfill({ response, json: keepDone(await response.json(), keep) });
     } catch (error) {
-      // the page refreshes its round list; a refresh still in flight when the test ends is not a failure
-      if (!String(error).includes("Test ended") && !String(error).includes("closed")) throw error;
+      // the page refreshes its round list; a refresh still in flight when the test ends or the page reloads is not a failure
+      if (!/Test ended|closed|disposed/.test(String(error))) throw error;   // also a reload mid-refresh
     }
   });
 }

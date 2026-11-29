@@ -28,7 +28,9 @@ export function SpokenHeadline({ open, className }: { open: boolean; className?:
     const el = root.current; if (!el || still) return;
     const ctx = gsap.context(() => {
       // the clip reaches past the line box: Thai marks above and below the line (ขึ้น, ให้, ก่อน) must never be cut off
-      const hidden = { clipPath: "inset(-0.45em 100% -0.35em -0.1em)" }, shown = { clipPath: "inset(-0.45em -0.1em -0.35em -0.1em)" };
+      // each edge keeps one unit in both states: GSAP would otherwise convert % to px against a parent with no height
+      // and start the "typing" already open
+      const hidden = { clipPath: "inset(-0.45em 100% -0.35em -0.1em)" }, shown = { clipPath: "inset(-0.45em 0% -0.35em -0.1em)" };
       gsap.set(".sh-word", hidden);
       gsap.set(".sh-filler", { ...hidden, opacity: 1, scale: 1 });
       gsap.set(".sh-strike", { scaleX: 0 });

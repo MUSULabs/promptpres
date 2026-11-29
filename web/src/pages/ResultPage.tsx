@@ -180,7 +180,7 @@ function ResultView({ result, data }: { result: Result; data: ReturnType<typeof 
       <Outcome result={result} onPick={pick} />
       <NextStep result={result} seek={seek} onOpen={pick} />
       <Cards result={result} active={active} setActive={setActive} seek={seek} />
-      <div ref={studio} id="evidence" className="scroll-mt-36"><EvidenceStudio result={result} player={player} /></div>
+      <div ref={studio} id="evidence" tabIndex={-1} className="scroll-mt-36 outline-none"><EvidenceStudio result={result} player={player} /></div>
     </div>
     <AnimatePresence>{back && studioSeen && <motion.div key="back" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       className="fixed bottom-[84px] right-4 z-40 lg:bottom-6 lg:right-6">
@@ -332,22 +332,29 @@ function StepNav() {
   const [on, setOn] = useState(STEPS[0].id);
   useEffect(() => {
     const els = STEPS.map((s) => document.getElementById(s.id)).filter((e): e is HTMLElement => !!e);
+    // keep every section that is in the band and mark the first in page order (the callback only lists changes)
+    const inBand = new Set<string>();
     const io = new IntersectionObserver((entries) => {
-      const hit = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-      if (hit) setOn(hit.target.id);
-    }, { rootMargin: "-25% 0px -65% 0px" });
+      for (const e of entries) { if (e.isIntersecting) inBand.add(e.target.id); else inBand.delete(e.target.id); }
+      const top = STEPS.find((s) => inBand.has(s.id));
+      if (top) setOn(top.id);
+    }, { rootMargin: "-20% 0px -60% 0px" });
     els.forEach((e) => io.observe(e));
     return () => io.disconnect();
   }, []);
+  const list = useRef<HTMLOListElement>(null);
+  // on a phone the marked step may sit outside the nav's own sideways scroll: bring it in
+  useEffect(() => { list.current?.querySelector('[aria-current="location"]')?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [on]);
   const go = (e: React.MouseEvent, id: string) => {
     e.preventDefault();
     const el = document.getElementById(id);
     el?.scrollIntoView({ block: "start" });
-    history.replaceState(null, "", `#${id}`);
+    el?.focus({ preventScroll: true });                       // keyboard users carry on inside the step, not in the nav
+    history.replaceState(window.history.state, "", `#${id}`); // keep the router's own history state
     setOn(id);
   };
-  return <nav aria-label="ส่วนของหน้าผล" className="sticky top-16 z-10 -mx-4 mb-8 overflow-x-auto [scrollbar-width:none] bg-surface/90 px-4 py-2 backdrop-blur-md sm:-mx-6 sm:px-6 lg:top-20 lg:mx-0 lg:px-0">
-    <ol className="flex w-max gap-1 rounded-full bg-white p-1 shadow-card">
+  return <nav aria-label="ส่วนของหน้าผล" className="sticky top-16 z-10 -mx-4 mb-8 overflow-x-auto [contain:inline-size] [scrollbar-width:none] bg-surface/90 px-4 py-2 backdrop-blur-md sm:-mx-6 sm:px-6 lg:top-20 lg:-mx-8 lg:px-8">
+    <ol ref={list} className="flex w-max gap-1 rounded-full bg-white p-1 shadow-card">
       {STEPS.map((s) => { const cur = on === s.id;
         return <li key={s.id}><a href={`#${s.id}`} onClick={(e) => go(e, s.id)} aria-current={cur ? "location" : undefined}
           className={cn("flex min-h-9 items-center gap-2 rounded-full px-3 text-xs font-semibold transition-colors", cur ? "bg-navy text-white" : "text-muted hover:bg-surface hover:text-ink")}>
@@ -380,7 +387,7 @@ function Goal({ result }: { result: Result }) {
     { key: "speech", label: "พูดจริง", value: t1?.values.speech_span_s, Icon: Mic },
     { key: "clip", label: "ความยาวคลิป", value: result.duration_s, Icon: Clapperboard },
   ];
-  return <section id="step-goal" aria-labelledby="step-goal-h" className="scroll-mt-36">
+  return <section id="step-goal" tabIndex={-1} aria-labelledby="step-goal-h" className="scroll-mt-36 outline-none">
     <StepHead n={1} id="step-goal-h" title="เป้าหมายรอบนี้" sub="สิ่งที่ตั้งไว้ก่อนซ้อม ระบบใช้เทียบกับสิ่งที่พูดจริง: หัวข้อสำหรับเกณฑ์เนื้อหา เวลาเป้าหมายสำหรับเกณฑ์เวลา" />
     <div className="card grid grid-cols-1 gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       <div>
@@ -430,7 +437,7 @@ function Outcome({ result, onPick }: { result: Result; onPick: (c: CriterionCode
   // up / same / down always show (stable while the round list loads), the other two only when they hold a criterion
   const keys = (["up", "same", "down", "na", "none"] as const).filter((k) => k === "up" || k === "same" || k === "down" || counts[k] > 0);
   const perLevel = (l: number) => result.criteria.filter((c) => c.status === "ok" && c.level === l).length;
-  return <section id="step-result" aria-labelledby="step-result-h" className="scroll-mt-36">
+  return <section id="step-result" tabIndex={-1} aria-labelledby="step-result-h" className="scroll-mt-36 outline-none">
     <StepHead n={2} id="step-result-h" title="ผลที่ได้" sub="ระดับ 1–4 ของแต่ละเกณฑ์ ระบบคิดจากค่าที่วัดได้ตามเกณฑ์ที่กำหนดไว้แน่นอน AI ไม่ได้เป็นผู้ให้ระดับ" />
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-[400px_minmax(0,1fr)]">
       <div className="card flex flex-col p-5">
@@ -463,14 +470,13 @@ function Outcome({ result, onPick }: { result: Result; onPick: (c: CriterionCode
     </div>
     <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl bg-white px-5 py-4 shadow-card" data-compare>
       <p className="text-sm font-semibold">{prevRow ? `เทียบกับรอบ ${thDate(prevRow.created_at)}` : "เทียบกับรอบก่อน"}</p>
-      <dl className="flex flex-wrap gap-2">
+      <ul className="flex flex-wrap gap-2" aria-label="จำนวนเกณฑ์เมื่อเทียบกับรอบก่อน">
         {keys.map((k) => { const b = BOX[k];
-          return <div key={k} data-box={k} className={cn("flex items-center gap-1.5 rounded-full py-1 pl-3 pr-1.5 text-xs font-semibold", b.cls)}>
-            <dt className="flex items-center gap-1"><b.Icon aria-hidden className="size-3.5" />{b.label}</dt>
-            <dd className="tabular-nums">{counts[k]} เกณฑ์</dd>
+          return <li key={k} data-box={k} className={cn("flex items-center gap-1.5 rounded-full py-1 pl-3 pr-1.5 text-xs font-semibold", b.cls)}>
+            <b.Icon aria-hidden className="size-3.5" />{b.label} <span className="tabular-nums">{counts[k]} เกณฑ์</span>
             <HelpTip label={`ความหมายของคำว่า ${b.label}`} href={`${PATH.how}#levels`}>{TERM[b.label]}</HelpTip>
-          </div>; })}
-      </dl>
+          </li>; })}
+      </ul>
       <p className="w-full text-xs text-muted">{prevRow ? "ใช้เกณฑ์รุ่นที่เทียบกันได้" : "ยังไม่มีรอบก่อนที่ใช้เกณฑ์รุ่นที่เทียบกันได้"} · ระดับที่ระบบวัดได้ ไม่ใช่หลักฐานว่าทักษะเพิ่มขึ้น</p>
       {prevRow && prevRow.rubric_version !== result.versions.rubric && <p className="w-full text-xs text-muted" data-rubric-note>{MIXED_RUBRIC_NOTE}</p>}
     </div>
@@ -707,11 +713,11 @@ function NextStep({ result, seek, onOpen }: { result: Result; seek: Seek; onOpen
   const strong: BoardItem[] = coach ? items.filter((i) => i.kind === "strength").map((i) => ({ code: i.code, text: i.text }))
     : result.criteria.filter((c) => c.status === "ok" && c.level === 4).map((c) => ({ code: c.code, text: null }));
   const toCards = (e: React.MouseEvent) => {
-    e.preventDefault(); history.replaceState(null, "", "#result-criteria");
+    e.preventDefault(); history.replaceState(window.history.state, "", "#result-criteria");
     const h = document.getElementById("result-criteria"); h?.scrollIntoView({ block: "start" }); h?.focus({ preventScroll: true });
   };
   const [first, ...rest] = fix.slice(0, BOARD_ROWS);
-  return <section id="step-next" aria-labelledby="step-next-h" className="scroll-mt-36">
+  return <section id="step-next" tabIndex={-1} aria-labelledby="step-next-h" className="scroll-mt-36 outline-none">
     <StepHead n={3} id="step-next-h" title="ก้าวต่อไป"
       sub={coach ? "โค้ช AI เลือกเรื่องที่ควรปรับและแผนรอบหน้าจากการ์ดรายเกณฑ์ ทุกเวลาที่อ้างผ่านการตรวจกับหลักฐานแล้ว และโค้ชไม่เปลี่ยนระดับ" : "เรียงจากระดับที่ระบบวัด เริ่มจากเกณฑ์ที่ระดับต่ำที่สุด"} />
     <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
@@ -768,7 +774,7 @@ function Spotlight({ item, result, seek, onOpen }: { item: BoardItem; result: Re
         </div>}
         {item.text && <p className="mt-5 text-base font-medium leading-relaxed sm:text-lg"><CoachLine text={item.text} seek={seek} dark /></p>}
         {c && c.evidence.length > 0 && <div className="mt-5">
-          <p className="mb-1.5 flex justify-between text-[11px] text-white/55"><span>หลักฐาน {c.evidence.length} จุดตลอดคลิป</span><span className="tabular-nums">{fmtDuration(clipLength(result))}</span></p>
+          <p className="mb-1.5 flex justify-between text-[11px] text-white/55"><span>หลักฐาน {c.evidence.length} จุดตลอดคลิป</span>{result.duration_s != null && <span className="tabular-nums">ความยาวคลิป {fmtDuration(result.duration_s)}</span>}</p>
           <MomentStrip evidence={c.evidence} duration={clipLength(result)} color="var(--color-lime)" className="bg-white/10" onSeek={seek ?? undefined} />
         </div>}
         {c && <div className="mt-5 flex flex-wrap gap-2">
@@ -861,8 +867,8 @@ function Plan({ result, seek }: { result: Result; seek: Seek }) {
 function Cards({ result, active, setActive, seek }: {
   result: Result; active: CriterionCode | null; setActive: (c: CriterionCode | null) => void; seek: Seek;
 }) {
-  return <section id="result-criteria-section" className="scroll-mt-36">
-    <h2 id="result-criteria" tabIndex={-1} className="sr-only">ผลรายเกณฑ์</h2>
+  return <section id="result-criteria-section" tabIndex={-1} className="scroll-mt-36 outline-none">
+    <h2 id="result-criteria" tabIndex={-1} className="sr-only scroll-mt-36">ผลรายเกณฑ์</h2>
     <SectionTitle eyebrow="รายละเอียด" title="เจาะลึกทีละเกณฑ์">
       <p className="max-w-md text-xs text-muted">จัดตาม 4 ด้าน กดการ์ดเพื่อดูค่าที่วัดได้ ค่าที่ใช้คิดระดับ และหลักฐานทุกจุด</p>
     </SectionTitle>
@@ -889,10 +895,10 @@ function CriterionCard({ c, result, open, toggle, seek }: { c: Criterion; result
   const na = c.status !== "ok";
   const tone = levelTone(c.level);
   const key = meta?.scored_values.find((k) => c.values[k] != null);
-  const viz = na ? null : <CardViz c={c} result={result} seek={seek} />;
+  const viz = na ? null : cardViz(c, result, seek, all);
   const advice = c.feedback_id ? fb[c.feedback_id] : undefined;
   return <motion.article id={`card-${c.code}`} layout="position" data-criterion={c.code} data-level={c.level ?? "na"}
-    className={cn("scroll-mt-36 overflow-hidden rounded-panel", na ? "border-[1.5px] border-dashed border-faint bg-white/60" : "bg-white shadow-card", open && "ring-2 ring-brand md:col-span-2")}>
+    className={cn("@container scroll-mt-36 overflow-hidden rounded-panel", na ? "border-[1.5px] border-dashed border-faint bg-white/60" : "bg-white shadow-card", open && "ring-2 ring-brand md:col-span-2")}>
     {tone && <div aria-hidden data-stripe className={cn("h-1", c.level === 4 && "bg-level-4-gradient")} style={c.level === 4 ? undefined : { background: tone.solid }} />}
     <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full items-center gap-4 p-5 text-left transition-colors hover:bg-surface/50">
       <LevelBadge level={c.level} className="size-12 rounded-xl text-xl" />
@@ -903,7 +909,7 @@ function CriterionCard({ c, result, open, toggle, seek }: { c: Criterion; result
       <ChevronDown aria-hidden className={cn("size-5 shrink-0 text-faint transition-transform", open && "rotate-180 text-brand")} />
     </button>
     {na ? <div className="mx-5 mb-5 flex gap-3 rounded-xl bg-surface p-3 text-sm text-muted"><Info className="mt-0.5 size-4 shrink-0" /><span>{c.reason ?? "ระบบมีข้อมูลไม่พอจะวัดเกณฑ์นี้ในรอบนี้"}</span></div>
-      : <div className={cn("grid grid-cols-1 gap-5 px-5 pb-5", viz && "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-center")}>
+      : <div className={cn("grid grid-cols-1 gap-5 px-5 pb-5", viz && "@lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @lg:items-center")} data-card-body={viz ? "viz" : "text"}>
         {viz && <div className="min-w-0">{viz}</div>}
         <div className="min-w-0 space-y-3">
           <LevelMeter level={c.level} />
@@ -971,8 +977,9 @@ function Val({ k, v, strong }: { k: string; v: number; strong?: boolean }) {
 /** A measured value for a sentence: a dash when it is missing, never "null". */
 const num = (v: number | null | undefined) => (v == null ? "–" : String(v));
 
-function CardViz({ c, result, seek }: { c: Criterion; result: Result; seek: Seek }): ReactNode {
-  const { meta } = useR();
+/** The criterion's picture, or null when there is nothing to draw (no topics, config not loaded, no target).
+    A plain function, not a component, so the card can tell "nothing" apart and give the text the full width. */
+function cardViz(c: Criterion, result: Result, seek: Seek, meta: CriteriaMeta): ReactNode {
   const d = clipLength(result);
   switch (c.code) {
     case "C1": return result.topics.length ? <OrderFlow topics={result.topics} /> : null;

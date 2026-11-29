@@ -218,11 +218,11 @@ export function TimeGauge({ span, target, bands, className }: { span: number; ta
     <svg ref={ref} viewBox="0 -8 200 128" className="w-full overflow-visible" role="img"
       aria-label={`เวลาพูด ${fmtDuration(span)} เป้าหมาย ${fmtDuration(target)} ${dev >= 0 ? "ยาวกว่า" : "สั้นกว่า"}เป้าหมาย ${Math.abs(dev).toFixed(1)}%`}>
       <path d={arc(-90, 90)} fill="none" stroke="var(--color-brand-50)" strokeWidth={16} />
-      {bands && <path d={arc(-deg(bands.l3), deg(bands.l3))} fill="none" stroke="var(--color-level-3-soft)" strokeWidth={16} data-band="3" />}
+      {bands && <path d={arc(-deg(bands.l3), deg(bands.l3))} fill="none" stroke="color-mix(in srgb, var(--color-level-3) 32%, white)" strokeWidth={16} data-band="3" />}
       {bands && <path d={arc(-deg(bands.l4), deg(bands.l4))} fill="none" stroke="var(--color-level-4)" strokeWidth={16} data-band="4" />}
       <line x1={tx1} y1={ty1} x2={tx2} y2={ty2} stroke="var(--color-navy)" strokeWidth={2} strokeLinecap="round" />
       <text x={100} y={-1} className="fill-ink text-[10px] font-semibold" textAnchor="middle">เป้าหมาย {fmtDuration(target)}</text>
-      <g transform={`rotate(${a} 100 100)`} data-angle={Math.round(angle)}>
+      <g transform={`rotate(${a} 100 100)`} data-angle={Math.round(angle)} data-drawn={Math.round(a)}>
         <line x1={100} y1={100} x2={100} y2={36} stroke="var(--color-navy)" strokeWidth={4} strokeLinecap="round" />
       </g>
       <circle cx={100} cy={100} r={7} fill="var(--color-navy)" />
@@ -231,6 +231,11 @@ export function TimeGauge({ span, target, bands, className }: { span: number; ta
       <text x={180} y={117} className="fill-muted text-[10px]" textAnchor="middle">ยาวไป</text>
     </svg>
     <p className="mt-1 text-center text-sm"><b className="text-lg tabular-nums">{fmtDuration(span)}</b> <span className="text-muted tabular-nums">({dev >= 0 ? "+" : ""}{dev.toFixed(1)}%)</span></p>
+    {/* the zones are level colours, so they carry their level words too (never colour alone) */}
+    {bands && <p className="mt-1.5 flex flex-wrap justify-center gap-x-3 gap-y-1 text-[11px] text-muted" data-gauge-legend>
+      <span className="flex items-center gap-1"><span className="h-2 w-3 rounded-sm" style={{ background: "var(--color-level-4)" }} />ระดับ 4 {LEVEL_TONE[4].word}</span>
+      <span className="flex items-center gap-1"><span className="h-2 w-3 rounded-sm" style={{ background: "color-mix(in srgb, var(--color-level-3) 32%, white)" }} />ระดับ 3 {LEVEL_TONE[3].word}</span>
+    </p>}
   </div>;
 }
 

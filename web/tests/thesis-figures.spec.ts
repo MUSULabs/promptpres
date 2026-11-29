@@ -47,6 +47,7 @@ test("thesis chapter 4 screenshots", async ({ page, request }) => {
   await page.setViewportSize({ width: 1280, height });
   await shot("ch4_06_result_full.png");
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.evaluate(() => window.scrollTo(0, 0));
+  // the overview figure (ภาพที่ 4-5) needs the radar and the coach: since the 3-step layout they sit in steps 2-3
+  await page.locator("#step-result").evaluate((el) => el.scrollIntoView({ block: "start" }));
   await shot("ch4_05_result_top.png", false);
 });
