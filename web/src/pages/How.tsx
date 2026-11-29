@@ -10,7 +10,7 @@ import { Button } from "@/v2/ui";
 import { CRITERION_NAME, SKILLS } from "@/presentation";
 import { SKILL_STYLE, SkillIcon, cn } from "@/v2/ui";
 import { ContentPage, type Section } from "@/v2/ContentPage";
-import { LEVEL_COLOR } from "@/v2/viz";
+import { LEVEL_COLOR, levelTone } from "@/v2/viz";
 
 /** null = loading, "error" = failed (the measuring facts still show; only the level wording is missing) */
 const Meta = createContext<CriteriaMeta | null | "error">(null);
@@ -39,7 +39,7 @@ function CriterionCard({ code }: { code: CriterionCode }) {
     </dl>
     {m?.levels && <ol className="!mt-3 !list-none !space-y-1.5 !pl-0">
       {[4, 3, 2, 1].map((lv) => m.levels?.[String(lv)] && <li key={lv} className="flex items-start gap-3 text-sm">
-        <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg text-xs font-bold", lv >= 3 ? "text-white" : "text-brand-800")} style={{ background: LEVEL_COLOR[lv] }}>{lv}</span>
+        <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg text-xs font-bold")} style={{ background: LEVEL_COLOR[lv], color: levelTone(lv)?.on }}>{lv}</span>
         <span className="pt-1 text-ink">{m.levels[String(lv)]}</span>
       </li>)}
     </ol>}
@@ -50,7 +50,7 @@ const SECTIONS: Section[] = [
   { id: "levels", title: "อ่านผลอย่างไร", body: <>
     <p>แต่ละเกณฑ์ได้ <b>ระดับ 1–4</b> จากเกณฑ์ตัวเลขที่เขียนไว้ในระบบ (ไม่มี AI ตัดสินระดับ) และมีเวลาในวิดีโอให้กดดูหลักฐานเสมอ</p>
     <div className="flex flex-wrap gap-2">
-      {[1, 2, 3, 4].map((lv) => <span key={lv} className={cn("rounded-xl px-3 py-2 text-sm font-semibold", lv >= 3 ? "text-white" : "text-brand-800")} style={{ background: LEVEL_COLOR[lv] }}>ระดับ {lv}</span>)}
+      {[1, 2, 3, 4].map((lv) => <span key={lv} className={cn("rounded-xl px-3 py-2 text-sm font-semibold")} style={{ background: LEVEL_COLOR[lv], color: levelTone(lv)?.on }}>ระดับ {lv}</span>)}
       <span className="flex items-center gap-1.5 rounded-xl border-[1.5px] border-dashed border-faint px-3 py-2 text-sm font-semibold text-faint"><CircleHelp className="size-4" />วิเคราะห์ไม่ได้</span>
     </div>
     <p><b>"วิเคราะห์ไม่ได้" ไม่ใช่ระดับ 1</b> แปลว่าระบบมีข้อมูลไม่พอจะวัดอย่างยุติธรรม การ์ดจะบอกเหตุผลเสมอ</p>

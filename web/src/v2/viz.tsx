@@ -1,12 +1,34 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { roveKeys } from "./states";
 import { animate, motion, useInView, useReducedMotion } from "motion/react";
-import { ArrowDown, ArrowUp, Equal, HelpCircle } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Equal, Flag, HelpCircle, Trophy, Wrench, type LucideIcon } from "lucide-react";
 import type { Criterion, CriterionCode, Topic } from "@/contract";
 import { COVERAGE_LABEL, fmtDuration } from "@/presentation";
 import { cn, SHORT_NAME } from "./ui";
 
-export const LEVEL_COLOR = ["", "var(--color-level-1)", "var(--color-level-2)", "var(--color-level-3)", "var(--color-level-4)"];
+/** What each level looks like and says (owner's palette, 30 Nov 2026; see the level tokens in theme.css).
+    Colour never stands alone: every use shows the number and, where there is room, the word and the icon.
+    `on` = text colour on the solid fill. These are measured levels, not pass/fail, and never summed. */
+export interface LevelTone { solid: string; soft: string; ink: string; on: string; word: string; Icon: LucideIcon }
+export const LEVEL_TONE: Record<1 | 2 | 3 | 4, LevelTone> = {
+  1: { solid: "var(--color-level-1)", soft: "var(--color-level-1-soft)", ink: "var(--color-level-1-ink)", on: "var(--color-ink)", word: "ดูก่อน", Icon: Flag },
+  2: { solid: "var(--color-level-2)", soft: "var(--color-level-2-soft)", ink: "var(--color-level-2-ink)", on: "var(--color-ink)", word: "ควรปรับ", Icon: Wrench },
+  3: { solid: "var(--color-level-3)", soft: "var(--color-level-3-soft)", ink: "var(--color-level-3-ink)", on: "#ffffff", word: "ใช้ได้", Icon: Check },
+  4: { solid: "var(--color-level-4)", soft: "var(--color-level-4-soft)", ink: "var(--color-level-4-ink)", on: "var(--color-ink)", word: "จุดแข็ง", Icon: Trophy },
+};
+/** The tone of a level 1–4 (anything else, e.g. unanalysable, has none). */
+export const levelTone = (level: number | null | undefined): LevelTone | null =>
+  level === 1 || level === 2 || level === 3 || level === 4 ? LEVEL_TONE[level] : null;
+/** Kept for older callers: the solid fill per level (index 1–4). */
+export const LEVEL_COLOR = ["", LEVEL_TONE[1].solid, LEVEL_TONE[2].solid, LEVEL_TONE[3].solid, LEVEL_TONE[4].solid];
+
+/** The level word with its icon, in the level's soft tint and ink (e.g. "จุดแข็ง" with a trophy). */
+export function LevelWord({ level, className }: { level: number | null; className?: string }) {
+  const t = levelTone(level);
+  if (!t) return null;
+  return <span data-level-word={level} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold", className)}
+    style={{ background: t.soft, color: t.ink }}><t.Icon aria-hidden className="size-3" />{t.word}</span>;
+}
 
 /* ---------- Levels ---------- */
 
@@ -20,33 +42,35 @@ export function LevelMeter({ level, className, size = "md", dark }: { level: num
     {[1, 2, 3, 4].map((i) => <motion.div key={i} className={cn("flex-1 rounded-full", h)}
       initial={{ scaleX: 0.3, opacity: 0.4 }} whileInView={{ scaleX: 1, opacity: 1 }} viewport={{ once: true }}
       transition={{ delay: i * 0.08, duration: 0.5, ease: "easeOut" }}
-      style={{ background: i <= level ? (dark ? "var(--color-lime)" : LEVEL_COLOR[level]) : dark ? "rgb(255 255 255 / 0.15)" : "var(--color-brand-50)", originX: 0 }} />)}
+      style={{ background: i <= level ? LEVEL_COLOR[level] : dark ? "rgb(255 255 255 / 0.15)" : "var(--color-line)", originX: 0 }} />)}
   </div>;
 }
 
 export function LevelBadge({ level, className, big }: { level: number | null; className?: string; big?: boolean }) {
   const s = big ? "size-14 text-2xl" : "size-10 text-lg";
-  if (level == null) return <div className={cn("grid shrink-0 place-items-center rounded-2xl border-[1.5px] border-dashed border-faint bg-white text-faint", s, className)} title="วิเคราะห์ไม่ได้">
+  if (level == null) return <div className={cn("grid shrink-0 place-items-center rounded-2xl border-[1.5px] border-dashed border-faint bg-white text-faint", s, className)} title="วิเคราะห์ไม่ได้" data-badge="na">
     <HelpCircle className={big ? "size-7" : "size-5"} />
   </div>;
-  return <div className={cn("grid shrink-0 place-items-center rounded-2xl font-bold tabular-nums", s, level >= 3 ? "text-white" : "text-brand-800", className)}
-    style={{ background: LEVEL_COLOR[level] }} aria-label={`ระดับ ${level}`}>{level}</div>;
+  const t = levelTone(level);
+  return <div className={cn("grid shrink-0 place-items-center rounded-2xl font-bold tabular-nums", s, className)}
+    style={{ background: t?.solid, color: t?.on }} aria-label={`ระดับ ${level}${t ? ` ${t.word}` : ""}`} data-badge={level}>{level}</div>;
 }
 
 /** A small level square for tables (history, compare). Unanalysable is a dashed "?" and is named so. */
 export function LevelCell({ v, className }: { v: number | null; className?: string }) {
   return <span role="img" aria-label={v == null ? "วิเคราะห์ไม่ได้" : `ระดับ ${v}`}
-    className={cn("grid place-items-center rounded-lg text-xs font-bold tabular-nums", v == null ? "border-[1.5px] border-dashed border-faint text-faint" : v >= 3 ? "text-white" : "text-brand-800", className)}
-    style={v != null ? { background: LEVEL_COLOR[v] } : undefined}>{v ?? "?"}</span>;
+    className={cn("grid place-items-center rounded-lg text-xs font-bold tabular-nums", v == null && "border-[1.5px] border-dashed border-faint text-faint", className)}
+    style={v != null ? { background: levelTone(v)?.solid, color: levelTone(v)?.on } : undefined}>{v ?? "?"}</span>;
 }
 
 export function DeltaTag({ before, now, className }: { before: number | null | undefined; now: number | null; className?: string }) {
   if (before == null || now == null) return null;
   const d = now > before ? "up" : now < before ? "down" : "same";
   const cfg = {
-    up: { Icon: ArrowUp, text: "ดีขึ้นจากรอบก่อน", cls: "bg-lime text-navy" },
+    // down is orange, a signal to go and look, never the coral "look first" level or a verdict
+    up: { Icon: ArrowUp, text: "ดีขึ้นจากรอบก่อน", cls: "bg-level-4-soft text-level-4-ink" },
     same: { Icon: Equal, text: "คงที่", cls: "bg-brand-50 text-brand" },
-    down: { Icon: ArrowDown, text: "ลดลงจากรอบก่อน", cls: "bg-surface text-muted ring-1 ring-inset ring-line" },
+    down: { Icon: ArrowDown, text: "ลดลงจากรอบก่อน", cls: "bg-level-2-soft text-level-2-ink" },
   }[d];
   return <span data-delta={d} title={`ระดับรอบก่อน ${before} · รอบนี้ ${now}`} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold", cfg.cls, className)}>
     <cfg.Icon className="size-3" />{cfg.text}
@@ -110,11 +134,12 @@ export function Radar({ criteria, previous, size = 320, showLabels = true, class
       const [x, y] = lv == null ? pt(i, R + 16) : pt(i, (lv / 4) * R);
       const [lx, ly] = pt(i, R + 38);
       const isActive = active === code;
-      const dotFill = lv == null ? (dark ? "transparent" : "white") : isActive ? (dark ? "white" : "var(--color-navy)") : shape;
+      // each dot takes its level colour (number beside the name too), unanalysable stays a hollow dashed dot
+      const dotFill = lv == null ? (dark ? "transparent" : "white") : LEVEL_COLOR[lv] ?? shape;
       return <g key={code} data-axis={code} data-level={lv ?? "unanalyzable"} className={onPick ? "cursor-pointer" : undefined} onClick={onPick ? () => onPick(code) : undefined}>
         {isActive && <circle cx={x} cy={y} r={15} fill={shape} fillOpacity={0.2} />}
         <motion.circle cx={x} cy={y} r={isActive ? 8 : 5.5} fill={dotFill}
-          stroke={lv == null ? (dark ? "white" : "var(--color-faint)") : dark ? "var(--color-brand)" : "white"} strokeWidth={lv == null ? 1.8 : 2}
+          stroke={lv == null ? (dark ? "white" : "var(--color-faint)") : isActive ? (dark ? "white" : "var(--color-navy)") : "white"} strokeWidth={lv == null ? 1.8 : isActive ? 3 : 2}
           strokeDasharray={lv == null ? "3 3" : undefined}
           initial={still ? false : { scale: 0 }} animate={inView ? { scale: 1 } : undefined}
           transition={{ delay: 0.45 + i * 0.06, type: "spring", stiffness: 380, damping: 18 }} style={{ transformBox: "fill-box", transformOrigin: "center" }} />
