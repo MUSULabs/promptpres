@@ -265,7 +265,9 @@ test("switching login and register grows the card in place instead of jumping", 
   await expect(card).toBeInViewport();
   // the card's place inside its section (the page itself may still be scrolling to #start)
   const offset = async () => { const [c, s] = [await card.boundingBox(), await page.locator("#start").boundingBox()]; return c!.y - s!.y; };
-  const top = await offset();
+  // wait for the card's slide-in to finish: two readings 300 ms apart must agree
+  let top = NaN;
+  await expect.poll(async () => { const a = await offset(); await page.waitForTimeout(300); top = await offset(); return Math.abs(a - top); }, { timeout: 10_000 }).toBeLessThan(0.5);
   const mode = page.getByRole("group", { name: "เลือกเข้าสู่ระบบหรือสมัครสมาชิก" });
   await mode.getByRole("button", { name: "สมัครสมาชิก" }).click();
   await expect(page.getByLabel("ชื่อที่แสดง")).toBeVisible();
