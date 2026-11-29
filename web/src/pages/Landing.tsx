@@ -8,7 +8,7 @@ import { motion, useAnimationFrame, useMotionValue, useMotionValueEvent, useRedu
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { Link } from "react-router-dom";
-import { Asterisk, Camera, CheckCircle2, Cookie, FileText, Gauge, PlayCircle, ShieldCheck, Timer, Video } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, ArrowRight, Asterisk, Camera, CheckCircle2, Cookie, FileText, Gauge, GraduationCap, Hand, Info, LifeBuoy, Lock, Mic, PlayCircle, Ruler, ScanFace, ShieldCheck, Sparkles, Star, Timer, Video, type LucideIcon } from "lucide-react";
 import { StageLights } from "@/v2/StageLights";
 import { AuthCard } from "@/v2/AuthCard";
 import { SITE_LINKS } from "@/v2/ContentPage";
@@ -31,6 +31,7 @@ import { ScreenRecord, ScreenResult } from "./landing/screens";
 import { cheer } from "./landing/cheer";
 import { Companion } from "./landing/Companion";
 import { META, RESULT } from "@/v2/sample";
+import "./landing/landing.css";
 import { PATH } from "@/v2/paths";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -38,6 +39,8 @@ gsap.registerPlugin(ScrollTrigger);
 export default function Landing() {
   useSmoothScroll();
   const [open, setOpen] = useState(false);
+  // the pins measure before the Thai web font swaps in; measure again once it has
+  useEffect(() => { let live = true; void document.fonts?.ready.then(() => { if (live) ScrollTrigger.refresh(); }); return () => { live = false; }; }, []);
   return <div id="top" className="bg-navy text-white">
     <CurtainIntro onOpen={() => setOpen(true)} />
     <Header />
@@ -130,7 +133,12 @@ function BigType() {
         {i === 0 && j === 2 && <Squiggle shape="circle" className="absolute -inset-x-[12%] -inset-y-[8%] h-[116%] w-[124%]" width={4} />}
       </span>)}
     </motion.p>)}
-    <p className="mx-auto mt-10 max-w-xl px-4 text-center text-white/70">วงจรเดียวที่ใช้ได้ทุกครั้งก่อนสอบโครงงาน: ซ้อม ดูผลพร้อมหลักฐาน ปรับจุดที่ระบบชี้ แล้วซ้อมอีกรอบ</p>
+    {/* Thai has no spaces between words, so the browser broke this mid-phrase: each phrase stays whole */}
+    <p className="mx-auto mt-10 max-w-2xl text-balance px-4 text-center text-lg leading-relaxed text-white/75">
+      <span className="inline-block">วงจรเดียวที่ใช้ได้ทุกครั้งก่อนสอบโครงงาน</span><br className="hidden sm:block" />{" "}
+      {["ซ้อม", "ดูผลพร้อมหลักฐาน", "ปรับจุดที่ระบบชี้", "แล้วซ้อมอีกรอบ"].map((w, i) => <span key={w} className="inline-flex items-center whitespace-nowrap">
+        {i > 0 && <ArrowRight aria-hidden className="mx-1.5 size-4 text-lime" />}<span className={i < 3 ? "font-semibold text-white" : undefined}>{w}</span></span>)}
+    </p>
   </section>;
 }
 
@@ -159,8 +167,8 @@ function Story() {
   }, [still]);
   return <section id="story" ref={root} className="relative overflow-hidden bg-navy">
     <FlowLight />
-    <div className="grid-lines absolute inset-0 opacity-70" />
-    <div className="absolute inset-0 bg-navy-950/25" />
+    <div className="grid-lines absolute inset-0 opacity-30" />
+    <div className="absolute inset-0 bg-navy-950/10" />
     <div className="relative mx-auto grid grid-cols-1 min-h-dvh max-w-6xl items-center gap-10 px-4 py-16 md:grid-cols-2">
       <div>
         <p className="font-semibold text-lime">ใช้งาน 3 ขั้น</p>
@@ -240,21 +248,13 @@ function TryIt() {
   </section>;
 }
 
-/* ---------- Stage lights teaser: beams + dust across the section; lights come on as it scrolls in ---------- */
+/* ---------- Stage lights teaser: beams + dust across the section; all 5 lights are on from the start (owner,
+   30 Nov 2026) so P'Pre already stands on stage; the buttons let visitors dim them to see how it works ---------- */
 
 function StageTeaser() {
-  const ref = useRef<HTMLElement>(null);
-  const seen = useInView(ref, "-30% 0px");
-  const still = useReducedMotion();
-  const [lights, setLights] = useState(still ? 3 : 0);
-  const [touched, setTouched] = useState(false);
-  useEffect(() => {
-    if (!seen || touched || still) return;
-    const ids = [1, 2, 3].map((n) => window.setTimeout(() => setLights((l) => Math.max(l, n)), n * 300));
-    return () => ids.forEach(window.clearTimeout);
-  }, [seen, touched, still]);
-  const set = (n: number) => { setTouched(true); setLights(n); };
-  return <section id="stage-lights" ref={ref} className="relative overflow-hidden bg-navy-950 pb-24 pt-32">
+  const [lights, setLights] = useState(5);
+  const set = (n: number) => setLights(n);
+  return <section id="stage-lights" className="relative overflow-hidden bg-navy-950 pb-24 pt-32">
     <StageBeams lights={lights} spread={90} lampSize={30} strength={0.4} className="opacity-80" />
     <div className="relative mx-auto grid grid-cols-1 max-w-6xl items-center gap-12 px-4 md:grid-cols-2">
       <div>
@@ -273,24 +273,90 @@ function StageTeaser() {
   </section>;
 }
 
-/* ---------- 4 skills bento (light band) ---------- */
+/* ---------- 4 skills (light band). Speech and body lead (owner, 30 Nov 2026): they are what a video coach can
+   show that a friend in the audience can't count for you. Each has a small looping demo from sample data.
+   Body copy names only what N1/N2 measure today (hand-still spans, head direction), never the target design. ---------- */
+
+const LEAD_COPY: Record<"speech" | "body", { text: string; notes: [LucideIcon, string][] }> = {
+  speech: { text: "ระบบฟังทั้งคลิป จับเสียงเติมอย่าง \u201Cเอ่อ อ่า\u201D คำติดปาก ช่วงที่หยุดนาน และความเร็วในการพูด แล้วบอกเวลาในวิดีโอให้กดฟังซ้ำได้ทันที",
+    notes: [[Mic, "เสียงเติมและคำติดปาก"], [Timer, "ช่วงหยุดนาน"], [Gauge, "ความเร็วพูด"]] },
+  body: { text: "ระบบดูภาพทุกวินาที นับช่วงที่มือนิ่งนาน และทิศทางที่ศีรษะหันไป (ไม่ใช่การสบตา) ให้เห็นว่าช่วงไหนหันหนีผู้ฟังนานเกินไป",
+    notes: [[Hand, "ช่วงที่มือนิ่งนาน"], [ScanFace, "หันหน้าหาผู้ฟัง"], [Video, "ทุกช่วงมีหลักฐาน"]] },
+};
 
 function Skills() {
+  const lead = SKILLS.filter((s) => s.key === "speech" || s.key === "body");
+  const rest = SKILLS.filter((s) => s.key !== "speech" && s.key !== "body");
   return <section id="skills" className="mx-auto max-w-6xl px-4 pb-16 pt-24">
-    <p className="font-semibold text-brand">8 เกณฑ์ ใน 4 ทักษะ</p>
-    <h2 className="mt-1 max-w-2xl text-4xl font-bold leading-tight sm:text-5xl">ไม่มีคะแนนรวม ไม่มีเกรด<br />
-      <span className="relative inline-block text-brand">มีแต่สิ่งที่วัดได้จริง<Squiggle shape="underline" className="absolute -bottom-3 left-0 h-4 w-full" width={6} /></span></h2>
-    <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-3">
-      {SKILLS.map((s, i) => { const lead = i === 1;
-        return <motion.div key={s.key} className={cn("rounded-panel p-6 transition-[box-shadow,transform] duration-300 hover:-translate-y-1", lead ? "bg-brand-gradient text-white shadow-glow md:col-span-2" : "bg-white shadow-card hover:shadow-lift", i === 2 && "md:col-span-2")}
-          initial={{ opacity: 0, y: 40, rotate: i % 2 ? 1.5 : -1.5 }} whileInView={{ opacity: 1, y: 0, rotate: 0 }} viewport={{ once: true, margin: "-60px" }} transition={{ type: "spring", stiffness: 120, damping: 16, delay: i * 0.08 }}>
-          <div className="flex items-center justify-between"><SkillIcon skill={s.key} inverted={lead} className="size-12" /><span className={cn("text-sm font-semibold", lead ? "text-lime" : "text-faint")}>{s.codes.length} เกณฑ์</span></div>
-          <h3 className="mt-5 text-2xl font-bold">{s.label}</h3>
-          <p className={lead ? "text-white/70" : "text-muted"}>{SKILL_STYLE[s.key].tagline}</p>
-          <ul className="mt-4 space-y-1.5">{s.codes.map((c) => <li key={c} className="flex items-center gap-2 text-sm font-medium"><CheckCircle2 className={cn("size-4", lead ? "text-lime" : "text-brand")} />{CRITERION_NAME[c]}</li>)}</ul>
-        </motion.div>; })}
+    <p className="flex items-center gap-2 font-semibold text-brand"><Sparkles aria-hidden className="size-4" />8 เกณฑ์ ใน 4 ทักษะ</p>
+    <h2 className="mt-1 max-w-3xl text-4xl font-bold leading-tight sm:text-5xl">จุดเด่นคือ<span className="relative inline-block text-brand">เสียง<Squiggle shape="underline" className="absolute -bottom-3 left-0 h-4 w-full" width={6} /></span>และ<span className="text-brand">ท่าทาง</span><br />
+      <span className="text-3xl text-muted sm:text-4xl">สิ่งที่ผู้ฟังสังเกตเห็นก่อนเนื้อหา</span></h2>
+    <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-2">
+      {lead.map((s, i) => { const k = s.key as "speech" | "body";
+        return <motion.article key={s.key} data-skill-lead={k}
+          className={cn("relative flex flex-col overflow-hidden rounded-panel p-6 text-white sm:p-8", k === "speech" ? "bg-brand-gradient shadow-glow" : "bg-navy shadow-lift")}
+          initial={{ opacity: 0, y: 40 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-60px" }} transition={{ type: "spring", stiffness: 120, damping: 16, delay: i * 0.1 }}>
+          <div className="flex items-center justify-between gap-3">
+            <SkillIcon skill={s.key} inverted className="size-12" />
+            <Chip tone="lime"><Star aria-hidden />จุดเด่น</Chip>
+          </div>
+          <h3 className="mt-5 text-3xl font-bold">{s.label}</h3>
+          <p className="mt-2 text-white/75">{LEAD_COPY[k].text}</p>
+          <div className="my-6 rounded-2xl bg-navy-950/35 p-4 ring-1 ring-inset ring-white/10">{k === "speech" ? <SpeechDemo /> : <BodyDemo />}</div>
+          <ul className="mt-auto grid gap-2 sm:grid-cols-3">{LEAD_COPY[k].notes.map(([I, t]) =>
+            <li key={t} className="flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2 text-sm font-medium"><I aria-hidden className="size-4 shrink-0 text-lime" />{t}</li>)}</ul>
+          <p className="mt-4 flex items-start gap-1.5 text-xs text-white/60"><CheckCircle2 aria-hidden className="mt-px size-3.5 shrink-0" />{s.codes.length} เกณฑ์: {s.codes.map((c) => CRITERION_NAME[c]).join(" · ")}</p>
+        </motion.article>; })}
+    </div>
+    <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-2">
+      {rest.map((s, i) => <motion.div key={s.key} className="flex items-start gap-4 rounded-card bg-white p-5 shadow-card"
+        initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: 0.1 + i * 0.08 }}>
+        <SkillIcon skill={s.key} className="size-11 shrink-0" />
+        <div className="min-w-0"><h3 className="text-lg font-bold">{s.label} <span className="text-sm font-medium text-faint">· {s.codes.length} เกณฑ์</span></h3>
+          <p className="text-sm text-muted">{SKILL_STYLE[s.key].tagline}</p>
+          <ul className="mt-2 flex flex-wrap gap-1.5">{s.codes.map((c) => <li key={c}><Chip tone="soft"><CheckCircle2 aria-hidden />{CRITERION_NAME[c]}</Chip></li>)}</ul></div>
+      </motion.div>)}
     </div>
   </section>;
+}
+
+/** Sample waveform: one filler sound and one long pause are marked, a playhead sweeps across (sample data). */
+function SpeechDemo() {
+  const still = useReducedMotion();
+  const bars = [5, 9, 6, 12, 8, 14, 7, 10, 4, 3, 0, 0, 0, 0, 6, 11, 8, 13, 9, 5, 10, 7, 12, 6, 9, 4];
+  const filler = 8; // the "เอ่อ" bar
+  return <figure aria-label="ตัวอย่างคลื่นเสียง: ระบบจับเสียงเติม 1 ครั้งและช่วงหยุดนาน 1 ช่วง (ข้อมูลตัวอย่าง)">
+    <div className="relative flex h-20 items-center gap-[3px]">
+      {bars.map((h, i) => <span key={i} className={cn("flex-1 origin-center rounded-full", i === filler ? "bg-lime" : h ? "bg-white/70" : "bg-transparent", !still && h > 0 && "pp-bar")}
+        style={{ height: `${h ? 18 + h * 5 : 0}%`, animationDelay: `${i * 0.06}s` }} />)}
+      <span aria-hidden className="absolute bottom-0 left-[37%] right-[44%] top-0 rounded-lg border border-dashed border-lime/70" />
+      {!still && <span aria-hidden className="pp-sweep absolute bottom-0 top-0 w-0.5 rounded bg-lime shadow-[0_0_12px_var(--color-lime)]" />}
+    </div>
+    <figcaption className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
+      <span className="inline-flex items-center gap-1 rounded-full bg-lime px-2 py-0.5 text-navy"><Mic aria-hidden className="size-3" />เสียงเติม · 0:08</span>
+      <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5"><Timer aria-hidden className="size-3" />หยุดนาน · 0:10</span>
+    </figcaption>
+  </figure>;
+}
+
+/** Sample head direction, one cell per second, and one hand-still span (sample data). */
+function BodyDemo() {
+  const still = useReducedMotion();
+  const dirs = "FFFFFSSFFFFFFDDDFFFFFFSFFFFF"; // F front, S side, D down
+  return <figure aria-label="ตัวอย่างทิศทางศีรษะทุกวินาที และช่วงที่มือนิ่งนาน (ข้อมูลตัวอย่าง)">
+    <p className="flex items-center gap-1.5 text-xs text-white/65"><ScanFace aria-hidden className="size-3.5" />ทิศทางศีรษะ ทุก 1 วินาที</p>
+    <div className="relative mt-2 flex h-8 gap-[3px]">
+      {[...dirs].map((d, i) => <span key={i} className={cn("flex-1 rounded-[4px]", d === "F" ? "bg-lime" : d === "S" ? "bg-white/35" : "bg-white/10 ring-1 ring-inset ring-white/30")} />)}
+      {!still && <span aria-hidden className="pp-sweep absolute -bottom-1 -top-1 w-0.5 rounded bg-white shadow-[0_0_10px_white]" />}
+    </div>
+    <p className="mt-4 flex items-center gap-1.5 text-xs text-white/65"><Hand aria-hidden className="size-3.5" />ช่วงที่มือนิ่งนาน</p>
+    <div className="relative mt-2 h-3 rounded-full bg-white/10"><span className="absolute inset-y-0 left-[46%] w-[22%] rounded-full bg-white/60" /></div>
+    <figcaption className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
+      <span className="inline-flex items-center gap-1 rounded-full bg-lime px-2 py-0.5 text-navy"><ScanFace aria-hidden className="size-3" />หันหน้า</span>
+      <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5"><ArrowLeftRight aria-hidden className="size-3" />หันข้าง</span>
+      <span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-2 py-0.5 ring-1 ring-inset ring-white/30"><ArrowDown aria-hidden className="size-3" />ก้มหน้า</span>
+    </figcaption>
+  </figure>;
 }
 
 function Promise3() {
@@ -313,8 +379,9 @@ function Start() {
   const [cardActive, setCardActive] = useState(false);
   return <section id="start" className="bg-navy-gradient relative overflow-hidden py-24">
     <div className="grid-lines absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_70%)]" />
-    <div className="relative mx-auto grid grid-cols-1 max-w-6xl items-center gap-12 px-4 md:grid-cols-2">
-      <div>
+    {/* items-start: the sign-up card changes height when switching login/register; centring made the other column jump */}
+    <div className="relative mx-auto grid grid-cols-1 max-w-6xl items-start gap-12 px-4 md:grid-cols-2">
+      <div className="md:pt-6">
         <h2 className="text-4xl font-bold leading-tight sm:text-6xl md:text-5xl lg:text-6xl">พร้อมซ้อมแล้ว<br /><span className="text-lime">เริ่มได้ใน 1&nbsp;คลิก</span></h2>
         <p className="mt-4 max-w-md text-white/70">ทดลองใช้ได้ทันทีโดยไม่ต้องสมัคร ถ้าสมัครภายหลัง ประวัติการซ้อมจะย้ายไปอยู่ในบัญชีให้</p>
         {/* decoration only from md: on phones the sign-up card stays in view after "เริ่มใช้งานฟรี" */}
@@ -373,18 +440,22 @@ function StageMascot({ pointAtCard }: { pointAtCard: boolean }) {
 
 /* ---------- Footer: the big outlined word fills with lime as the page ends ---------- */
 
+const FOOTER_ICON: Record<string, LucideIcon> = { [PATH.about]: Info, [PATH.how]: Ruler, [PATH.help]: LifeBuoy, [PATH.privacy]: Lock };
+
 function Footer() {
   const ref = useRef<HTMLElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end end"] });
   const fill = useTransform(scrollYProgress, [0.2, 1], ["0%", "100%"]);
   const bg = useTransform(fill, (f) => `linear-gradient(90deg, var(--color-lime) ${f}, transparent ${f})`);
   return <footer ref={ref} className="overflow-hidden bg-navy-950 pb-16 lg:pb-0">
-    <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 pt-12 text-sm text-white/50">
-      <Logo dark className="h-6" />
-      <nav aria-label="ลิงก์เว็บไซต์" className="flex flex-wrap gap-x-5 gap-y-2">{SITE_LINKS.map((l) => <Link key={l.to} to={l.to} className="hover:text-white">{l.label}</Link>)}</nav>
-      <p>โครงงานวิทยาการคอมพิวเตอร์ มหาวิทยาลัยพะเยา</p>
+    {/* the links sit above the giant word: its tall line box used to cover them and swallow every click */}
+    <div className="relative z-10 mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 pt-12 text-sm text-white/60">
+      <a href="#top" aria-label="กลับขึ้นด้านบน" className="rounded-lg focus-visible:outline-lime"><Logo dark className="h-6" /></a>
+      <nav aria-label="ลิงก์เว็บไซต์" className="-mx-2 flex flex-wrap gap-x-1 gap-y-1">{SITE_LINKS.map((l) => { const I = FOOTER_ICON[l.to] ?? Info;
+        return <Link key={l.to} to={l.to} className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 font-medium transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-lime"><I aria-hidden className="size-4 text-lime/80" />{l.label}</Link>; })}</nav>
+      <p className="flex items-center gap-1.5"><GraduationCap aria-hidden className="size-4" />โครงงานวิทยาการคอมพิวเตอร์ มหาวิทยาลัยพะเยา</p>
     </div>
-    <motion.p aria-hidden style={{ backgroundImage: bg }} className="text-outline -mb-[0.16em] mt-6 select-none whitespace-nowrap bg-clip-text text-center text-[18vw] font-bold leading-none tracking-tight">PromptPre's</motion.p>
+    <motion.p aria-hidden style={{ backgroundImage: bg }} className="text-outline pointer-events-none -mb-[0.16em] mt-6 select-none whitespace-nowrap bg-clip-text text-center text-[18vw] font-bold leading-none tracking-tight">PromptPre's</motion.p>
   </footer>;
 }
 

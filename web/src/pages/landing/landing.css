@@ -1,0 +1,11 @@
+/* Landing-only motion (kept out of theme.css). Every animation here stops under reduced motion. */
+
+/* Skills: the sample waveform breathes and a playhead sweeps across the demos */
+.pp-bar { animation: pp-bar 1.4s ease-in-out infinite alternate; }
+@keyframes pp-bar { from { transform: scaleY(0.55); } to { transform: scaleY(1); } }
+.pp-sweep { left: 0; animation: pp-sweep 5s linear infinite; }
+@keyframes pp-sweep { from { left: 0%; } to { left: 100%; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-bar, .pp-sweep { animation: none; }
+}

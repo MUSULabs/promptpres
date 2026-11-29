@@ -8,9 +8,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { ScrambleTextPlugin } from "gsap/ScrambleTextPlugin";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowDown, ArrowRight, PlayCircle } from "lucide-react";
+import { ArrowDown, ArrowRight, Mic, PlayCircle, Plus, ScanFace, Timer, type LucideIcon } from "lucide-react";
+import type { CriterionCode } from "@/contract";
+import { CRITERION_NAME } from "@/presentation";
 import { Button, Chip } from "@/v2/ui";
 import { PixelGrid } from "@/v2/fx/PixelGrid";
 import { StageBeams } from "@/v2/fx/StageBeams";
@@ -20,9 +21,14 @@ import { SpokenHeadline } from "./SpokenHeadline";
 import { HeroDevice } from "./HeroDevice";
 import { cheer } from "./cheer";
 
-gsap.registerPlugin(ScrollTrigger, ScrambleTextPlugin);
+gsap.registerPlugin(ScrollTrigger);
 
-const STATS: [string, string][] = [["8", "เกณฑ์ที่วัดได้"], ["4", "ทักษะหลัก"], ["0", "คะแนนรวมหรือเกรด"]];
+/** What the system catches, named by the criterion it belongs to (owner, 30 Nov 2026: in place of 8 / 4 / 0). */
+const CATCHES: { Icon: LucideIcon; code: CriterionCode; text: string }[] = [
+  { Icon: Mic, code: "S3", text: "เสียงเติม เอ่อ อ่า" },
+  { Icon: Timer, code: "S2", text: "หยุดพูดนาน" },
+  { Icon: ScanFace, code: "N2", text: "หันหน้าหาผู้ฟัง" },
+];
 /** Pin only where the two columns sit side by side and the laptop fits on screen (layout breakpoints, not data). */
 const PIN_MEDIA = "(min-width: 1024px) and (min-height: 700px)";
 
@@ -44,7 +50,7 @@ export function Hero({ open }: { open: boolean }) {
     return () => ids.forEach(window.clearTimeout);
   }, [open, still]);
 
-  // entrance: text fades up, the laptop rises from the stage floor and its screen "turns on", the stats scramble
+  // entrance: text fades up, the laptop rises from the stage floor and its screen "turns on"
   useLayoutEffect(() => {
     if (!root.current || still) return;
     const ctx = gsap.context(() => {
@@ -54,7 +60,6 @@ export function Hero({ open }: { open: boolean }) {
       gsap.to(".hero-fade", { opacity: 1, y: 0, duration: 0.6, stagger: 0.12, delay: 0.5, ease: "power2.out" });
       gsap.to(".hero-device-in", { opacity: 1, y: 0, duration: 1.1, delay: 0.7, ease: "power3.out" });
       gsap.fromTo(".hero-sweep", { xPercent: 0, opacity: 1 }, { xPercent: 520, duration: 1.1, delay: 1.5, ease: "power2.inOut", onComplete() { gsap.set(".hero-sweep", { opacity: 0 }); } });
-      gsap.utils.toArray<HTMLElement>(".hero-num").forEach((el, i) => gsap.from(el, { duration: 1, delay: 1.3 + i * 0.15, scrambleText: { text: el.textContent ?? "", chars: "0123456789", speed: 0.6 } }));
     }, root);
     return () => ctx.revert();
   }, [open, still]);
@@ -105,9 +110,16 @@ export function Hero({ open }: { open: boolean }) {
           <Button size="lg" variant="lime" asChild><a href="#start" onClick={(e) => cheer(e.currentTarget)}>เริ่มใช้งานฟรี <ArrowRight /></a></Button>
           <Button size="lg" variant="outlineLight" asChild><a href="#try"><PlayCircle />ดูตัวอย่างผล</a></Button>
         </div>
-        <dl className="hero-fade mx-auto mt-8 grid w-full max-w-md grid-cols-3 gap-4 border-t border-white/10 pt-6 lg:mx-0">
-          {STATS.map(([n, l]) => <div key={l}><dt className="hero-num text-3xl font-bold tabular-nums text-lime">{n}</dt><dd className="text-xs text-white/60">{l}</dd></div>)}
-        </dl>
+        <div className="hero-fade mx-auto mt-8 max-w-xl border-t border-white/10 pt-6 lg:mx-0">
+          <p className="text-xs font-semibold text-white/55">ระบบจับให้ เช่น</p>
+          <ul className="mt-2.5 flex flex-wrap justify-center gap-2 lg:justify-start" aria-label="ตัวอย่างสิ่งที่ระบบจับได้">
+            {CATCHES.map(({ Icon, code, text }) => <li key={code} title={CRITERION_NAME[code]}
+              className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] py-1.5 pl-1.5 pr-3.5 text-sm font-medium ring-1 ring-inset ring-white/15 backdrop-blur">
+              <span className="grid size-7 place-items-center rounded-full bg-lime text-navy"><Icon aria-hidden className="size-3.5" /></span>{text}</li>)}
+            <li><a href="#try" className="inline-flex min-h-10 items-center gap-1 rounded-full px-3 text-sm font-semibold text-lime hover:bg-white/10">
+              <Plus aria-hidden className="size-4" />อีก 5 เกณฑ์</a></li>
+          </ul>
+        </div>
       </div>
       <div className="hero-device-in mx-auto w-full max-w-[560px] [perspective:1600px]">
         <HeroDevice step={step} onPick={pick} />

@@ -46,13 +46,13 @@ export default function LoginPage() {
       <Link to={PATH.home} aria-label="PromptPre's หน้าแรก"><Logo dark className="h-7" /></Link>
       <Link to={PATH.home} className="flex min-h-11 items-center gap-1.5 text-sm text-white/70 hover:text-white"><ArrowLeft className="size-4" />หน้าแรก</Link>
     </header>
-    <main id="main-content" tabIndex={-1} className="relative mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 pb-24 pt-2 outline-none sm:px-6 md:grid-cols-2 md:gap-12 md:pt-10">
+    <main id="main-content" tabIndex={-1} className="relative mx-auto grid max-w-6xl grid-cols-1 items-start gap-10 px-4 pb-24 pt-2 outline-none sm:px-6 md:grid-cols-2 md:gap-12 md:pt-10">
       <div>
         <h1 className="text-4xl font-bold leading-tight sm:text-5xl md:text-4xl lg:text-5xl">ยินดีต้อนรับสู่<br /><span className="mt-2 inline-block -rotate-2 rounded-full bg-lime px-5 py-1 text-navy">เวทีซ้อม</span> ของคุณ</h1>
         <ul className="mt-8 hidden space-y-3 sm:block">{POINTS.map((t) => <li key={t} className="flex items-start gap-3 text-white/80"><CheckCircle2 className="mt-0.5 size-5 shrink-0 text-lime" />{t}</li>)}</ul>
       </div>
       <div className="mx-auto w-full max-w-md pt-24 [perspective:1100px]">
-        <motion.div ref={card} style={{ rotateX: tilt.x, rotateY: tilt.y, transformStyle: "preserve-3d" }} className="relative">
+        <motion.div ref={card} style={{ rotateX: tilt.x, rotateY: tilt.y, transformStyle: "preserve-3d", transformOrigin: "50% 160px" }} className="relative">
           {/* P'Pre stands behind the card; the card hides the legs */}
           <div className="absolute -top-[104px] right-6 z-0 sm:right-10">
             <PPre pose={cover ? "cover" : "idle"} peek={look.show} lookAt={lookAt} size={128} color="white" say={say} saySide="left" label="P'Pre มาสคอตของ PromptPre's" />
@@ -88,7 +88,9 @@ function useTilt(ref: RefObject<HTMLDivElement | null>, on: boolean) {
     const clamp = (v: number) => Math.max(-1, Math.min(1, v));
     const move = (e: PointerEvent) => {
       const r = ref.current?.getBoundingClientRect(); if (!r) return;
-      const dx = clamp((e.clientX - (r.left + r.width / 2)) / (r.width * 0.9)), dy = clamp((e.clientY - (r.top + r.height / 2)) / (r.height * 0.9));
+      // measured from a fixed point near the card's top (not its centre): switching login/register changes the
+      // height, and a centre-based tilt would swing the card each time
+      const dx = clamp((e.clientX - (r.left + r.width / 2)) / (r.width * 0.9)), dy = clamp((e.clientY - (r.top + 160)) / 360);
       rx.set(-dy * TILT); ry.set(dx * TILT);
     };
     const reset = () => { rx.set(0); ry.set(0); };

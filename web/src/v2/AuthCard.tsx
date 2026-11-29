@@ -3,7 +3,8 @@
    to fix. Google / LINE / GitHub are shown but not connected yet: pressing one says so in place and sends nothing. */
 import { useId, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, Eye, EyeOff, Info, Loader2, LockKeyhole, Mail, UserRound } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AlertTriangle, ArrowRight, Eye, EyeOff, Info, Loader2, LockKeyhole, Mail, UserRound } from "lucide-react";
 import { api, ApiError } from "@/api";
 import { useAuth } from "@/auth";
 import { Button, cn, Logo } from "./ui";
@@ -28,6 +29,7 @@ export function AuthCard({ className, initialTab = "login", hideLogo, next = PAT
   const [busy, setBusy] = useState<"guest" | "form" | null>(null);
   const [error, setError] = useState<{ what: string; todo?: string; status: number } | null>(null);
   const [soon, setSoon] = useState<string | null>(null);
+  const pill = useId(); // one sliding pill per card
 
   const errs = {
     name: tab === "register" && !name.trim() ? "ใส่ชื่อที่จะแสดงในระบบ" : null,
@@ -66,17 +68,21 @@ export function AuthCard({ className, initialTab = "login", hideLogo, next = PAT
     </>}
     <SocialButtons soon={soon} onPick={(p) => { setSoon(p); setError(null); }} />
     <div className="my-5 flex items-center gap-3 text-xs text-faint"><span className="h-px flex-1 bg-line" />หรือใช้อีเมล<span className="h-px flex-1 bg-line" /></div>
-    {/* a two-way switch for the same form (not tabs with separate panels) */}
-    <div className="mb-4 grid grid-cols-2 rounded-full bg-surface p-1" role="group" aria-label="โหมดบัญชี">
+    {/* a two-way switch for the same form (not tabs with separate panels). The pill slides and the extra register
+        rows grow and shrink, so the card no longer jumps when switching (owner, 30 Nov 2026). */}
+    <div className="mb-4 grid grid-cols-2 rounded-full bg-surface p-1" role="group" aria-label="เลือกเข้าสู่ระบบหรือสมัครสมาชิก">
       {(["login", "register"] as const).map((t) => <button key={t} type="button" aria-pressed={tab === t} onClick={() => { setTab(t); setError(null); setTouched({}); }}
-        className={cn("min-h-10 rounded-full text-sm font-semibold transition-colors", tab === t ? "bg-white text-brand shadow-card" : "text-muted")}>{t === "login" ? "เข้าสู่ระบบ" : "สมัครสมาชิก"}</button>)}
+        className={cn("relative min-h-10 rounded-full text-sm font-semibold transition-colors", tab === t ? "text-brand" : "text-muted hover:text-ink")}>
+        {tab === t && <motion.span layoutId={pill} aria-hidden className="absolute inset-0 rounded-full bg-white shadow-card" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+        <span className="relative">{t === "login" ? "เข้าสู่ระบบ" : "สมัครสมาชิก"}</span></button>)}
     </div>
-    {guestNow && tab === "login" && <p role="note" className="mb-4 flex items-start gap-1.5 text-xs text-muted"><Info className="mt-0.5 size-3.5 shrink-0 text-brand" />รอบทดลองใช้ย้ายไปบัญชีใหม่เฉพาะเมื่อสมัครสมาชิก หากเข้าสู่ระบบบัญชีเดิม รอบทดลองใช้ในเบราว์เซอร์นี้จะไม่ย้ายตามไป</p>}
+    <Grow show={guestNow && tab === "login"}><p role="note" className="flex items-start gap-1.5 pb-4 text-xs text-muted"><Info className="mt-0.5 size-3.5 shrink-0 text-brand" />รอบทดลองใช้ย้ายไปบัญชีใหม่เฉพาะเมื่อสมัครสมาชิก หากเข้าสู่ระบบบัญชีเดิม รอบทดลองใช้ในเบราว์เซอร์นี้จะไม่ย้ายตามไป</p></Grow>
     {error && <ErrorPanel className="mb-4" what={error.what} todo={error.todo}
       actions={error.status === 401 && tab === "login" ? <Button size="sm" variant="soft" onClick={() => { setTab("register"); setError(null); }}>สมัครสมาชิก</Button> : undefined} />}
-    <form className="space-y-3" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      {tab === "register" && <Field Icon={UserRound} label="ชื่อที่แสดง" value={name} onChange={setName} onBlur={() => { setTouched({ ...touched, name: true }); look(null, null); }}
-        onFocus={(el) => look("name", el)} error={touched.name ? errs.name : null} autoComplete="nickname" maxLength={80} />}
+    <form noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <Grow show={tab === "register"}><div className="pb-3"><Field Icon={UserRound} label="ชื่อที่แสดง" value={name} onChange={setName} onBlur={() => { setTouched({ ...touched, name: true }); look(null, null); }}
+        onFocus={(el) => look("name", el)} error={touched.name ? errs.name : null} autoComplete="nickname" maxLength={80} /></div></Grow>
+      <div className="space-y-3">
       <Field Icon={Mail} label="อีเมล" type="email" value={email} onChange={setEmail} onBlur={() => { setTouched({ ...touched, email: true }); look(null, null); }}
         onFocus={(el) => look("email", el)} error={touched.email ? errs.email : null} autoComplete="email" maxLength={254} />
       <Field Icon={LockKeyhole} label="รหัสผ่าน" type={show ? "text" : "password"} value={pw} onChange={setPw} onBlur={() => { setTouched({ ...touched, pw: true }); look(null, null); }}
@@ -89,8 +95,18 @@ export function AuthCard({ className, initialTab = "login", hideLogo, next = PAT
         }} aria-label={show ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน"} aria-pressed={show} className="grid size-10 place-items-center rounded-lg text-faint hover:text-ink">{show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}</button>} />
       <Button className="w-full" size="lg" type="submit" disabled={!!busy}>{busy === "form" && <Loader2 className="animate-spin" />}{busy === "form" ? "กำลังดำเนินการ…" : tab === "login" ? "เข้าสู่ระบบ" : "สมัครและเริ่มซ้อม"}</Button>
       <p className="text-center text-xs text-faint">กดดำเนินการต่อถือว่ายอมรับ <Link to={PATH.privacy} className="font-semibold text-brand hover:underline">ข้อตกลงและนโยบายความเป็นส่วนตัว</Link></p>
+      </div>
     </form>
   </div>;
+}
+
+/** A row that grows in and shrinks out (height), so the rows below slide instead of jumping. Reduced motion: instant. */
+function Grow({ show, children }: { show: boolean; children: ReactNode }) {
+  const still = useReducedMotion();
+  return <AnimatePresence initial={false}>
+    {show && <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+      transition={{ duration: still ? 0 : 0.25, ease: [0.22, 1, 0.36, 1] }} className="overflow-hidden">{children}</motion.div>}
+  </AnimatePresence>;
 }
 
 /* ---------- Google / LINE / GitHub (coming soon) ---------- */
@@ -143,6 +159,7 @@ function Field({ Icon, label, type = "text", value, onChange, onBlur, onFocus, e
         autoComplete={autoComplete} maxLength={maxLength} className="h-11 w-full min-w-0 bg-transparent outline-none" />
       {trailing}
     </span>
-    {(error || hint) && <span id={`${id}-msg`} className={cn("mt-1 block text-xs", error ? "font-semibold text-ink" : "text-faint")}>{error ? `⚠ ${error}` : hint}</span>}
+    <Grow show={!!(error || hint)}><span id={`${id}-msg`} className={cn("flex items-start gap-1 pt-1 text-xs", error ? "font-semibold text-ink" : "text-faint")}>
+      {error && <AlertTriangle aria-hidden className="mt-px size-3.5 shrink-0 text-[#D11F35]" />}{error ?? hint}</span></Grow>
   </div>;
 }

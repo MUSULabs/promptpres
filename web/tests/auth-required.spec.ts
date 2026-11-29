@@ -348,9 +348,9 @@ test("registering from Guest moves the rehearsal to the new account and other ac
   await guestAccount.press("Enter");
   await registerLink.click();
   // D-066: only registering moves Guest rounds, so the login tab says so before a Guest signs in elsewhere.
-  await page.getByRole("group", { name: "โหมดบัญชี" }).getByRole("button", { name: "เข้าสู่ระบบ" }).click();
+  await page.getByRole("group", { name: "เลือกเข้าสู่ระบบหรือสมัครสมาชิก" }).getByRole("button", { name: "เข้าสู่ระบบ" }).click();
   await expect(page.getByRole("note")).toContainText("จะไม่ย้ายตามไป");
-  await page.getByRole("group", { name: "โหมดบัญชี" }).getByRole("button", { name: "สมัครสมาชิก" }).click();
+  await page.getByRole("group", { name: "เลือกเข้าสู่ระบบหรือสมัครสมาชิก" }).getByRole("button", { name: "สมัครสมาชิก" }).click();
   await expect(page.getByRole("note")).toHaveCount(0);
   await register(page, "เจ้าของรอบซ้อม", email);
   await openResult(page, id);

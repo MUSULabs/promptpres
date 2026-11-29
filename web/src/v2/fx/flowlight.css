@@ -1,0 +1,10 @@
+/* FlowLight fallback: a moving gradient under the shader, so the light moves even where WebGL is off. */
+.pp-flow {
+  background: linear-gradient(120deg, var(--color-navy-950), var(--color-brand-800) 30%, var(--color-brand) 50%,
+    color-mix(in srgb, var(--color-lime) 35%, var(--color-brand)) 62%, var(--color-navy) 80%, var(--color-navy-950));
+  background-size: 300% 300%;
+  animation: pp-flow 14s ease-in-out infinite alternate;
+}
+@keyframes pp-flow { from { background-position: 0% 30%; } to { background-position: 100% 70%; } }
+
+@media (prefers-reduced-motion: reduce) { .pp-flow { animation: none; } }
