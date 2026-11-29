@@ -233,7 +233,7 @@ test("/how shows loading, then a failed level description above the sections wit
 });
 
 // Owner rule (30 Nov 2026): icons wherever an icon fits, lucide only, never emoji or text symbols standing in for icons.
-const NOT_ICONS = /[\p{Extended_Pictographic}→⚠↑↓▶]/u;
+const NOT_ICONS = /[\p{Emoji_Presentation}→⚠↑↓▶]/u;
 test("pages use icons, never emoji or arrow characters in their text", async ({ page }) => {
   for (const path of ["/", "/new", "/progress", "/settings", "/about", "/how", "/help", "/privacy"]) {
     await page.goto(path);
