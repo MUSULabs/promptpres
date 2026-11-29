@@ -9,11 +9,11 @@ import { AlertTriangle, ArrowLeftRight, ArrowRight, ArrowUp, BarChart3, Calendar
 import { api } from "@/api";
 import { useAccount } from "@/auth";
 import type { CriterionCode, Result, SessionRow } from "@/contract";
-import { fmtDuration } from "@/presentation";
+import { TERM, fmtDuration } from "@/presentation";
 import { MIXED_RUBRIC_NOTE, compatibleRubric, doneRuns, finishedRuns, previousRun } from "@/trend";
 import { Button, Chip, SectionTitle, SHORT_NAME, cn } from "@/v2/ui";
 import { Shell } from "@/v2/Shell";
-import { CountUp, LEVEL_COLOR, Radar } from "@/v2/viz";
+import { CountUp, LevelCell, Radar } from "@/v2/viz";
 import { StageLights } from "@/v2/StageLights";
 import { MAX_LIGHTS, countsAsPractice, stageLights, weekIndex, type StageState } from "@/v2/streak";
 import { DashboardSkeleton, EmptyState, ErrorPanel, HelpTip, PRACTICE_STEPS } from "@/v2/states";
@@ -98,7 +98,7 @@ function StageTile({ stage, rows, now }: { stage: StageState; rows: SessionRow[]
       <StageLights lights={stage.lights} atRisk={stage.atRisk} className="bg-navy-950/60 ring-1 ring-inset ring-white/10" />
       <div className="min-w-0">
         <p className="flex items-center gap-1.5 text-sm font-semibold text-lime"><Lightbulb className="size-4" />ไฟเวที
-          <HelpTip dark href={PATH.faq}>สัปดาห์ (จันทร์–อาทิตย์) ที่ซ้อมอย่างน้อย 1 รอบ ไฟติดเพิ่ม 1 ดวง ถ้าทั้งสัปดาห์ไม่ซ้อม ไฟหรี่ 1 ดวง นับจากความสม่ำเสมอ ไม่ใช่ระดับผล</HelpTip></p>
+          <HelpTip dark label="ความหมายของไฟเวที" href={PATH.faq}>สัปดาห์ (จันทร์–อาทิตย์) ที่ซ้อมอย่างน้อย 1 รอบ ไฟติดเพิ่ม 1 ดวง ถ้าทั้งสัปดาห์ไม่ซ้อม ไฟหรี่ 1 ดวง นับจากความสม่ำเสมอ ไม่ใช่ระดับผล</HelpTip></p>
         <p className="mt-1 text-5xl font-bold leading-none tabular-nums"><CountUp to={stage.lights} /><span className="text-2xl text-white/50">/{MAX_LIGHTS}</span></p>
         <p className="mt-3 font-semibold">{status.t}</p>
         <p className="mt-0.5 text-sm text-white/65">{status.d}</p>
@@ -148,7 +148,7 @@ function LatestTile({ row, prev }: { row?: SessionRow; prev?: SessionRow }) {
       <Radar criteria={criteria} previous={prev?.levels ?? undefined} size={150} showLabels={false} dark className="shrink-0" />
       <div className="min-w-0">
         <p className="text-5xl font-bold leading-none"><CountUp to={up.length} /></p>
-        <p className="mt-1 flex items-center gap-1 text-sm text-white/75">เกณฑ์ดีขึ้นจากรอบก่อน<HelpTip dark href={`${PATH.how}#levels`}>ระดับที่ระบบวัดได้ในรอบนี้สูงกว่ารอบก่อน (เกณฑ์รุ่นเดียวกัน) ไม่ใช่หลักฐานว่าทักษะเพิ่มขึ้น หัวข้อ ห้อง หรือกล้องที่ต่างกันก็มีผล</HelpTip></p>
+        <p className="mt-1 flex items-center gap-1 text-sm text-white/75">เกณฑ์ดีขึ้นจากรอบก่อน<HelpTip dark label="ความหมายของเกณฑ์ดีขึ้นจากรอบก่อน" href={`${PATH.how}#levels`}>{TERM["ดีขึ้นจากรอบก่อน"]}</HelpTip></p>
         <div className="mt-3 flex flex-wrap gap-1.5">{up.map((c) => <Chip key={c} tone="lime"><ArrowUp />{SHORT_NAME[c]}</Chip>)}</div>
       </div>
     </div>
@@ -316,11 +316,6 @@ function TrendBoard({ rows }: { rows: SessionRow[] }) {
     {mixed && <p className="mt-1 text-xs text-faint" data-rubric-note>{MIXED_RUBRIC_NOTE}</p>}
     {left > 0 && <p className="mt-1 text-xs text-faint">ไม่รวม {left} รอบที่ใช้เกณฑ์รุ่นอื่นซึ่งเทียบกันไม่ได้</p>}
   </section>;
-}
-
-function LevelCell({ v, className }: { v: number | null; className?: string }) {
-  return <span className={cn("grid place-items-center rounded-lg text-xs font-bold tabular-nums", v == null ? "border-[1.5px] border-dashed border-faint text-faint" : v >= 3 ? "text-white" : "text-brand-800", className)}
-    style={v != null ? { background: LEVEL_COLOR[v] } : undefined}>{v ?? "?"}</span>;
 }
 
 function TrendTable({ runs }: { runs: SessionRow[] }) {

@@ -195,7 +195,7 @@ function DayCard() {
           className="h-11 rounded-xl bg-white/10 px-3 font-semibold text-white outline-none ring-1 ring-inset ring-white/20 [color-scheme:dark] focus:ring-lime" />
       </label>
       {day && <button type="button" onClick={() => change("")} className="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-xs text-white/60 hover:bg-white/10 hover:text-white"><X className="size-3.5" />ล้างวัน</button>}
-      <HelpTip dark>เก็บไว้ในเบราว์เซอร์นี้เท่านั้น ไม่ส่งไปที่เซิร์ฟเวอร์</HelpTip>
+      <HelpTip dark label="วันพรีเซนต์เก็บไว้ที่ไหน">เก็บไว้ในเบราว์เซอร์นี้เท่านั้น ไม่ส่งไปที่เซิร์ฟเวอร์</HelpTip>
     </div>
     {plan.length > 0 && <>
       <p className="relative mt-6 text-sm font-semibold">แผนซ้อมที่แนะนำ {plan.length} รอบ</p>

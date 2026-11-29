@@ -285,6 +285,7 @@ test("result keeps criteria and readable evidence when the coach and video are u
   await expect(page).toHaveURL(/#result-criteria$/);
   await expect(page.getByRole("heading", { name: "ผลรายเกณฑ์" })).toBeFocused();
   await expect(page.getByText("รอบนี้ไม่มีวิดีโอสำหรับเปิดดู")).toBeVisible();
+  await expect(page.getByText(/วิดีโออาจถูกลบอัตโนมัติแล้ว/)).toBeVisible();
   const s2 = await openCard(page, "S2");
   await expect(s2.locator("[data-evidence] [data-time-text]").first()).toContainText("0:02.0 – 0:03.0");
   await expect(page.getByRole("button", { name: /^ไปยังเวลา/ })).toHaveCount(0);
@@ -302,8 +303,15 @@ test("coach times, timeline markers and transcript phrases seek the video", asyn
   await expect(coach.getByRole("button", { name: "ไปยังเวลา 0:02 ที่โค้ชอ้าง" })).toHaveCount(2);
 
   let now = await videoClock(page);
-  await handNote.getByRole("button", { name: "ไปยังเวลา 0:02 ที่โค้ชอ้าง" }).click();
+  const handTime = handNote.getByRole("button", { name: "ไปยังเวลา 0:02 ที่โค้ชอ้าง" });
+  await handTime.click();
   await expect.poll(now).toBeGreaterThanOrEqual(2);
+  // the page jumped up to the video: one button brings the user back to the time they clicked
+  const back = page.getByRole("button", { name: "กลับไปที่เดิม" });
+  await back.click();
+  await expect(handTime).toBeFocused();
+  await expect(handTime).toBeInViewport();
+  await expect(back).toHaveCount(0);
 
   await expect(page.getByRole("region", { name: "สิ่งที่ทำได้ดี" })).toContainText("ระบบวัดอัตราการพูดเฉลี่ยได้ 4.8 พยางค์ต่อวินาที");
   await expect(page.getByRole("region", { name: "เป้าหมายรอบถัดไป" })).toContainText("ซ้อมช่วงเปลี่ยนหัวข้ออีก 2 รอบ");
@@ -316,6 +324,14 @@ test("coach times, timeline markers and transcript phrases seek the video", asyn
   // fixture: every span is 2-3 s, so speech-lane markers overlap; pick the S3 one by name
   await timeline.getByRole("button", { name: /ไปยังเวลา 0:02\.0 \(S3/ }).first().press("Enter");   // markers overlap: use the keyboard
   await expect.poll(now).toBeGreaterThanOrEqual(2);
+  // each strip is one Tab stop; arrow keys move inside it and focus shows the same tip as the mouse
+  expect(await timeline.locator("button:not([tabindex='-1'])").count()).toBeLessThanOrEqual(6);
+  const lane = timeline.getByRole("toolbar", { name: /^เสียงเติม \d+ จุด/ });
+  const marks = lane.getByRole("button");
+  await marks.first().focus();
+  await page.keyboard.press("End");
+  await expect(marks.last()).toBeFocused();
+  await expect(timeline.getByText(/^\d+:\d{2} · /)).toBeVisible();
 
   const box = page.locator("[data-transcript]");
   await expect(box.locator("[data-i] mark", { hasText: "เอ่อ" })).toBeVisible();
@@ -324,6 +340,7 @@ test("coach times, timeline markers and transcript phrases seek the video", asyn
   await box.getByRole("button", { name: /ครับ/ }).click();
   await expect.poll(now).toBeGreaterThanOrEqual(2);
   await expect(box.locator("button[data-playing]")).toHaveText("ครับ");
+  await expect(box.locator("button[tabindex='0']")).toHaveCount(1);
   await noSideScroll(page);
 });
 

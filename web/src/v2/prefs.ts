@@ -39,6 +39,7 @@ export const PREF = {
   weeklyGoal: "pp-v2-weekly-goal", // "1" | "2" | "3"
   readNotes: "pp-v2-read-notes",   // comma-separated ids
   missions: "pp-v2-missions",      // ticked "next round" goals, comma-separated indexes
+  revealSeen: "pp-v2-reveal-seen", // rounds whose result reveal already played, comma-separated ids (last 30)
 } as const;
 
 /** The "next round" checklist (the coach's plan of one round), shared by the dashboard and the result page.

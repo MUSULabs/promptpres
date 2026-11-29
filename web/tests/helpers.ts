@@ -55,12 +55,36 @@ export async function finishedRound(request: APIRequestContext, outcome: "done" 
 export async function seenReveal(page: Page, ...ids: string[]) {
   const mark = (list: string[]) => {
     try {
-      const old = (sessionStorage.getItem("pp-v2-reveal-seen") ?? "").split(",").filter(Boolean);
-      sessionStorage.setItem("pp-v2-reveal-seen", [...old, ...list].join(","));
+      const old = (localStorage.getItem("pp-v2-reveal-seen") ?? "").split(",").filter(Boolean);
+      localStorage.setItem("pp-v2-reveal-seen", [...old, ...list].join(","));
     } catch { /* storage blocked */ }
   };
   await page.addInitScript(mark, ids);                                   // later page loads
   if (page.url().startsWith("http")) await page.evaluate(mark, ids);      // the page already open (in-app navigation)
+}
+
+/** Dev-mode tests share one account across workers, so "the newest finished round" depends on what other tests
+ *  finished. Keep only these finished rounds in a round list (other statuses stay). */
+export const keepDone = <T extends { session_id: string; status: string }>(rows: T[], keep: string[]) =>
+  rows.filter((r) => r.status !== "done" || keep.includes(r.session_id));
+
+/** Route the round list through keepDone, so the result reveal sees only these finished rounds. */
+export async function onlyDone(page: Page, ...keep: string[]) {
+  await page.route("**/api/sessions", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    await route.fulfill({ response, json: keepDone(await response.json(), keep) });
+  });
+}
+
+/** Flag set by the page if the result reveal ever mounts (window.revealSeenInPage). */
+export async function watchReveal(page: Page) {
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      if (document.querySelector('[role="dialog"][aria-label="ผลการซ้อมรอบนี้"]')) Object.assign(window, { revealSeenInPage: true });
+    }).observe(document, { childList: true, subtree: true });
+  });
+  return () => page.evaluate(() => !!(window as unknown as { revealSeenInPage?: boolean }).revealSeenInPage);
 }
 
 /** Open a finished round's result with the opening scene already seen. */

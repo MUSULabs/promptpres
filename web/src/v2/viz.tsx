@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { roveKeys } from "./states";
 import { animate, motion, useInView, useReducedMotion } from "motion/react";
 import { ArrowDown, ArrowUp, Equal, HelpCircle } from "lucide-react";
 import type { Criterion, CriterionCode, Topic } from "@/contract";
@@ -30,6 +31,13 @@ export function LevelBadge({ level, className, big }: { level: number | null; cl
   </div>;
   return <div className={cn("grid shrink-0 place-items-center rounded-2xl font-bold tabular-nums", s, level >= 3 ? "text-white" : "text-brand-800", className)}
     style={{ background: LEVEL_COLOR[level] }} aria-label={`ระดับ ${level}`}>{level}</div>;
+}
+
+/** A small level square for tables (history, compare). Unanalysable is a dashed "?" and is named so. */
+export function LevelCell({ v, className }: { v: number | null; className?: string }) {
+  return <span role="img" aria-label={v == null ? "วิเคราะห์ไม่ได้" : `ระดับ ${v}`}
+    className={cn("grid place-items-center rounded-lg text-xs font-bold tabular-nums", v == null ? "border-[1.5px] border-dashed border-faint text-faint" : v >= 3 ? "text-white" : "text-brand-800", className)}
+    style={v != null ? { background: LEVEL_COLOR[v] } : undefined}>{v ?? "?"}</span>;
 }
 
 export function DeltaTag({ before, now, className }: { before: number | null | undefined; now: number | null; className?: string }) {
@@ -234,13 +242,17 @@ export function ShareBar({ parts, className }: { parts: { label: string; pct: nu
 export function MomentStrip({ evidence, duration, color = "var(--color-brand)", className, onSeek }: {
   evidence: { start_s: number; end_s: number }[]; duration: number; color?: string; className?: string; onSeek?: (s: number) => void;
 }) {
-  return <div className={cn("relative h-6 rounded-lg bg-brand-50", className)}>
+  const [at, setAt] = useState(0);
+  const focusAt = Math.min(at, evidence.length - 1);
+  // with a video: one Tab stop, arrow keys move between the marks
+  return <div className={cn("relative h-6 rounded-lg bg-brand-50", className)}
+    {...(onSeek && evidence.length ? { role: "toolbar", "aria-label": `หลักฐาน ${evidence.length} จุด ใช้ลูกศรซ้ายขวาเลือกจุด`, onKeyDown: (e: KeyboardEvent<HTMLElement>) => roveKeys(e, setAt) } : {})}>
     {evidence.map((e, i) => {
       const w = Math.max(0.9, ((e.end_s - e.start_s) / duration) * 100);
       const style = { left: `${(e.start_s / duration) * 100}%`, width: `${w}%`, background: color, minWidth: 4 };
       const anim = { initial: { scaleY: 0 }, whileInView: { scaleY: 1 }, viewport: { once: true }, transition: { delay: i * 0.03 } };
       // only clickable when there is a video to jump in; otherwise a plain mark, not a dead button
-      return onSeek ? <motion.button key={i} type="button" aria-label={`ไปที่ ${fmtDuration(e.start_s)}`} onClick={() => onSeek(e.start_s)}
+      return onSeek ? <motion.button key={i} type="button" data-rove tabIndex={i === focusAt ? 0 : -1} aria-label={`ไปที่ ${fmtDuration(e.start_s)}`} onClick={() => { setAt(i); onSeek(e.start_s); }}
         className="absolute inset-y-1 rounded-sm hover:brightness-125 focus-visible:z-10" style={style} {...anim} />
         : <motion.span key={i} aria-hidden className="absolute inset-y-1 rounded-sm" style={style} {...anim} />;
     })}

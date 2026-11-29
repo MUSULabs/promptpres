@@ -21,6 +21,7 @@ export function useSessionResult(id: string) {
   const [attempt, setAttempt] = useState(0);
   const [reconnecting, setReconnecting] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [waited, setWaited] = useState(false);   // this page saw the round queued or processing (the user waited for it)
 
   const done = res?.status === "done";
   useEffect(() => {
@@ -47,7 +48,7 @@ export function useSessionResult(id: string) {
           failures = 0;
           setReconnecting(false);
           setRes(r);
-          if (r.status === "queued" || r.status === "processing") timer = setTimeout(load, POLL_MS);
+          if (r.status === "queued" || r.status === "processing") { setWaited(true); timer = setTimeout(load, POLL_MS); }
         })
         .catch((e) => {
           if (signal.aborted) return;
@@ -74,5 +75,5 @@ export function useSessionResult(id: string) {
   const retry = () => { setErr(null); setAttempt((n) => n + 1); };
   const retryMeta = () => setMetaAttempt((n) => n + 1);
 
-  return { res, fb, meta, metaStatus, retryMeta, err, retry, reconnecting, now };
+  return { res, fb, meta, metaStatus, retryMeta, err, retry, reconnecting, now, waited };
 }

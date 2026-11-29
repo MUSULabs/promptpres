@@ -7,9 +7,9 @@ import { ArrowLeftRight, ArrowRight, Pause, Play, RotateCcw } from "lucide-react
 import type { CriterionCode, SessionRow } from "@/contract";
 import { CRITERION_NAME, SKILLS, fmtDuration } from "@/presentation";
 import { compatibleRubric, doneRuns } from "@/trend";
-import { Button, Chip, SKILL_STYLE, SkillIcon, cn } from "@/v2/ui";
+import { Button, Chip, SKILL_STYLE, SkillIcon } from "@/v2/ui";
 import { Shell } from "@/v2/Shell";
-import { DeltaTag, LEVEL_COLOR } from "@/v2/viz";
+import { DeltaTag, LevelCell } from "@/v2/viz";
 import { ErrorPanel, HelpTip } from "@/v2/states";
 import { PPre } from "@/v2/PPre";
 import { api } from "@/api";
@@ -77,7 +77,7 @@ function CompareRuns({ runs, params, setParams }: { runs: SessionRow[]; params: 
             </div>)}
           </div>
           <p className="mt-4 flex items-center gap-1 text-xs text-faint">ระดับที่ระบบวัดได้ในแต่ละรอบ ไม่ใช่หลักฐานว่าทักษะเพิ่มขึ้น หัวข้อ ห้อง หรือกล้องที่ต่างกันก็ทำให้ระดับต่างได้
-            <HelpTip href={PATH.faq}>ใช้ความต่างเป็นสัญญาณให้ไปดูหลักฐานในวิดีโอต่อ ไม่ใช่คำตัดสิน</HelpTip></p>
+            <HelpTip label="วิธีอ่านความต่างของระดับ" href={PATH.faq}>ใช้ความต่างเป็นสัญญาณให้ไปดูหลักฐานในวิดีโอต่อ ไม่ใช่คำตัดสิน</HelpTip></p>
         </section>
 
         <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-panel bg-navy p-6 text-white">
@@ -97,16 +97,11 @@ function Picker({ title, value, runs, onChange }: { title: string; value: string
   </label>;
 }
 
-function Cell({ v }: { v: number | null }) {
-  return <span className={cn("grid size-9 place-items-center rounded-xl text-sm font-bold tabular-nums", v == null ? "border-[1.5px] border-dashed border-faint text-faint" : v >= 3 ? "text-white" : "text-brand-800")}
-    style={v != null ? { background: LEVEL_COLOR[v] } : undefined} aria-label={v == null ? "วิเคราะห์ไม่ได้" : `ระดับ ${v}`}>{v ?? "?"}</span>;
-}
-
 function Row({ code, a, b, i }: { code: CriterionCode; a: number | null; b: number | null; i: number }) {
   return <motion.li initial={{ opacity: 0, x: -8 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.05 }}
     className="grid grid-cols-[1fr_auto] items-center gap-3 px-4 py-3 sm:grid-cols-[1fr_auto_9rem]">
     <span className="min-w-0 text-sm"><b className="mr-1.5 text-brand">{code}</b>{CRITERION_NAME[code]}</span>
-    <span className="flex items-center gap-2"><Cell v={a} /><ArrowRight className="size-4 text-faint" /><Cell v={b} /></span>
+    <span className="flex items-center gap-2"><LevelCell v={a} className="size-9 rounded-xl text-sm" /><ArrowRight className="size-4 text-faint" /><LevelCell v={b} className="size-9 rounded-xl text-sm" /></span>
     <span className="col-span-2 sm:col-span-1 sm:text-right">{a != null && b != null ? <DeltaTag before={a} now={b} /> : <span className="text-xs text-faint">เทียบไม่ได้ในรอบนี้</span>}</span>
   </motion.li>;
 }

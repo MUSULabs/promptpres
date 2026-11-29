@@ -1,4 +1,4 @@
-import { test, expect, GUEST, finishedRound, noSideScroll, seenReveal } from "./helpers";
+import { test, expect, GUEST, finishedRound, keepDone, noSideScroll, onlyDone, seenReveal, watchReveal } from "./helpers";
 
 // Regressions from the UX audits (Nov 2026): layout and keyboard details of the practice setup and login,
 // and the round-5 additions (skip buttons on every animation, social login buttons that are honest).
@@ -93,6 +93,7 @@ test.describe("with motion", () => {
 
   test("the result reveal has a skip button and does not play twice", async ({ page, request }) => {
     const id = await finishedRound(request);
+    await onlyDone(page, id);
     await page.goto(`/sessions/${id}`);
     const skip = page.getByRole("button", { name: "ข้ามไปดูผล" });
     await expect(skip).toBeVisible();
@@ -102,11 +103,28 @@ test.describe("with motion", () => {
     await expect(page.locator("[data-criterion]")).toHaveCount(8);
     await page.reload();
     await expect(page.locator("[data-criterion]")).toHaveCount(8);
-    await expect(page.getByRole("button", { name: "ข้ามไปดูผล" })).toHaveCount(0);   // once per round in this tab
+    await expect(page.getByRole("button", { name: "ข้ามไปดูผล" })).toHaveCount(0);   // once per round
+    const other = await page.context().newPage();                                      // another tab of this browser
+    await onlyDone(other, id);
+    await other.goto(`/sessions/${id}`);
+    await expect(other.locator("[data-criterion]")).toHaveCount(8);
+    await expect(other.getByRole("button", { name: "ข้ามไปดูผล" })).toHaveCount(0);
+  });
+
+  test("an older round opened later shows its result without the reveal", async ({ page, request }) => {
+    const older = await finishedRound(request);
+    const newer = await finishedRound(request);
+    await onlyDone(page, older, newer);
+    const revealed = await watchReveal(page);
+    await page.goto(`/sessions/${older}`);
+    await expect(page.locator("[data-criterion]")).toHaveCount(8, { timeout: 15_000 });   // the shared test API is busy here
+    await expect(page.getByRole("heading", { name: "สรุปการซ้อมรอบนี้" })).toBeVisible();
+    expect(await revealed()).toBe(false);
   });
 
   test("Escape skips the reveal too", async ({ page, request }) => {
     const id = await finishedRound(request);
+    await onlyDone(page, id);
     await page.goto(`/sessions/${id}`);
     await expect(page.getByRole("button", { name: "ข้ามไปดูผล" })).toBeVisible();
     await page.keyboard.press("Escape");
@@ -122,7 +140,7 @@ test.describe("with motion", () => {
       lists += 1;
       const response = await route.fetch();
       const rows = (await response.json()) as { session_id: string; status: string }[];
-      await route.fulfill({ response, json: lists === 1 ? rows.map((r) => r.session_id === id ? { ...r, status: "processing" } : r) : rows });
+      await route.fulfill({ response, json: keepDone(lists === 1 ? rows.map((r) => r.session_id === id ? { ...r, status: "processing" } : r) : rows, [id]) });
     });
     await page.goto(`/sessions/${id}`);
     const reveal = page.getByRole("dialog", { name: "ผลการซ้อมรอบนี้" });
@@ -133,6 +151,47 @@ test.describe("with motion", () => {
       expect(await reveal.evaluate((el) => el.contains(document.activeElement))).toBe(true);
     }
   });
+});
+
+test("under reduced motion the reveal does not play by itself, and a replay stays until closed", async ({ page, request }) => {
+  const earlier = await finishedRound(request);               // so this round is not the first of its week (no stage moment)
+  const id = await finishedRound(request);
+  await onlyDone(page, earlier, id);
+  const revealed = await watchReveal(page);
+  await page.goto(`/sessions/${id}`);
+  await expect(page.locator("[data-criterion]")).toHaveCount(8, { timeout: 15_000 });
+  expect(await revealed()).toBe(false);
+  await page.getByRole("button", { name: "เล่นฉากเปิดผลอีกครั้ง" }).click();
+  const reveal = page.getByRole("dialog", { name: "ผลการซ้อมรอบนี้" });
+  await expect(reveal).toBeVisible();
+  await page.waitForTimeout(5_000);                           // longer than the animated reveal's own timer
+  await expect(reveal).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(reveal).toHaveCount(0);
+});
+
+test("help buttons are 24 px, each has its own name, and the link inside is reachable by keyboard", async ({ page, request }) => {
+  const id = await finishedRound(request);
+  await seenReveal(page, id);
+  await page.goto(`/sessions/${id}`);
+  await expect(page.locator("[data-criterion]")).toHaveCount(8);
+  const tips = page.getByRole("button", { name: /^ความหมายของคำว่า / });
+  await expect.poll(() => tips.count()).toBeGreaterThanOrEqual(4);
+  // read all at once: the row gains a box ("เทียบไม่ได้") when the round list arrives
+  const boxes = await tips.evaluateAll((els) => els.map((el) => ({ name: el.getAttribute("aria-label"), ...el.getBoundingClientRect().toJSON() })));
+  for (const b of boxes) {
+    expect(b.width).toBeGreaterThanOrEqual(24);
+    expect(b.height).toBeGreaterThanOrEqual(24);
+  }
+  expect(new Set(boxes.map((b) => b.name)).size).toBe(boxes.length);
+  await tips.first().focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  const link = page.getByRole("link", { name: "อ่านวิธีวัดเต็ม ๆ →" });
+  await expect(link).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(link).toHaveCount(0);
+  await expect(tips.first()).toBeFocused();
 });
 
 test("Ctrl+K palette keeps focus inside and gives it back on close", async ({ page }) => {

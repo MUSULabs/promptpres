@@ -41,6 +41,16 @@ export const COVERAGE_LABEL: Record<Topic["coverage"], string> = {
   clear: "อธิบายชัดเจน", brief: "พูดถึงสั้น ๆ", not_mentioned: "ไม่พูดถึง",
 };
 
+/** What the badge words mean (help tips on the result and home pages). Badges compare rounds whose rubric
+    versions can be compared (trend.ts compatibleRubric), so the text says "comparable", not "the same". */
+export const TERM: Record<string, string> = {
+  "ดีขึ้นจากรอบก่อน": "ระดับที่ระบบวัดได้ในรอบนี้สูงกว่ารอบก่อน (เกณฑ์รุ่นที่เทียบกันได้) ไม่ใช่หลักฐานว่าทักษะเพิ่มขึ้น อาจมาจากหัวข้อ ห้อง หรือกล้องที่ต่างกัน",
+  "คงที่": "ระดับเท่ากับรอบก่อน (เกณฑ์รุ่นที่เทียบกันได้)",
+  "ลดลงจากรอบก่อน": "ระดับที่ระบบวัดได้ต่ำกว่ารอบก่อน ใช้เป็นสัญญาณให้ไปดูหลักฐาน ไม่ใช่คำตัดสิน หัวข้อ ห้อง หรือกล้องที่ต่างกันก็มีผล",
+  "เทียบไม่ได้": "รอบก่อนวิเคราะห์เกณฑ์นี้ไม่ได้ หรือยังไม่มีรอบก่อนที่ใช้เกณฑ์รุ่นที่เทียบกันได้",
+  "วิเคราะห์ไม่ได้": "ระบบมีข้อมูลไม่พอจะวัดเกณฑ์นี้อย่างยุติธรรม เช่น มองไม่เห็นมือหรือใบหน้า จึงไม่ให้ระดับ (ไม่ใช่ระดับ 1) การ์ดจะบอกเหตุผล",
+};
+
 /* Upload limits. No API route serves these, so the web mirrors them here, each with its source. */
 /** Longest target (minutes) = longest clip the pipeline accepts (config/pipeline-v0.yaml prep.max_duration_s, API MAX_TARGET_S). */
 export const MAX_TARGET_MIN = 30;

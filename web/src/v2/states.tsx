@@ -1,7 +1,7 @@
 /* Shared UX states so a user is never left guessing (owner's rule, 23 Nov 2026):
    1 see what the system is doing, 2 always a clear next step, 3 stop mistakes early,
    4 errors say what happened / why / what to do, 5 jargon has a "?" explanation. */
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
@@ -28,6 +28,20 @@ export function ignoreKey(e: KeyboardEvent) {
   const t = e.target;
   const typing = t instanceof HTMLElement && (t.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(t.tagName));
   return typing || document.body.dataset.ppPalette === "1";
+}
+
+/** Arrow keys move between the items of one group (`data-rove` on each item; only one has tabIndex 0), so a strip of
+    many marks is one Tab stop instead of dozens. Home/End jump to the ends. */
+export function roveKeys(e: ReactKeyboardEvent<HTMLElement>, setAt: (i: number) => void) {
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (step == null && e.key !== "Home" && e.key !== "End") return;
+  const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("[data-rove]"));
+  const now = items.indexOf(document.activeElement as HTMLElement);
+  if (now < 0 || !items.length) return;
+  const j = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : Math.min(items.length - 1, Math.max(0, now + (step ?? 0)));
+  e.preventDefault();
+  setAt(j);
+  items[j].focus();
 }
 
 /** "ข้าม" for every animated moment (result reveal, stage lights, curtain, recap, tour): always visible from the
@@ -227,9 +241,11 @@ export function ConfirmDialog({ open, title, children, confirmLabel, onConfirm, 
 
 /* ---------- 5. "?" next to a term ---------- */
 
-export function HelpTip({ children, href, label = "ความหมาย", className, dark }: { children: ReactNode; href?: string; label?: string; className?: string; dark?: boolean }) {
+/** `label` names what the "?" explains ("ความหมายของไฟเวที"), so a row of tips does not read as the same word. */
+export function HelpTip({ children, href, label, className, dark }: { children: ReactNode; href?: string; label: string; className?: string; dark?: boolean }) {
   const [open, setOpen] = useState(false);
-  const btn = useRef<HTMLButtonElement>(null), tip = useRef<HTMLSpanElement>(null);
+  const btn = useRef<HTMLButtonElement>(null), tip = useRef<HTMLSpanElement>(null), link = useRef<HTMLAnchorElement>(null);
+  const id = useId();
   const [pos, setPos] = useState<{ top: number; left: number; up: boolean } | null>(null);
   // the tip is drawn in a portal with fixed position, so a card with overflow-hidden cannot cut it,
   // and it is kept inside the screen on phones
@@ -243,22 +259,28 @@ export function HelpTip({ children, href, label = "ความหมาย", cl
   useEffect(() => {
     if (!open) return;
     const away = (e: Event) => { const n = e.target as Node; if (!btn.current?.contains(n) && !tip.current?.contains(n)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (tip.current?.contains(document.activeElement)) btn.current?.focus();   // focus was on the link: back to the "?"
+      setOpen(false);
+    };
     document.addEventListener("pointerdown", away); document.addEventListener("keydown", esc);
     window.addEventListener("scroll", place, true); window.addEventListener("resize", place);
     return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); };
   }, [open, place]);
   return <span className={cn("relative inline-flex align-middle", className)}>
-    <button ref={btn} type="button" aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}
-      className={cn("grid size-5 place-items-center rounded-full transition-colors", dark ? "text-white/60 hover:text-lime" : "text-faint hover:text-brand")}>
+    <button ref={btn} type="button" aria-label={label} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
+      onKeyDown={(e) => { if (open && href && e.key === "Tab" && !e.shiftKey) { e.preventDefault(); link.current?.focus(); } }}
+      className={cn("-my-0.5 grid size-6 place-items-center rounded-full transition-colors", dark ? "text-white/60 hover:text-lime" : "text-faint hover:text-brand")}>
       <CircleHelp className="size-4" />
     </button>
     {createPortal(<AnimatePresence>
-      {open && <motion.span ref={tip} role="tooltip" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+      {open && <motion.span ref={tip} id={id} role={href ? undefined : "tooltip"} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
         className="fixed z-[75] block rounded-xl bg-navy p-3 text-left text-xs font-normal leading-relaxed text-white shadow-lift"
         style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: "min(16rem, calc(100vw - 24px))" }}>
         {children}
-        {href && <Link to={href} onClick={() => setOpen(false)} className="mt-2 block font-semibold text-lime hover:underline">อ่านวิธีวัดเต็ม ๆ →</Link>}
+        {href && <Link ref={link} to={href} onClick={() => setOpen(false)} className="mt-2 block font-semibold text-lime hover:underline"
+          onKeyDown={(e) => { if (e.key === "Tab") { e.preventDefault(); setOpen(false); btn.current?.focus(); } }}>อ่านวิธีวัดเต็ม ๆ →</Link>}
       </motion.span>}
     </AnimatePresence>, document.body)}
   </span>;

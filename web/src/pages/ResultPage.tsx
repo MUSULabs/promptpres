@@ -3,16 +3,16 @@
    skippable), the stage-lights moment if this round lit this week's light, then the summary, skill map, evidence
    room (real video, timeline, transcript), coach, the 8 cards and the goals for the next round.
    Badges ↑ = ↓ compare with the previous finished round of a comparable rubric only (trend.ts previousRun). */
-import { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
+import { createContext, forwardRef, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AnimatePresence, motion, useInView, useIsPresent, useReducedMotion } from "motion/react";
 import confetti from "canvas-confetti";
 import { Link, useParams } from "react-router-dom";
 import {
-  ArrowLeftRight, ArrowRight, Check, ChevronDown, Clapperboard, Clock3, Flag, Info, Lightbulb, Play, RefreshCw, Target, ThumbsUp, VideoOff, Wrench, Zap,
+  ArrowLeftRight, ArrowRight, Check, ChevronDown, Clapperboard, Clock3, Flag, Info, Lightbulb, Play, RefreshCw, Target, ThumbsUp, Undo2, VideoOff, Wrench, Zap,
 } from "lucide-react";
 import { api } from "@/api";
 import type { CriteriaMeta, Criterion, CriterionCode, CriterionMeta, Result, SessionRow, Skill, Topic, TranscriptItem } from "@/contract";
-import { COVERAGE_LABEL, CRITERION_NAME, SKILLS, VALUE_LABEL, fmtDuration, fmtTime, splitClocks } from "@/presentation";
+import { COVERAGE_LABEL, CRITERION_NAME, SKILLS, TERM, VALUE_LABEL, fmtDuration, fmtTime, splitClocks } from "@/presentation";
 import { MIXED_RUBRIC_NOTE, previousRun } from "@/trend";
 import { useSessionResult } from "@/useSessionResult";
 import { Button, Chip, SectionTitle, SHORT_NAME, SKILL_STYLE, SkillIcon, cn } from "@/v2/ui";
@@ -20,8 +20,8 @@ import { Shell } from "@/v2/Shell";
 import { PPre } from "@/v2/PPre";
 import { CountUp, CoverageDonut, DeltaTag, LevelBadge, LevelMeter, MomentStrip, OrderFlow, Radar, ShareBar, SpeedRuler, TimeGauge } from "@/v2/viz";
 import { StageLights } from "@/v2/StageLights";
-import { EmptyState, ErrorPanel, HelpTip, Skeleton, SkipButton, useFocusTrap } from "@/v2/states";
-import { useMissions } from "@/v2/prefs";
+import { EmptyState, ErrorPanel, HelpTip, Skeleton, SkipButton, roveKeys, useFocusTrap } from "@/v2/states";
+import { PREF, readPref, useMissions, writePref } from "@/v2/prefs";
 import { MAX_LIGHTS, firstOfItsWeek, stageLights, weekIndex, type StageState } from "@/v2/streak";
 import { rehearsals, useSessions } from "@/v2/sessions";
 import { PATH } from "@/v2/paths";
@@ -32,14 +32,6 @@ import { FailedView, NotSentView, WaitingView } from "./Waiting";
 /** Jump the video to a time. null = no playable video: times are shown as text, not buttons. */
 type Seek = ((s: number) => void) | null;
 type Levels = Partial<Record<CriterionCode, number | null>>;
-
-const TERM: Record<string, string> = {
-  "ดีขึ้นจากรอบก่อน": "ระดับที่ระบบวัดได้ในรอบนี้สูงกว่ารอบก่อน (เกณฑ์รุ่นที่เทียบกันได้) ไม่ใช่หลักฐานว่าทักษะเพิ่มขึ้น อาจมาจากหัวข้อ ห้อง หรือกล้องที่ต่างกัน",
-  "คงที่": "ระดับเท่ากับรอบก่อน (เกณฑ์รุ่นเดียวกัน)",
-  "ลดลงจากรอบก่อน": "ระดับที่ระบบวัดได้ต่ำกว่ารอบก่อน ใช้เป็นสัญญาณให้ไปดูหลักฐาน ไม่ใช่คำตัดสิน หัวข้อ ห้อง หรือกล้องที่ต่างกันก็มีผล",
-  "เทียบไม่ได้": "รอบก่อนวิเคราะห์เกณฑ์นี้ไม่ได้ หรือยังไม่มีรอบก่อนที่ใช้เกณฑ์รุ่นเดียวกัน",
-  "วิเคราะห์ไม่ได้": "ระบบมีข้อมูลไม่พอจะวัดเกณฑ์นี้อย่างยุติธรรม เช่น มองไม่เห็นมือหรือใบหน้า จึงไม่ให้ระดับ (ไม่ใช่ระดับ 1) การ์ดจะบอกเหตุผล",
-};
 
 /* What the parts of the page share: config texts from the API, the previous round for the badges. */
 interface Ctx {
@@ -88,9 +80,10 @@ function ResultRoute({ id }: { id: string }) {
   return <ResultView result={res} data={data} />;
 }
 
-const SEEN = "pp-v2-reveal-seen"; // rounds whose reveal already played (this tab)
-const seenReveal = (id: string) => { try { return (window.sessionStorage.getItem(SEEN) ?? "").split(",").includes(id); } catch { return false; } };
-const rememberReveal = (id: string) => { try { const v = (window.sessionStorage.getItem(SEEN) ?? "").split(",").filter(Boolean); window.sessionStorage.setItem(SEEN, [...v, id].slice(-30).join(",")); } catch { /* storage blocked */ } };
+// rounds whose reveal already played, kept in this browser (not just this tab), so an old round never celebrates again
+const seenList = () => (readPref(PREF.revealSeen) ?? "").split(",").filter(Boolean);
+const seenReveal = (id: string) => seenList().includes(id);
+const rememberReveal = (id: string) => writePref(PREF.revealSeen, [...seenList().filter((x) => x !== id), id].slice(-30).join(","));
 
 function ResultView({ result, data }: { result: Result; data: ReturnType<typeof useSessionResult> }) {
   const { rows, error: listError, reload } = useSessions();
@@ -110,22 +103,45 @@ function ResultView({ result, data }: { result: Result; data: ReturnType<typeof 
     if (rows && !listed && staleRows === undefined) { setStaleRows(rows); reload(); }
   }, [rows, listed, staleRows, reload]);
   const listReady = listed || listError != null || (rows !== null && staleRows !== undefined && rows !== staleRows);
-  const [phase, setPhase] = useState<"reveal" | "stage" | "done">(() => (seenReveal(result.session_id) ? "done" : "reveal"));
-  useEffect(() => { if (phase !== "reveal") rememberReveal(result.session_id); }, [phase, result.session_id]);
+  // "pending" waits for the round list. Then the reveal plays only for a round the user just waited for, or for
+  // their newest finished round; an older round opened later shows the result straight away. Under reduced motion
+  // the reveal is not played by itself (the stage-lights moment still is, it has its own skip and no motion).
+  const still = useReducedMotion();
+  const [phase, setPhase] = useState<"pending" | "reveal" | "stage" | "done">(() => (seenReveal(result.session_id) ? "done" : "pending"));
+  const at = mine.find((r) => r.session_id === result.session_id)?.created_at ?? result.created_at;
+  const newer = mine.some((r) => r.session_id !== result.session_id && r.status === "done" && r.created_at >= at);
+  useLayoutEffect(() => {          // before paint, so the overlay never flashes in over a result already shown
+    if (phase === "pending" && listReady) setPhase(newer && !data.waited ? "done" : still ? (litThisRound ? "stage" : "done") : "reveal");
+  }, [phase, listReady, newer, data.waited, still, litThisRound]);
+  useEffect(() => { if (phase === "reveal" || phase === "stage") rememberReveal(result.session_id); }, [phase, result.session_id]);
   const [filter, setFilter] = useState<Skill | "all">("all");
   const [active, setActive] = useState<CriterionCode | null>(null);
   const player = useVideo();
   const studio = useRef<HTMLDivElement>(null);
-  const seek: Seek = player.ready ? (s) => { player.seek(s); studio.current?.scrollIntoView({ behavior: "smooth", block: "start" }); } : null;
+  // a time outside the evidence room jumps up to the video; "กลับไปที่เดิม" brings the user back to where they clicked
+  const [back, setBack] = useState<{ y: number; el: HTMLElement | null } | null>(null);
+  const studioSeen = useInView(studio, { amount: 0.1 });
+  const seek: Seek = player.ready ? (s) => {
+    const el = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    setBack({ y: window.scrollY, el });
+    player.seek(s);
+    studio.current?.scrollIntoView({ block: "start" });   // no forced "smooth": the page CSS turns it off for reduced motion
+  } : null;
+  const goBack = () => {
+    if (!back) return;
+    if (back.el?.isConnected) { back.el.scrollIntoView({ block: "center" }); back.el.focus({ preventScroll: true }); }
+    else window.scrollTo({ top: back.y });
+    setBack(null);
+  };
   const date = thDate(result.created_at, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
   const pick = (c: CriterionCode) => {
     setFilter("all"); setActive(c); // the card may be hidden by the skill filter: show all first
-    window.setTimeout(() => document.getElementById(`card-${c}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+    window.setTimeout(() => document.getElementById(`card-${c}`)?.scrollIntoView({ block: "center" }), 60);
   };
 
   return <R.Provider value={ctx}><Shell page="result" title="ผลการซ้อม" subtitle={`รอบวันที่ ${date}`}>
     <AnimatePresence>
-      {phase === "reveal" && listReady && <Reveal key="r" result={result} onDone={() => setPhase(litThisRound ? "stage" : "done")} onSkip={() => setPhase("done")} />}
+      {phase === "reveal" && <Reveal key="r" result={result} onDone={() => setPhase(litThisRound ? "stage" : "done")} onSkip={() => setPhase("done")} />}
       {phase === "stage" && <StageMoment key="s" stage={stage} onDone={() => setPhase("done")} />}
     </AnimatePresence>
 
@@ -144,6 +160,10 @@ function ResultView({ result, data }: { result: Result; data: ReturnType<typeof 
       <Cards result={result} active={active} setActive={setActive} seek={seek} filter={filter} setFilter={setFilter} />
       <Mission result={result} seek={seek} />
     </div>
+    <AnimatePresence>{back && studioSeen && <motion.div key="back" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      className="fixed bottom-[84px] right-4 z-40 lg:bottom-6 lg:right-6">
+      <Button className="shadow-lift" onClick={goBack}><Undo2 />กลับไปที่เดิม</Button>
+    </motion.div>}</AnimatePresence>
   </Shell></R.Provider>;
 }
 
@@ -176,7 +196,7 @@ function SessionVideo({ url, player }: { url: string; player: Player }) {
     return () => clearTimeout(timer);
   }, [waiting, attempt]);
   if (failed) return <div className="grid aspect-video place-items-center rounded-2xl bg-white/[0.06] p-6 text-center ring-1 ring-white/10">
-    <div><VideoOff className="mx-auto size-8 text-white/60" /><p className="mt-3 text-sm text-white/80">เปิดวิดีโอของรอบนี้ไม่ได้ คุณยังอ่านเวลาในหลักฐานและข้อเสนอแนะได้</p>
+    <div><VideoOff className="mx-auto size-8 text-white/60" /><p className="mt-3 text-sm text-white/80">เปิดวิดีโอของรอบนี้ไม่ได้ ถ้ารอบนี้เก่ากว่าระยะเก็บวิดีโอ (Guest 7 วัน สมาชิก 30 วัน) วิดีโออาจถูกลบอัตโนมัติแล้ว คุณยังอ่านเวลาในหลักฐานและข้อเสนอแนะได้</p>
       <Button size="sm" variant="outlineLight" className="mt-4" onClick={() => { setAttempt(0); setFailed(false); }}><RefreshCw />ลองเปิดวิดีโออีกครั้ง</Button></div>
   </div>;
   const src = attempt ? `${url}${url.includes("?") ? "&" : "?"}retry=${attempt}` : url;
@@ -211,7 +231,7 @@ function Reveal({ result, onDone, onSkip }: { result: Result; onDone: () => void
   const finish = useRef(onDone);
   finish.current = onDone;                       // the timer calls the latest one (the round list may refresh meanwhile)
   useEffect(() => {
-    if (still) { finish.current(); return; }
+    if (still) return;                           // reduced motion: a still screen, closed by the buttons or Esc
     // celebrate finishing a round (practice), never a level going up
     const fire = window.setTimeout(() => {
       confetti({ particleCount: 110, spread: 80, origin: { y: 0.62 }, colors: ["#2823ef", "#d4f53c", "#ffffff", "#9491f7"], scalar: 0.9 });
@@ -221,7 +241,7 @@ function Reveal({ result, onDone, onSkip }: { result: Result; onDone: () => void
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <motion.div ref={box} role="dialog" aria-modal="true" aria-label="ผลการซ้อมรอบนี้" className="bg-navy-gradient fixed inset-0 z-[60] grid place-items-center overflow-hidden px-6 text-white"
-    initial={{ opacity: 1 }} exit={{ clipPath: "circle(0% at 50% 50%)", transition: { duration: 0.6, ease: [0.7, 0, 0.3, 1] } }}
+    initial={{ opacity: 1 }} exit={still ? { opacity: 0, transition: { duration: 0.15 } } : { clipPath: "circle(0% at 50% 50%)", transition: { duration: 0.6, ease: [0.7, 0, 0.3, 1] } }}
     style={{ clipPath: "circle(150% at 50% 50%)" }}>
     <div className="grid-lines pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_70%)]" />
     <SkipButton onSkip={onSkip} label="ข้ามไปดูผล" />
@@ -300,7 +320,7 @@ function Hero({ result, seek }: { result: Result; seek: Seek }) {
         </div>
         <dl className="mt-7 grid grid-cols-2 gap-3 border-t border-white/15 pt-5 sm:grid-cols-4">
           {boxes.map(([l, n, hi]) => <div key={l}>
-            <dt className="flex items-center gap-1 text-xs text-white/65">{l}<HelpTip dark href={`${PATH.how}#levels`}>{TERM[l]}</HelpTip></dt>
+            <dt className="flex items-center gap-1 text-xs text-white/65">{l}<HelpTip dark label={`ความหมายของคำว่า ${l}`} href={`${PATH.how}#levels`}>{TERM[l]}</HelpTip></dt>
             <dd className={cn("text-3xl font-bold", hi && "text-lime")}><CountUp to={n} /><span className="ml-1 text-sm font-medium text-white/60">เกณฑ์</span></dd>
           </div>)}
         </dl>
@@ -319,11 +339,15 @@ function Hero({ result, seek }: { result: Result; seek: Seek }) {
   </section>;
 }
 
+function ClockButton({ seconds, label, seek, dark }: { seconds: number; label: string; seek: (s: number) => void; dark?: boolean }) {
+  return <button type="button" onClick={() => seek(seconds)} aria-label={`ไปยังเวลา ${label} ที่โค้ชอ้าง`} className={cn("mx-0.5 inline-flex items-center gap-0.5 rounded-md px-1.5 text-[0.85em] font-semibold leading-snug tabular-nums transition-colors",
+    dark ? "bg-lime text-navy hover:bg-lime-300" : "bg-brand-50 text-brand hover:bg-brand hover:text-white")}>
+    <Play className="size-3 fill-current" />{label}</button>;
+}
+
 function CoachLine({ text, seek, dark }: { text: string; seek: Seek; dark?: boolean }) {
   return <>{splitClocks(text).map((p, i) => typeof p === "string" ? <span key={i}>{p}</span>
-    : seek ? <button key={i} type="button" onClick={() => seek(p.seconds)} aria-label={`ไปยังเวลา ${p.label} ที่โค้ชอ้าง`} className={cn("mx-0.5 inline-flex items-center gap-0.5 rounded-md px-1.5 text-[0.85em] font-semibold leading-snug tabular-nums transition-colors",
-      dark ? "bg-lime text-navy hover:bg-lime-300" : "bg-brand-50 text-brand hover:bg-brand hover:text-white")}>
-      <Play className="size-3 fill-current" />{p.label}</button>
+    : seek ? <ClockButton key={i} seconds={p.seconds} label={p.label} seek={seek} dark={dark} />
     : <span key={i} className={cn("mx-0.5 rounded-md px-1.5 text-[0.85em] font-semibold tabular-nums", dark ? "bg-white/10" : "bg-surface text-muted")}>{p.label}</span>)}</>;
 }
 
@@ -411,7 +435,14 @@ function EvidenceStudio({ result, player }: { result: Result; player: Player }) 
   const d = clipLength(result);
   const crit = (code: CriterionCode) => result.criteria.find((c) => c.code === code) ?? EMPTY(code);
   const seek: Seek = player.ready ? player.seek : null;
-  const [hover, setHover] = useState<{ x: number; text: string } | null>(null);
+  const [hover, setHover] = useState<{ x: number; f: number; text: string } | null>(null);
+  const [barAt, setBarAt] = useState(0);
+  // mouse or keyboard: the tip sits over the mark and shifts left near the right edge, so it is never cut off
+  const show = (el: HTMLElement, text: string) => {
+    const box = el.closest<HTMLElement>("[data-lanes]");
+    const x = (el.parentElement?.offsetLeft ?? 0) + el.offsetLeft;
+    setHover({ x, f: box ? Math.min(1, x / box.clientWidth) : 0, text });
+  };
   const bins = useMemo(() => {
     const n = 48, out = Array(n).fill(0) as number[];
     for (const code of ["S2", "S3"] as const) for (const e of crit(code).evidence) out[Math.min(n - 1, Math.floor((e.start_s / d) * n))]++;
@@ -428,38 +459,24 @@ function EvidenceStudio({ result, player }: { result: Result; player: Player }) 
         {result.video_url ? <SessionVideo url={result.video_url} player={player} />
           : <div className="grid aspect-video place-items-center rounded-2xl bg-white/[0.06] p-6 text-center ring-1 ring-white/10" data-no-video>
             <div><VideoOff className="mx-auto size-8 text-white/60" /><p className="mt-3 font-semibold">รอบนี้ไม่มีวิดีโอสำหรับเปิดดู</p>
-              <p className="mt-1 text-sm text-white/65">ระบบลบวิดีโออัตโนมัติ (Guest 7 วัน สมาชิก 30 วัน) ผล หลักฐาน และคำแนะนำยังอ่านได้ครบ</p></div>
+              <p className="mt-1 text-sm text-white/65">วิดีโออาจถูกลบอัตโนมัติแล้ว (Guest เก็บ 7 วัน สมาชิก 30 วัน) ผล หลักฐาน และคำแนะนำยังอ่านได้ครบ</p></div>
           </div>}
         <div className="relative rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10" onMouseLeave={() => setHover(null)} aria-label="แถบเวลาหลักฐานทุกเกณฑ์" role="group" data-playing={player.playing ? "true" : "false"}>
           <div className="mb-2 flex items-center justify-between text-xs text-white/60"><span>ความหนาแน่นของช่วงหยุดและเสียงเติม</span><span className="tabular-nums">{fmtDuration(player.t)}{result.duration_s != null && <> / {fmtDuration(result.duration_s)}</>}</span></div>
-          <div className="flex h-8 items-end gap-[2px]">
+          <div className="flex h-8 items-end gap-[2px]" {...(seek ? { role: "toolbar", "aria-label": "ความหนาแน่นของช่วงหยุดและเสียงเติม ใช้ลูกศรซ้ายขวาเลือกช่วง", onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => roveKeys(e, setBarAt) } : {})}>
             {/* without a video the bars and markers only show where things happened: plain shapes, not buttons */}
             {bins.map((v, i) => { const bar = { className: "flex-1 rounded-t-[2px] bg-lime hover:bg-white", style: { opacity: 0.18 + v * 0.82 },
               initial: { height: 2 }, whileInView: { height: `${10 + v * 90}%` }, viewport: { once: true }, transition: { delay: i * 0.01 } };
-              return seek ? <motion.button key={i} type="button" aria-label={`ไปที่ ${fmtDuration((i / bins.length) * d)}`} onClick={() => seek((i / bins.length) * d)} {...bar} />
+              return seek ? <motion.button key={i} type="button" data-rove tabIndex={i === barAt ? 0 : -1} aria-label={`ไปที่ ${fmtDuration((i / bins.length) * d)}`} onClick={() => { setBarAt(i); seek((i / bins.length) * d); }} {...bar} />
                 : <motion.span key={i} aria-hidden {...bar} />; })}
           </div>
-          <div className="relative mt-3 space-y-2">
-            {LANES.map((code) => {
-              const c = crit(code);
-              return <div key={code} className="grid grid-cols-[80px_1fr] items-center gap-2">
-                <span className="truncate text-xs font-medium text-white/75">{SHORT_NAME[code]}</span>
-                <div className="relative h-6 rounded-md bg-white/[0.07]">
-                  {c.status !== "ok" && <span className="absolute inset-0 grid place-items-center rounded-md border border-dashed border-white/35 text-[11px] text-white/55">วิเคราะห์ไม่ได้</span>}
-                  {c.evidence.map((e, i) => { const mark = {
-                    onMouseEnter: (ev: MouseEvent<HTMLElement>) => setHover({ x: (ev.currentTarget.parentElement!.offsetLeft + ev.currentTarget.offsetLeft), text: `${fmtDuration(e.start_s)} · ${e.label ?? e.note ?? SHORT_NAME[code]}` }),
-                    className: "absolute inset-y-1 rounded-[3px] bg-brand-300 transition-colors hover:bg-lime focus-visible:bg-lime",
-                    style: { left: pct(e.start_s), width: `max(5px, ${pct(e.end_s - e.start_s)})` } };
-                    return seek ? <button key={i} type="button" onClick={() => seek(e.start_s)} aria-label={`ไปยังเวลา ${fmtTime(e.start_s)} (${code} ${SHORT_NAME[code]}) ${e.label ?? e.note ?? ""}`} {...mark} />
-                      : <span key={i} aria-hidden {...mark} />; })}
-                </div>
-              </div>;
-            })}
+          <div className="relative mt-3 space-y-2" data-lanes>
+            {LANES.map((code) => <Lane key={code} code={code} c={crit(code)} seek={seek} pct={pct} show={show} hide={() => setHover(null)} />)}
             <div className="pointer-events-none absolute inset-y-0 left-[88px] right-0">
               <div className="absolute inset-y-[-6px] w-0.5 rounded-full bg-lime shadow-[0_0_12px_var(--color-lime)]" style={{ left: pct(player.t) }} />
             </div>
             <AnimatePresence>{hover && <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-              className="pointer-events-none absolute -top-9 z-10 whitespace-nowrap rounded-lg bg-white px-2 py-1 text-xs font-semibold text-ink shadow-lift" style={{ left: hover.x }}>{hover.text}</motion.div>}</AnimatePresence>
+              className="pointer-events-none absolute -top-9 z-10 whitespace-nowrap rounded-lg bg-white px-2 py-1 text-xs font-semibold text-ink shadow-lift" style={{ left: hover.x, x: `-${hover.f * 100}%` }}>{hover.text}</motion.div>}</AnimatePresence>
           </div>
         </div>
       </div>
@@ -488,6 +505,30 @@ function EvidenceStudio({ result, player }: { result: Result; player: Player }) 
   </section>;
 }
 
+/** One criterion's marks on the evidence timeline. With a video: one Tab stop, arrow keys move between marks,
+    and focus shows the same tip as the mouse. */
+function Lane({ code, c, seek, pct, show, hide }: {
+  code: CriterionCode; c: Criterion; seek: Seek; pct: (s: number) => string; show: (el: HTMLElement, text: string) => void; hide: () => void;
+}) {
+  const [at, setAt] = useState(0);
+  const focusAt = Math.min(at, c.evidence.length - 1);
+  return <div className="grid grid-cols-[80px_1fr] items-center gap-2">
+    <span className="truncate text-xs font-medium text-white/75">{SHORT_NAME[code]}</span>
+    <div className="relative h-6 rounded-md bg-white/[0.07]"
+      {...(seek && c.evidence.length ? { role: "toolbar", "aria-label": `${SHORT_NAME[code]} ${c.evidence.length} จุด ใช้ลูกศรซ้ายขวาเลือกจุด`, onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => roveKeys(e, setAt) } : {})}>
+      {c.status !== "ok" && <span className="absolute inset-0 grid place-items-center rounded-md border border-dashed border-white/35 text-[11px] text-white/55">วิเคราะห์ไม่ได้</span>}
+      {c.evidence.map((e, i) => { const text = `${fmtDuration(e.start_s)} · ${e.label ?? e.note ?? SHORT_NAME[code]}`; const mark = {
+        onMouseEnter: (ev: React.MouseEvent<HTMLElement>) => show(ev.currentTarget, text),
+        className: "absolute inset-y-1 rounded-[3px] bg-brand-300 transition-colors hover:bg-lime focus-visible:bg-lime",
+        style: { left: pct(e.start_s), width: `max(5px, ${pct(e.end_s - e.start_s)})` } };
+        return seek ? <button key={i} type="button" data-rove tabIndex={i === focusAt ? 0 : -1} onClick={() => { setAt(i); seek(e.start_s); }}
+          onFocus={(ev) => show(ev.currentTarget, text)} onBlur={hide}
+          aria-label={`ไปยังเวลา ${fmtTime(e.start_s)} (${code} ${SHORT_NAME[code]}) ${e.label ?? e.note ?? ""}`} {...mark} />
+          : <span key={i} aria-hidden {...mark} />; })}
+    </div>
+  </div>;
+}
+
 function buildHighlights(r: Result) {
   const c = (code: CriterionCode) => r.criteria.find((x) => x.code === code) ?? EMPTY(code);
   const out: { s: number; code: CriterionCode; title: string }[] = [];
@@ -513,22 +554,31 @@ function Transcript({ id, t, seek }: { id: string; t: number; seek: Seek }) {
     return () => c.abort();
   }, [id, attempt]);
   const box = useRef<HTMLDivElement>(null);
+  const still = useReducedMotion();
   const list = Array.isArray(items) ? items : [];
   const activeIdx = list.findIndex((x, i) => t >= x.start_s && t < (list[i + 1]?.start_s ?? Infinity));
+  const [picked, setPicked] = useState<number | null>(null);         // phrase chosen with the arrow keys
+  const focusAt = Math.min(picked ?? Math.max(0, activeIdx), Math.max(0, list.length - 1));
+  // the box follows the phrase being played, but not for 5 s after the user scrolls it (a UI timing, not a threshold)
+  const userAt = useRef(0);
+  const mark = () => { userAt.current = Date.now(); };
   useEffect(() => {
+    if (Date.now() - userAt.current < 5000) return;
     const el = box.current?.querySelector<HTMLElement>(`[data-i="${activeIdx}"]`);
-    if (el && box.current) box.current.scrollTo({ top: el.offsetTop - box.current.clientHeight / 2, behavior: "smooth" });
-  }, [activeIdx]);
+    if (el && box.current) box.current.scrollTo({ top: el.offsetTop - box.current.clientHeight / 2, behavior: still ? "auto" : "smooth" });
+  }, [activeIdx, still]);
   return <div className="rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10" data-transcript>
     <p className="mb-2 font-semibold">บทพูดที่ถอดเสียง</p>
     <p className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-white/55"><mark className="rounded bg-lime/85 px-1 text-navy">เอ่อ</mark>เสียงเติม <span className="rounded bg-white/15 px-1">⏸ เงียบ 4.2 วินาที</span>หยุดยาว</p>
     {items === null ? <div className="space-y-2" role="status" aria-label="กำลังโหลดบทพูด">{[0, 1, 2, 3].map((i) => <Skeleton key={i} dark className="h-4" />)}</div>
       : items === "error" ? <div className="text-sm text-white/70">โหลดบทพูดไม่สำเร็จ <button type="button" onClick={() => setAttempt((n) => n + 1)} className="ml-1 font-semibold text-lime hover:underline">ลองใหม่</button></div>
       : list.length === 0 ? <p className="text-sm text-white/60">รอบนี้ไม่มีบทพูดที่ถอดเสียงได้</p>
-      : <div ref={box} className="relative h-56 overflow-y-auto pr-1 text-sm leading-7 text-white/85">
+      : <div ref={box} className="relative h-56 overflow-y-auto pr-1 text-sm leading-7 text-white/85" onWheel={mark} onTouchStart={mark}
+        onPointerDown={(e) => { if (e.target === e.currentTarget) mark(); }}
+        {...(seek ? { role: "group", "aria-label": "บทพูด ใช้ลูกศรขึ้นลงเลือกวลี", onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => { mark(); roveKeys(e, setPicked); } } : {})}>
         {list.map((x, i) => { const cls = cn("rounded px-0.5 text-left transition-colors", x.is_filler && "bg-lime/85 font-semibold text-navy", i === activeIdx && "bg-white text-navy");
           return <span key={i} data-i={i}>
-            {seek ? <button type="button" onClick={() => seek(x.start_s)} data-playing={i === activeIdx || undefined} className={cn(cls, !x.is_filler && "hover:bg-white/10")}>{x.is_filler ? <mark className="bg-transparent text-inherit">{x.text}</mark> : x.text}</button>
+            {seek ? <button type="button" data-rove tabIndex={i === focusAt ? 0 : -1} onClick={() => { setPicked(null); seek(x.start_s); }} data-playing={i === activeIdx || undefined} className={cn(cls, !x.is_filler && "hover:bg-white/10")}>{x.is_filler ? <mark className="bg-transparent text-inherit">{x.text}</mark> : x.text}</button>
               : <span className={cls}>{x.is_filler ? <mark className="bg-transparent text-inherit">{x.text}</mark> : x.text}</span>}
             {x.pause_after_s != null && <span className="mx-1 rounded bg-white/15 px-1 text-[11px]">⏸ เงียบ {x.pause_after_s.toFixed(1)} วินาที</span>}{" "}
           </span>; })}
@@ -547,7 +597,7 @@ function CoachBoard({ result, seek }: { result: Result; seek: Seek }) {
       <p className="mb-4 flex items-center gap-2.5 font-bold"><span className={cn("grid size-8 place-items-center rounded-lg", tile)}><Icon className="size-4" /></span>{title}</p>
       {mine.length === 0 ? <div className="rounded-xl bg-surface p-4 text-sm text-muted">
         <p>{kind === "focus" ? "รอบนี้ไม่มีสรุปจุดที่ควรปรับจากโค้ช" : "รอบนี้ไม่มีสรุปจุดเด่นจากโค้ช"}</p>
-        <a href="#result-criteria" className="mt-1 inline-block font-semibold text-brand hover:underline" onClick={(e) => { e.preventDefault(); history.replaceState(null, "", "#result-criteria"); const h = document.getElementById("result-criteria"); h?.scrollIntoView({ behavior: "smooth", block: "start" }); h?.focus({ preventScroll: true }); }}>เปิดข้อเสนอแนะรายเกณฑ์</a>
+        <a href="#result-criteria" className="mt-1 inline-block font-semibold text-brand hover:underline" onClick={(e) => { e.preventDefault(); history.replaceState(null, "", "#result-criteria"); const h = document.getElementById("result-criteria"); h?.scrollIntoView({ block: "start" }); h?.focus({ preventScroll: true }); }}>เปิดข้อเสนอแนะรายเกณฑ์</a>
       </div>
         : <ul className="space-y-3">
           {mine.map((it, i) => <motion.li key={i} className="relative rounded-xl bg-surface py-3 pl-5 pr-4"
@@ -712,8 +762,11 @@ function Mission({ result, seek }: { result: Result; seek: Seek }) {
                 <input type="checkbox" className="peer sr-only" checked={on} onChange={() => toggle(i)} />
                 <span className={cn("mt-0.5 grid size-6 shrink-0 place-items-center rounded-lg peer-focus-visible:outline-3 peer-focus-visible:outline-lime", on ? "bg-lime text-navy" : "ring-1 ring-inset ring-white/40")}>
                   {on && <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }}><Check className="size-4" /></motion.span>}</span>
-                <span className={cn("text-sm leading-relaxed", on && "line-through")}><CoachLine text={p.text} seek={seek} dark /></span>
+                <span className={cn("text-sm leading-relaxed", on && "line-through")}><CoachLine text={p.text} seek={null} dark /></span>
               </label>
+              {/* the times as buttons sit under the goal, outside its label (a label may hold only its checkbox) */}
+              {seek && splitClocks(p.text).some((x) => typeof x !== "string") && <p className="mt-1.5 flex flex-wrap items-center gap-1 pl-[52px] text-sm">
+                {splitClocks(p.text).map((x, j) => typeof x === "string" ? null : <ClockButton key={j} seconds={x.seconds} label={x.label} seek={seek} dark />)}</p>}
             </li>; })}
         </ul>
         <Button size="xl" variant="lime" className="mt-8" asChild><Link to={PATH.new}>เริ่มซ้อมอีกครั้ง <ArrowRight /></Link></Button>
