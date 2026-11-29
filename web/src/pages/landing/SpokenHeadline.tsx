@@ -27,7 +27,8 @@ export function SpokenHeadline({ open, className }: { open: boolean; className?:
   useLayoutEffect(() => {
     const el = root.current; if (!el || still) return;
     const ctx = gsap.context(() => {
-      const hidden = { clipPath: "inset(0 100% 0 0)" }, shown = { clipPath: "inset(0 0% 0 0)" };
+      // the clip reaches past the line box: Thai marks above and below the line (ขึ้น, ให้, ก่อน) must never be cut off
+      const hidden = { clipPath: "inset(-0.45em 100% -0.35em -0.1em)" }, shown = { clipPath: "inset(-0.45em -0.1em -0.35em -0.1em)" };
       gsap.set(".sh-word", hidden);
       gsap.set(".sh-filler", { ...hidden, opacity: 1, scale: 1 });
       gsap.set(".sh-strike", { scaleX: 0 });
@@ -55,7 +56,7 @@ export function SpokenHeadline({ open, className }: { open: boolean; className?:
         .to(".sh-dots", { width: 0, opacity: 0, duration: 0.3, ease: "power2.inOut" }, "+=0.45")
         .to(".sh-w5", type(), "<0.1")
         // landed: the clock stops and the replay button shows; the notes fade a little later
-        .call(() => setState("done"))
+        .call(() => { gsap.set(".sh-word", { clearProps: "clipPath" }); setState("done"); })
         .to(".sh-tag", { opacity: 0, duration: 0.5 }, "+=2");
       const landed = t.duration() - 2.5;
       tl.current = t;

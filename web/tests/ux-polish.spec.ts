@@ -118,7 +118,7 @@ test.describe("with motion", () => {
     const revealed = await watchReveal(page);
     await page.goto(`/sessions/${older}`);
     await expect(page.locator("[data-criterion]")).toHaveCount(8, { timeout: 15_000 });   // the shared test API is busy here
-    await expect(page.getByRole("heading", { name: "สรุปการซ้อมรอบนี้" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "เป้าหมายรอบนี้" })).toBeVisible();
     expect(await revealed()).toBe(false);
   });
 
@@ -176,8 +176,9 @@ test("help buttons are 24 px, each has its own name, and the link inside is reac
   await page.goto(`/sessions/${id}`);
   await expect(page.locator("[data-criterion]")).toHaveCount(8);
   const tips = page.getByRole("button", { name: /^ความหมายของคำว่า / });
-  await expect.poll(() => tips.count()).toBeGreaterThanOrEqual(4);
-  // read all at once: the row gains a box ("เทียบไม่ได้") when the round list arrives
+  // the comparison row always shows up / same / down, plus "วิเคราะห์ไม่ได้" or "เทียบไม่ได้" when they hold a criterion
+  await expect.poll(() => tips.count()).toBeGreaterThanOrEqual(3);
+  // read all at once: the row changes its boxes when the round list arrives
   const boxes = await tips.evaluateAll((els) => els.map((el) => ({ name: el.getAttribute("aria-label"), ...el.getBoundingClientRect().toJSON() })));
   for (const b of boxes) {
     expect(b.width).toBeGreaterThanOrEqual(24);

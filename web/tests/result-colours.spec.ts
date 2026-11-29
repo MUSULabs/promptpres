@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { test, expect, card, finishedRound, openResult, videoClock } from "./helpers";
 
 // Result colours (owner, 30 Nov 2026): 4 จุดแข็ง green · 3 ใช้ได้ blue · 2 ควรปรับ orange · 1 ดูก่อน coral, always with the
-// number and the word; the "ดูตรงนี้ก่อน" board names what to fix first; cards sort lowest level first.
+// number and the word; step 3 "ก้าวต่อไป" names what to fix first (the first one as a spotlight); cards are grouped by skill.
 // Fixture levels: C1 3 · C2 3 · S1 4 · S2 3 · S3 4 · N1 1 · N2 4 · T1 3; the coach's focus items are N1 then S2.
 
 const WORD: Record<string, string> = { "1": "ดูก่อน", "2": "ควรปรับ", "3": "ใช้ได้", "4": "จุดแข็ง" };
@@ -70,16 +70,36 @@ test("with nothing at level 1–2 the board says so plainly", async ({ page, req
   await expect(fix).toContainText("รอบนี้ไม่มีเกณฑ์ที่ต้องรีบปรับ");
 });
 
-test("cards sort lowest level first, and the toggle puts them back by skill", async ({ page, request }) => {
+test("the page reads goal, result, next step, then the detail grouped by the four skills", async ({ page, request }) => {
   const id = await finishedRound(request, "partial");               // C2 unanalysable
   await openResult(page, id);
-  const codes = () => page.locator("[data-criterion]").evaluateAll((els) => els.map((el) => el.getAttribute("data-criterion")));
-  const order = page.getByRole("group", { name: "เรียงการ์ด" });
-  await expect(order.getByRole("button", { name: "ระดับต่ำก่อน" })).toHaveAttribute("aria-pressed", "true");
-  await expect.poll(codes).toEqual(["N1", "C1", "S2", "T1", "S1", "S3", "N2", "C2"]);
-  await order.getByRole("button", { name: "ตามทักษะ" }).click();
-  await expect(order.getByRole("button", { name: "ตามทักษะ" })).toHaveAttribute("aria-pressed", "true");
-  await expect.poll(codes).toEqual(["C1", "C2", "S1", "S2", "S3", "N1", "N2", "T1"]);
+  const ids = await page.locator("#step-goal, #step-result, #step-next, #result-criteria-section, #evidence").evaluateAll((els) => els.map((el) => el.id));
+  expect(ids).toEqual(["step-goal", "step-result", "step-next", "result-criteria-section", "evidence"]);
+  await expect(page.locator('#step-result [data-shape="now"]')).toHaveCount(1);          // the radar sits in step 2 (thesis ch1 §1.3.4)
+  await expect(page.locator("[data-skill-group]")).toHaveCount(4);
+  const codes = await page.locator("[data-criterion]").evaluateAll((els) => els.map((el) => el.getAttribute("data-criterion")));
+  expect(codes).toEqual(["C1", "C2", "S1", "S2", "S3", "N1", "N2", "T1"]);
+  // the step nav jumps and marks where you are
+  const nav = page.getByRole("navigation", { name: "ส่วนของหน้าผล" });
+  await nav.getByRole("link", { name: /ก้าวต่อไป/ }).click();
+  await expect(nav.getByRole("link", { name: /ก้าวต่อไป/ })).toHaveAttribute("aria-current", "location");
+  await expect(page.getByRole("heading", { name: "ก้าวต่อไป" })).toBeInViewport();
+});
+
+test("the first thing to fix is a spotlight with its evidence across the clip", async ({ page, request }) => {
+  const id = await finishedRound(request);
+  await openResult(page, id);
+  const spot = page.locator("[data-spotlight]");
+  await expect(spot).toHaveCount(1);
+  await expect(spot).toHaveAttribute("data-board-row", "N1");
+  await expect(spot.getByRole("toolbar", { name: /^หลักฐาน \d+ จุด/ })).toBeVisible();
+  await expect(spot.getByRole("button", { name: /^ดูหลักฐาน/ })).toBeVisible();
+  await expect(spot.getByRole("button", { name: /^เปิดการ์ด/ })).toBeVisible();
+  // the time gauge needle turns around its hub: fixture speaks 3 s of a 15-minute target, so it rests fully left
+  await expect(card(page, "T1").locator("[data-angle]")).toHaveAttribute("data-angle", "-90");
+  // no threshold numbers on the speaking-rate ruler (the band is drawn, never printed as "3–5")
+  await expect(card(page, "S1")).toContainText("ช่วงที่ฟังสบาย");
+  await expect(card(page, "S1")).not.toContainText(/\d\s*–\s*\d/);
 });
 
 test("every card shows its level word and colour; unanalysable stays a dashed ?", async ({ page, request }) => {

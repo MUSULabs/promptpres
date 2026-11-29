@@ -81,6 +81,9 @@ test.describe("with motion", () => {
     await page.getByRole("button", { name: "ข้ามแอนิเมชันหัวข้อ" }).click();
     await expect(headline).toHaveAttribute("data-headline", "done");
     await expect(page.getByRole("button", { name: "ฟังอีกครั้ง" })).toBeVisible();
+    // the typed words are never clipped at the line box: Thai marks above and below (ขึ้น, ให้) stay whole
+    for (const clip of await page.locator(".sh-word").evaluateAll((els) => els.map((el) => getComputedStyle(el).clipPath)))
+      expect(clip === "none" || clip.includes("-"), clip).toBe(true);
     const device = page.locator("[data-hero-step]");
     await expect(device).toHaveAttribute("data-hero-step", "record");
     await page.mouse.move(640, 400);
@@ -256,6 +259,8 @@ test("stage lights start fully lit, the skills lead with speech and body, and th
   await expect(catches).toContainText("เสียงเติม");
   await expect(catches).toContainText("หันหน้าหาผู้ฟัง");
   await expect(page.locator("#hero dl")).toHaveCount(0);                                   // no 8 / 4 / 0 numbers
+  await expect(page.locator("#hero")).not.toContainText("ลองกดดวงไฟด้านบน");               // owner, 30 Nov 2026: both lines removed
+  await expect(page.locator("#hero")).not.toContainText("สำหรับนักศึกษามหาวิทยาลัย");
   expect((await page.locator("body").innerText()).match(/[\p{Emoji_Presentation}→⚠↑↓▶]/u)?.[0] ?? null).toBeNull(); // icons, not symbols
 });
 

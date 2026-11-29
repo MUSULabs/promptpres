@@ -8,12 +8,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { motion, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import { ArrowDown, ArrowRight, Mic, PlayCircle, Plus, ScanFace, Timer, type LucideIcon } from "lucide-react";
 import type { CriterionCode } from "@/contract";
 import { CRITERION_NAME } from "@/presentation";
 import { Link } from "react-router-dom";
-import { Button, Chip } from "@/v2/ui";
+import { Button } from "@/v2/ui";
 import { PATH } from "@/v2/paths";
 import { PixelGrid } from "@/v2/fx/PixelGrid";
 import { StageBeams } from "@/v2/fx/StageBeams";
@@ -103,9 +103,7 @@ export function Hero({ open, inApp = false }: { open: boolean; inApp?: boolean }
     {/* the empty top padding lets clicks through to the lamps; the columns stay clickable */}
     <div className="pointer-events-none relative z-10 mx-auto grid w-full max-w-6xl flex-1 items-center gap-14 px-4 pb-24 pt-[clamp(9rem,19vh,10.5rem)] *:pointer-events-auto lg:grid-cols-[1.08fr_1fr] lg:gap-8 lg:pb-16">
       <div className="text-center lg:text-left">
-        <motion.p className="mb-5 text-xs font-semibold text-lime/80" initial={{ opacity: 0 }} animate={{ opacity: played ? 1 : 0 }}>ลองกดดวงไฟด้านบน</motion.p>
-        <Chip tone="glass" className="hero-fade"><span className="size-1.5 rounded-full bg-lime" />โค้ชซ้อมนำเสนอสำหรับนักศึกษามหาวิทยาลัย</Chip>
-        <SpokenHeadline open={open} className="mt-4" />
+        <SpokenHeadline open={open} />
         <p className="hero-fade mx-auto mt-8 max-w-xl text-base leading-relaxed text-white/70 sm:text-lg lg:mx-0">
           อัดคลิปซ้อมจากเบราว์เซอร์ แล้วรับผล 8 เกณฑ์ ครอบคลุมเนื้อหา การพูด ภาษากาย และเวลา ทุกระดับมีหลักฐานในวิดีโอที่กดดูได้
         </p>

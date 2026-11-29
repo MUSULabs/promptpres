@@ -200,26 +200,37 @@ export function TimeGauge({ span, target, bands, className }: { span: number; ta
   const clamp = Math.max(-30, Math.min(30, dev));
   const angle = (clamp / 30) * 90; // −90 … 90
   const deg = (pct: number) => Math.min(90, (pct / 30) * 90);
-  const arc = (from: number, to: number) => {
-    const p = (a: number) => [100 + 80 * Math.sin((a * Math.PI) / 180), 100 - 80 * Math.cos((a * Math.PI) / 180)];
-    const [x1, y1] = p(from), [x2, y2] = p(to);
-    return `M${x1} ${y1} A80 80 0 0 1 ${x2} ${y2}`;
-  };
+  const p = (a: number, r = 80) => [100 + r * Math.sin((a * Math.PI) / 180), 100 - r * Math.cos((a * Math.PI) / 180)] as const;
+  const arc = (from: number, to: number) => { const [x1, y1] = p(from), [x2, y2] = p(to); return `M${x1} ${y1} A80 80 0 0 1 ${x2} ${y2}`; };
+  // the needle turns with an SVG rotate around the hub (a CSS rotate on an SVG group pivots on the wrong point)
+  const ref = useRef<SVGSVGElement>(null);
+  const seen = useInView(ref, { once: true });
+  const still = useReducedMotion();
+  const [a, setA] = useState(still ? angle : -90);
+  useEffect(() => {
+    if (still) { setA(angle); return; }
+    if (!seen) return;
+    const c = animate(-90, angle, { type: "spring", stiffness: 60, damping: 12, delay: 0.2, onUpdate: setA });
+    return () => c.stop();
+  }, [seen, still, angle]);
+  const [tx1, ty1] = p(0, 66), [tx2, ty2] = p(0, 93);
   return <div className={cn("relative", className)}>
-    <svg viewBox="0 0 200 118" className="w-full overflow-visible">
-      <path d={arc(-90, 90)} fill="none" stroke="var(--color-brand-50)" strokeWidth={18} strokeLinecap="round" />
-      {bands && <path d={arc(-deg(bands.l3), deg(bands.l3))} fill="none" stroke="var(--color-brand-200)" strokeWidth={18} data-band="3" />}
-      {bands && <path d={arc(-deg(bands.l4), deg(bands.l4))} fill="none" stroke="var(--color-lime)" strokeWidth={18} data-band="4" />}
-      <motion.g initial={{ rotate: -90 }} whileInView={{ rotate: angle }} viewport={{ once: true }} transition={{ type: "spring", stiffness: 60, damping: 12, delay: 0.2 }}
-        style={{ transformOrigin: "100px 100px", transformBox: "view-box" }}>
-        <line x1={100} y1={100} x2={100} y2={34} stroke="var(--color-navy)" strokeWidth={4} strokeLinecap="round" />
-      </motion.g>
+    <svg ref={ref} viewBox="0 -8 200 128" className="w-full overflow-visible" role="img"
+      aria-label={`เวลาพูด ${fmtDuration(span)} เป้าหมาย ${fmtDuration(target)} ${dev >= 0 ? "ยาวกว่า" : "สั้นกว่า"}เป้าหมาย ${Math.abs(dev).toFixed(1)}%`}>
+      <path d={arc(-90, 90)} fill="none" stroke="var(--color-brand-50)" strokeWidth={16} />
+      {bands && <path d={arc(-deg(bands.l3), deg(bands.l3))} fill="none" stroke="var(--color-level-3-soft)" strokeWidth={16} data-band="3" />}
+      {bands && <path d={arc(-deg(bands.l4), deg(bands.l4))} fill="none" stroke="var(--color-level-4)" strokeWidth={16} data-band="4" />}
+      <line x1={tx1} y1={ty1} x2={tx2} y2={ty2} stroke="var(--color-navy)" strokeWidth={2} strokeLinecap="round" />
+      <text x={100} y={-1} className="fill-ink text-[10px] font-semibold" textAnchor="middle">เป้าหมาย {fmtDuration(target)}</text>
+      <g transform={`rotate(${a} 100 100)`} data-angle={Math.round(angle)}>
+        <line x1={100} y1={100} x2={100} y2={36} stroke="var(--color-navy)" strokeWidth={4} strokeLinecap="round" />
+      </g>
       <circle cx={100} cy={100} r={7} fill="var(--color-navy)" />
-      <text x={22} y={116} className="fill-faint text-[10px]" textAnchor="middle">สั้นไป</text>
-      <text x={178} y={116} className="fill-faint text-[10px]" textAnchor="middle">ยาวไป</text>
-      <text x={100} y={12} className="fill-muted text-[10px] font-semibold" textAnchor="middle">เป้าหมาย {fmtDuration(target)}</text>
+      <circle cx={100} cy={100} r={2.5} fill="white" />
+      <text x={20} y={117} className="fill-muted text-[10px]" textAnchor="middle">สั้นไป</text>
+      <text x={180} y={117} className="fill-muted text-[10px]" textAnchor="middle">ยาวไป</text>
     </svg>
-    <p className="text-center text-sm"><b className="text-lg tabular-nums">{fmtDuration(span)}</b> <span className="text-muted tabular-nums">({dev >= 0 ? "+" : ""}{dev.toFixed(1)}%)</span></p>
+    <p className="mt-1 text-center text-sm"><b className="text-lg tabular-nums">{fmtDuration(span)}</b> <span className="text-muted tabular-nums">({dev >= 0 ? "+" : ""}{dev.toFixed(1)}%)</span></p>
   </div>;
 }
 
@@ -235,7 +246,7 @@ export function SpeedRuler({ value, band, className }: { value: number; band: [n
         <span className="h-6 w-0.5 rounded-full bg-navy" />
       </motion.div>
     </div>
-    <div className="mt-1.5 flex justify-between text-[11px] text-faint"><span>ช้า</span><span>ช่วงของรูบริก {band[0]}–{band[1]} พยางค์/วินาที</span><span>เร็ว</span></div>
+    <div className="mt-1.5 flex justify-between text-[11px] text-faint"><span>ช้า</span><span className="flex items-center gap-1"><span className="h-2 w-4 rounded-full bg-lime" />ช่วงที่ฟังสบาย (พยางค์/วินาที)</span><span>เร็ว</span></div>
   </div>;
 }
 

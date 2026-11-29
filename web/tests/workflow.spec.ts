@@ -136,7 +136,9 @@ test("malformed upload response can be retried and result evidence seeks", async
   await expect(page.getByRole("progressbar")).toHaveCount(0);           // no made-up progress
   expect((await request.post(`/browser-test/${id}/done`)).ok()).toBeTruthy();
   await expect(page.locator("[data-criterion]")).toHaveCount(8, { timeout: 8_000 });
-  for (const chip of ["คลิป 0:05", "พูดจริง 0:03", "เป้าหมาย 15:00"]) await expect(page.getByText(chip, { exact: true }).first()).toBeVisible();
+  // step 1 names the goal: target, actual speech and clip length
+  const goal = page.getByRole("region", { name: "เป้าหมายรอบนี้" });
+  for (const [k, v] of [["target", "15:00"], ["speech", "0:03"], ["clip", "0:05"]]) await expect(goal.locator(`[data-figure="${k}"]`)).toContainText(v);
   const s2 = await openCard(page, "S2");
   const now = await videoClock(page);
   const time = s2.getByRole("button", { name: /^ไปยังเวลา 0:02\.0 – 0:03\.0/ }).first();
@@ -153,7 +155,7 @@ test("partial C2 does not display coverage labels from stored topic rows", async
   await openResult(page, id);
   await expect(card(page, "C2")).toHaveAttribute("data-level", "na");
   await expect(card(page, "C2")).toContainText("วิเคราะห์ไม่ได้");
-  await expect(page.getByText("ข้ามหัวข้อหรือวิเคราะห์เนื้อหาไม่ได้ในรอบนี้")).toBeVisible();
+  await expect(page.getByRole("region", { name: "แผนที่ทักษะ" }).locator('[data-outcome="C2"]')).toContainText("หลักฐานไม่พอ");
   await expect(page.getByRole("table", { name: "หัวข้อตามแผน" })).toHaveCount(0);
   await expect(page.getByText("ไม่พูดถึง", { exact: true })).toHaveCount(0);
 });
