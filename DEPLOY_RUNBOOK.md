@@ -53,6 +53,8 @@ D-065 (ใช้อีกครั้งตั้งแต่ 23 พ.ย.): โ�
   curl.exe -s -o NUL -D - -X OPTIONS https://shinrakit--promptpres-web.us-east.modal.run/api/auth/guest -H "Origin: https://dev.promptpres.app" -H "Access-Control-Request-Method: POST"
   ```
 - **Vercel ล็อกพรีวิวไว้โดยค่าเริ่มต้น** (Settings → Deployment Protection → Vercel Authentication) คนนอกทีมจะเจอหน้าเข้าสู่ระบบ Vercel ก่อน ตอนนี้ปิดไว้เพื่อให้ทีมและอาจารย์เปิดได้
+- **แคชไฟล์หน้าเว็บ (29 พ.ย. 2569):** `web/vercel.json` ให้ไฟล์ `/assets/*.js|css|woff2` (ชื่อมี hash ทุกไฟล์) เก็บแคชได้ 1 ปี แบบ `immutable` · `index.html` ไม่อยู่ในกฎนี้ จึงได้ไฟล์ชุดใหม่ทุกครั้งที่ deploy · หลัง push ตรวจด้วย
+  `curl.exe -sI https://dev.promptpres.app/assets/<ชื่อไฟล์ index-*.js จากหน้าเว็บ>` ต้องเห็น `cache-control: public, max-age=31536000, immutable`
 - รวม `dev` เข้า `main` = ขึ้นเว็บจริงทันที (Vercel deploy `main` เป็น Production) ทำเมื่อเจ้าของตรวจพรีวิวแล้วเท่านั้น
 
 งานประจำ `maintain` (ทุก 15 นาที) ปลุกฐานข้อมูล (`SELECT 1` กัน Supabase Free หยุดหลังไม่ใช้ 7 วัน) ซ่อมคิวที่ค้าง และลบวิดีโอตามระยะเก็บใน `config/storage-v0.yaml`: Guest 7 วัน บัญชีสมาชิก 30 วัน ไฟล์ดิบที่วิเคราะห์ไม่สำเร็จ 1 วัน ผลวิเคราะห์ (`result_json`) เก็บถาวร ดูสถานะด้วย `modal app logs promptpres` และ `modal volume ls promptpres-media runs` · D-063: `maintain` ใช้ CPU 0.25 หน่วยความจำ 256 MiB ไม่ปักภูมิภาค และปิดเครื่อง 2 วินาทีหลังทำเสร็จ (ค่าเฉลี่ยตอนไม่มีผู้ใช้เดิม ≈ 0.0016 USD/ชั่วโมง เกือบทั้งหมดเป็นเวลาว่าง 60 วินาทีของงานนี้) ดูค่าใช้จ่ายรายชั่วโมงด้วย `modal billing report --for today -r h --show-resources`

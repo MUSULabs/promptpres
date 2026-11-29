@@ -90,6 +90,10 @@ def test_vercel_rewrites_api_and_serves_the_spa():
     assert spa == {"source": "/((?!api/).*)", "destination": "/index.html"}
     header = config["headers"][0]
     assert header["source"] == "/api/(.*)" and header["headers"] == [{"key": "x-vercel-enable-rewrite-caching", "value": "0"}]
+    # hashed build files only (index.html and public/assets/favicon.svg keep the default short cache)
+    cache = config["headers"][1]
+    assert cache["source"] == r"/assets/(.*)\.(js|css|woff2)"
+    assert cache["headers"] == [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
 
 
 def test_vercel_git_build_installs_the_lockfile_and_keeps_the_web_sources():
