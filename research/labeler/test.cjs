@@ -217,14 +217,28 @@ async function checkAutoReview(browser) {
     await expect(page.locator("#cueAcceptWatched")).toBeDisabled();
     await page.locator("#cueApply").click();
     await expect(page.locator("#cueStatus")).toContainText("เล่นวิดีโอช่วงนี้ให้ครบ");
+    // Rejecting a proposal also needs the time watched.
+    await page.locator("#cueAction").selectOption("rejected");
+    await page.locator("#cueReason").fill("ไม่เห็นมือ");
+    await page.locator("#cueApply").click();
+    await expect(page.locator("#cueStatus")).toContainText("เล่นวิดีโอช่วงนี้ให้ครบ");
     await page.locator("#cueVideo").evaluate(player => {
       player.muted = true;
       player.playbackRate = 4;
       return player.play();
     });
     await page.waitForFunction(() => document.querySelector("#cueVideo").ended, null, { timeout: 15000 });
+    // An added span inside a calm proposal: the bulk accept must leave that proposal for one-by-one review.
+    await page.locator("#cueEntry").selectOption("new");
+    await page.locator("#cueLayer").selectOption("N2_direction");
+    await page.locator("#cueLabel").selectOption("NOTES");
+    await page.locator("#cueStart").fill("1");
+    await page.locator("#cueEnd").fill("2");
+    await page.locator("#cueReason").fill("ก้มอ่านกระดาษ");
+    await page.locator("#cueApply").click();
     await page.locator("#cueAcceptWatched").click();
     await expect(page.locator("#cueStatus")).toContainText("ช่วง ⚑ ที่ยังไม่ตรวจ 1");
+    await expect(page.locator("#cueStatus")).toContainText("ยืนยันไม่ได้ 1 ช่วง");
     await expect(page.locator("#cueExport")).toBeDisabled();
     await page.locator("#cueNextCheck").click();
     await expect(page.locator("#cueEntry")).toHaveValue("1");
@@ -234,17 +248,24 @@ async function checkAutoReview(browser) {
     await page.locator("#cueAmbiguous").check();
     await page.locator("#cueReason").fill("มือแตะกันเบา ๆ ไม่แน่ใจว่าเป็นการจับ");
     await page.locator("#cueApply").click();
+    await page.locator("#cueEntry").selectOption("2");
+    await page.locator("#cueAction").selectOption("modified");
+    await page.locator("#cueStart").fill("2");
+    await page.locator("#cueReason").fill("ช่วงแรกก้มอ่านกระดาษ");
+    await page.locator("#cueApply").click();
     const result = await saveDownload(page, () => page.locator("#cueExport").click(), clip + "_A1_auto_reviewed.jsonl");
     const rows = fs.readFileSync(result, "utf8").trim().split("\n").map(line => JSON.parse(line));
-    assert.deepEqual(rows.map(row => row.review_action), ["accepted", "modified", "accepted"]);
-    assert.deepEqual(rows.map(row => row.ambiguous), [false, true, false]);
+    assert.deepEqual(rows.map(row => row.review_action), ["accepted", "modified", "modified", "added"]);
+    assert.deepEqual(rows.map(row => row.ambiguous), [false, true, false, false]);
     assert.ok(rows.every(row => row.format === "promptpres-auto-review-v1" && row.tier === "AUTO_REVIEWED" &&
-      row.label_source === "model_proposed" && row.verified === true));
+      row.label_source === (row.original_draft ? "model_proposed" : "manual") && row.verified === true));
     const verify = "import json, sys; from research.model.d071 import _review_spans; "
       + "rows = [json.loads(l) for l in open(sys.argv[1], encoding='utf-8')]; "
       + "drafts = [json.loads(l) for l in open(sys.argv[2], encoding='utf-8')]; "
       + "spans = _review_spans(rows, drafts, sys.argv[3], 8.0, rows[0]['manual_version'], kind='auto'); "
-      + "assert [s['ambiguous'] for s in spans['N1_function']] == [False, True], spans";
+      + "assert [s['ambiguous'] for s in spans['N1_function']] == [False, True], spans; "
+      + "assert [(s['start_s'], s['end_s'], s['final_label']) for s in spans['N2_direction']] == "
+      + "[(1, 2, 'NOTES'), (2, 8, 'CAMERA_REGION')], spans";
     execFileSync("python", ["-B", "-c", verify, result, draftPath, clip], { cwd: repo, stdio: "inherit" });
     assert.deepEqual(errors, []);
   } finally {

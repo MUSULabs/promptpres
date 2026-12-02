@@ -1,9 +1,9 @@
 """Build a frozen proposer, write draft spans for review, and audit reviewed labels (D-076).
 
     python -m research.autolabel build   --name v1 --gold consensus.jsonl --gold-manifest pilot_v2.csv
-                                         --gold-features <sc02 features> --field-root <field_reading> --out <dir>
-    python -m research.autolabel propose --proposer <dir> --sc02-manifest sc02_set_v1.csv --sc02-features <dir> --out drafts.jsonl
-    python -m research.autolabel propose --proposer <dir> --field-root <field_reading> --speakers N01 N02 --out drafts.jsonl
+                                         --gold-features <sc02 features> --field-root <field_reading> --speaker-map id_map.csv --out <dir>
+    python -m research.autolabel propose --proposer <dir> --sc02-manifest sc02_set_v1.csv --sc02-features <dir> --speaker-map id_map.csv --out drafts.jsonl
+    python -m research.autolabel propose --proposer <dir> --field-root <field_reading> --speakers N01 N02 --speaker-map id_map.csv --out drafts.jsonl
     python -m research.autolabel audit   --reviews r.jsonl --drafts d.jsonl --gold consensus.jsonl --manual <V> --out audit.md
 """
 from __future__ import annotations
@@ -44,11 +44,20 @@ def _now() -> str:
 
 
 def _commit() -> str:
+    """Short commit of the code that ran, with "-dirty" when research/ had uncommitted changes."""
     try:
-        return subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"], capture_output=True,
+        head = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"], capture_output=True,
                               text=True, check=True).stdout.strip()
+        changes = subprocess.run(["git", "-C", str(REPO), "status", "--porcelain", "--", "research"],
+                                 capture_output=True, text=True, check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         return "unknown"
+    return head + "-dirty" if changes else head
+
+
+def _links(path: Path) -> dict[str, str]:
+    """Speaker-map rows that join two IDs of one person (rows that map an ID to itself change nothing)."""
+    return {source: key for source, key in sorted(load_speaker_map(path).items()) if source != key}
 
 
 def _new_dir(path: Path) -> Path:
@@ -108,29 +117,36 @@ def _layer_metrics(rows: list[dict], threshold: float, classes: list[str]) -> di
 
 def build(args) -> int:
     config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
-    mapping = load_speaker_map(args.speaker_map) if args.speaker_map else {}
+    mapping = _links(args.speaker_map)
     gold = core.gold_clips(args.gold, args.gold_manifest, args.gold_features)
     if not gold:
         raise SystemExit("no GOLD clips found for calibration")
     clips = gold + core.cue_clips(args.field_root)
     if args.reviews:
-        clips += core.reviewed_clips(args.reviews, args.drafts, args.review_manifest, args.review_features or
-                                     args.gold_features, args.manual)
+        reviewed = core.reviewed_clips(args.reviews, args.drafts, args.review_manifest, args.review_features or
+                                       args.gold_features, args.manual)
+        # Calibration clips stay human-only: an owner review of a pilot clip is an anchoring check, not training data.
+        if both := sorted({c.key for c in reviewed} & {c.key for c in gold}):
+            raise SystemExit(f"reviewed clips are also calibration clips: {', '.join(both)}")
+        clips += reviewed
     out = _new_dir(args.out)
     proposer = {"name": args.name, "created_at": _now(), "code_commit": _commit(), "model": core.MODEL,
+                "speaker_links": mapping,
                 "params": core.PARAMS, "bin_s": core.BIN_S, "min_span_s": core.MIN_SPAN_S,
                 "target_unflagged_accuracy": core.TARGET_ACCURACY, "always_check": {k: sorted(v) for k, v in
                                                                                    core.ALWAYS_CHECK.items()},
                 "clips": {src: sum(c.label_source == src for c in clips) for src in {c.label_source for c in clips}},
                 "speakers": len({mapping.get(c.speaker, c.speaker) for c in clips}),
-                "inputs": {str(p): sha256_file(p) for p in [*args.gold, args.gold_manifest, *(args.reviews or []),
-                                                             *(args.drafts or [])]},
+                "inputs": {str(p): sha256_file(p) for p in [*args.gold, args.gold_manifest, args.speaker_map,
+                                                             *(args.reviews or []), *(args.drafts or [])]},
                 "config_sha256": sha256_file(args.config), "layers": {}}
     report = [f"# ตัวเสนอป้าย {args.name}", "",
               (f"สร้าง {proposer['created_at']} · โค้ด `{proposer['code_commit']}` · คลิปฝึก {proposer['clips']} · "
-               f"ผู้พูด {proposer['speakers']} คน"), "",
+               f"ผู้พูด {proposer['speakers']} คน · รหัสที่เชื่อมเป็นคนเดียวกัน {len(mapping)} คู่"), "",
               ("วัดแบบไม่เห็นผู้พูดเป้าหมาย (leave-one-speaker-out) เทียบกับป้ายสรุปกลางของคน 3 คนบน 15 คลิปนำร่อง "
-               "ทุก 0.5 วินาที ช่วงที่ป้ายสรุปกำกวมไม่นับ"), ""]
+               "ทุก 0.5 วินาที ช่วงที่ป้ายสรุปกำกวมไม่นับ"), "",
+              ("ความกว้างหน้าต่างและค่าความมั่นใจขั้นต่ำเลือกจากชุดเดียวกับที่ใช้วัด ตัวเลขในรายงานนี้จึงอาจดีกว่าจริงเล็กน้อย "
+               "ค่าที่ใช้รายงานในเล่มคือผลชุดตรวจ (audit) หลังเจ้าของตรวจป้าย"), ""]
     for layer in LAYERS:
         classes = list(LAYERS[layer])
         best = None
@@ -195,7 +211,10 @@ def _targets(args) -> list:
 def propose(args) -> int:
     config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
     proposer = json.loads((args.proposer / "proposer.json").read_text(encoding="utf-8"))
-    mapping = load_speaker_map(args.speaker_map) if args.speaker_map else {}
+    mapping = _links(args.speaker_map)
+    if mapping != proposer.get("speaker_links"):
+        # Leave-one-speaker-out is only true if the training rows grouped people the same way as the targets.
+        raise SystemExit("the speaker map links different IDs than when this proposer was built; build it again")
     proposer_sha = sha256_file(args.proposer / "proposer.json")
     targets = _targets(args)
     out = _new_file(args.out)
@@ -315,7 +334,8 @@ def main(argv=None) -> int:
     b.add_argument("--review-features", type=Path)
     b.add_argument("--manual")
     b.add_argument("--widths", type=float, nargs="+", default=[1.0, 2.0])
-    b.add_argument("--speaker-map", type=Path)
+    b.add_argument("--speaker-map", type=Path, required=True,
+                   help="source_id,speaker_key; links IDs of one person (e.g. an N speaker who was in SC02)")
     b.add_argument("--config", type=Path, default=CONFIG)
     b.add_argument("--out", type=Path, required=True)
     p = sub.add_parser("propose")
@@ -328,7 +348,8 @@ def main(argv=None) -> int:
     p.add_argument("--into-packets", action="store_true",
                    help="also write <speaker>_auto_draft.jsonl into each intake packet's drafts folder (field returns)")
     p.add_argument("--clips", nargs="+", default=[])
-    p.add_argument("--speaker-map", type=Path)
+    p.add_argument("--speaker-map", type=Path, required=True,
+                   help="source_id,speaker_key; links IDs of one person (e.g. an N speaker who was in SC02)")
     p.add_argument("--config", type=Path, default=CONFIG)
     p.add_argument("--out", type=Path, required=True)
     a = sub.add_parser("audit")

@@ -166,6 +166,22 @@ def test_sc02_gold_keeps_its_own_manual_version(tmp_path, field):
     assert load(tmp_path, cfg | {"sc02_manual_version": "ANNOTATION_MANUAL_N1_N2_V1.0"})[2].label_source == "GOLD_MANUAL"
 
 
+@pytest.mark.parametrize(("group", "ok"), [("G8", True), ("G9", False), ("G09", False)])
+def test_sc02_group_names_without_padding(tmp_path, field, group, ok):
+    # The real SC02 set names one group "G8"; the team group G09 must stay out however it is written.
+    cfg, _, _ = field
+    source = f"{group}_P02_S01_T01"
+    for ext in (".parquet", ".meta.json"):
+        (tmp_path / f"G01_P02_S01_T01{ext}").rename(tmp_path / f"{source}{ext}")
+    rows = list(csv.DictReader((tmp_path / "supplement.csv").open(encoding="utf-8")))
+    save_csv(tmp_path / "supplement.csv", [r | {"source_clip_id": source} for r in rows])
+    if ok:
+        assert load(tmp_path, cfg)[2].collection == "SC02"
+    else:
+        with pytest.raises(ValueError, match="inconsistent screened SC02 clip"):
+            load(tmp_path, cfg)
+
+
 @pytest.mark.parametrize("change", [{"verified": False}, {"manual_version": "old"}, {"start_s": 2.5},
                                     {"original_draft": {}}, {"final_flags": ["holding_notes"]}])
 def test_unverified_or_mismatched_cue_rejected(tmp_path, field, change):

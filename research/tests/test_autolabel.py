@@ -131,3 +131,23 @@ def test_restamp_refuses_once_any_label_came_back(tmp_path):
     (tmp_path / "returns" / "x.json.receipt.json").write_text(json.dumps({}), encoding="utf-8")
     with pytest.raises(ValueError, match="ส่งคืน"):
         field_workflow.restamp(packet, "ffmpeg")
+
+def test_cue_windows_train_only_inside_one_cue(monkeypatch):
+    # Windows across a cue change or into a gap between cues carry the speaker's reaction, not the cue.
+    table = pd.DataFrame({"clip": "c", "speaker": "N01", "start_s": [0.0, 0.5, 1.5, 2.5], "end_s": [1.0, 1.5, 2.5, 3.5],
+                          "label": "GESTURE", "state": "eligible", "label_source": "DRAFT_CUE"})
+    monkeypatch.setattr(core, "build_windows", lambda *a: table.copy())
+    spans = {"N1_function": [{"start_s": 0, "end_s": 1.2, "final_label": "GESTURE", "ambiguous": False},
+                             {"start_s": 1.2, "end_s": 3.0, "final_label": "GESTURE", "ambiguous": False}]}
+    clip = core.Clip("c", "N01", False, 0.0, 4.0, None, spans, "DRAFT_CUE", "D071")
+    out = core.window_table([clip], "N1_function", 1.0, {}, {"N01": "P05"})
+    assert list(out["state"]) == ["eligible", "transition", "eligible", "transition"]
+    assert set(out["speaker"]) == {"P05"}
+
+
+def test_speaker_links_ignore_rows_that_keep_the_same_id(tmp_path):
+    from research.autolabel.__main__ import _links
+
+    path = tmp_path / "id_map.csv"
+    path.write_text("source_id,speaker_key\n# N91,\nN01,N01\nN03,P05\n", encoding="utf-8")
+    assert _links(path) == {"N03": "P05"}

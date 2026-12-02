@@ -138,8 +138,9 @@ def load_d071(manifest_path: Path, labels, features: Path, config, *, register_p
                     raise ValueError(f"{source}: cue review times require the full intake clip")
                 cue_ids.add(source)
         else:
-            match = re.fullmatch(r"G(\d{2})_(P\d{2})_(S\d{2})_T\d+", source)
-            if not match or match[1] == "09" or match[2] != speaker:
+            # SC02 group names are not padded the same way (G01 … G07, G8); G09 is the team group.
+            match = re.fullmatch(r"G(\d{1,2})_(P\d{2})_(S\d{2})_T\d+", source)
+            if not match or int(match[1]) == 9 or match[2] != speaker:
                 raise ValueError(f"{source}: inconsistent screened SC02 clip")
             mode = "natural" if match[3] == "S01" else "scripted"
             if key in by_kind["auto"]:

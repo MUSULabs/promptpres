@@ -963,6 +963,15 @@ function crc32(bytes) {
     return seen / (end - start);
   }
 
+  // True when [start, end) overlaps a labelled result of another row in the same layer.
+  function overlapsResult(row, layer, start, end) {
+    return rows.some(other => {
+      const result = other.result;
+      return other !== row && result?.layer === layer && result.final_label !== null &&
+        start < result.end_s && result.start_s < end;
+    });
+  }
+
   function pendingCalm() {
     return rows.filter(row => row.draft && !row.result && !row.draft.check &&
       watched(row.draft.start_s, row.draft.end_s) >= WATCHED);
@@ -1128,13 +1137,21 @@ function crc32(bytes) {
   el("NextCheck").onclick = nextCheck;
   el("AcceptWatched").onclick = () => {
     if (!el("Reviewer").value) return status("เลือกผู้ตรวจก่อนบันทึกผล");
-    const calm = pendingCalm();
-    for (const row of calm) {
-      row.result = { layer: row.draft.layer, review_action: "accepted", reason: "", start_s: row.draft.start_s,
-        end_s: row.draft.end_s, final_label: row.draft.draft_label, final_flags: [], ambiguous: false };
+    let accepted = 0, skipped = 0;
+    for (const row of pendingCalm()) {
+      const { layer, start_s: start, end_s: end } = row.draft;
+      // A span the reviewer already changed or added may cover this time; that span must be decided one by one.
+      if (overlapsResult(row, layer, start, end)) {
+        skipped++;
+        continue;
+      }
+      row.result = { layer, review_action: "accepted", reason: "", start_s: start,
+        end_s: end, final_label: row.draft.draft_label, final_flags: [], ambiguous: false };
+      accepted++;
     }
-    if (calm.length) exported = false;
+    if (accepted) exported = false;
     rebuildEntries(el("Entry").value);
+    if (skipped) status(el("Status").textContent + " · ยืนยันไม่ได้ " + skipped + " ช่วง เพราะทับช่วงที่ตรวจแล้ว ให้ตรวจทีละช่วง");
   };
   for (const edge of ["Start", "End"]) {
     el("Set" + edge).onclick = () => { el(edge).value = Math.floor(player.currentTime * 1000) / 1000; };
@@ -1160,15 +1177,17 @@ function crc32(bytes) {
         end === draft.end_s && finalLabel === draft.draft_label && holding === draftHolding) {
       return status("ผลตรวจยังตรงกับคำสั่งเดิม ให้เลือกยืนยันตามป้ายเดิม");
     }
-    if (kind === "auto" && draft && !rejected && watched(draft.start_s, draft.end_s) < WATCHED) {
-      return status("เล่นวิดีโอช่วงนี้ให้ครบก่อนบันทึกผล (เล่นแล้ว " +
-        Math.round(watched(draft.start_s, draft.end_s) * 100) + "%)");
+    if (kind === "auto") {
+      // Every decision on a proposal needs the time watched: the proposed span itself, and for a changed or
+      // added span also the new time, so a boundary cannot be moved into time nobody played.
+      const ranges = draft ? [[draft.start_s, draft.end_s]] : [];
+      if (!kept && !rejected) ranges.push([start, end]);
+      const share = Math.min(...ranges.map(([a, b]) => watched(a, b)));
+      if (share < WATCHED) return status("เล่นวิดีโอช่วงนี้ให้ครบก่อนบันทึกผล (เล่นแล้ว " + Math.round(share * 100) + "%)");
     }
-    if (!rejected && layer !== "S3_voice" && rows.some(other => {
-      const result = other.result;
-      return other !== row && result?.layer === layer && result.final_label !== null &&
-        start < result.end_s && result.start_s < end;
-    })) return status("ช่วงพฤติกรรมมือหรือการมองที่ตรวจแล้วต้องไม่ซ้อนกัน");
+    if (!rejected && layer !== "S3_voice" && overlapsResult(row, layer, start, end)) {
+      return status("ช่วงพฤติกรรมมือหรือการมองที่ตรวจแล้วต้องไม่ซ้อนกัน");
+    }
     const result = { layer, review_action: action, reason: kept ? "" : reason,
       start_s: rejected ? null : start, end_s: rejected ? null : end, final_label: rejected ? null : finalLabel,
       final_flags: holding ? ["holding_notes"] : [] };

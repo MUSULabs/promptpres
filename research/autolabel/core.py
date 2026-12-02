@@ -117,6 +117,15 @@ def window_table(clips: list[Clip], layer: str, width: float, config: dict, mapp
     table = build_windows(clips, layer, width, config)
     if table.empty:
         return table
+    # Unreviewed cue drafts train only on windows that sit wholly inside one cue span: a window across a cue
+    # change or a gap between cues may hold the speaker's reaction, which the cue does not describe.
+    cues = {c.key: c.spans[layer] for c in clips if c.label_source == "DRAFT_CUE"}
+    if cues:
+        inside = [clip not in cues or any(s["start_s"] <= start + 1e-6 and end <= s["end_s"] + 1e-6 for s in cues[clip])
+                  for clip, start, end in zip(table["clip"], table["start_s"], table["end_s"])]
+        crossing = ~np.array(inside) & (table["state"] == "eligible").to_numpy()
+        table.loc[crossing, "label"] = None
+        table.loc[crossing, "state"] = "transition"
     if mapping:
         table["speaker"] = table["speaker"].map(lambda s: mapping.get(s, s))
     return table
