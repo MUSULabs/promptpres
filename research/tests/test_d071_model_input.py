@@ -11,6 +11,7 @@ from research.model import experiment
 from research.model.__main__ import CONFIG, main
 from research.model.d071 import load_d071
 from research.model.report import cohorts
+from research.model.speakers import field_take
 from research.model.synthetic import examples
 from research.model.windows import build_windows
 from research.s3.data import load_clips
@@ -180,3 +181,21 @@ def test_field_loso_excludes_every_alias_of_test_person(tmp_path, field, monkeyp
     assert set(predictions["collection"]) == {"D071"}
     assert len(folds) == 4
     assert all(f["speaker"] not in f["training_speakers"] and "extra" in f["training_speakers"] for f in folds)
+
+
+@pytest.mark.parametrize("speaker", ["N01", "N15", "N16", "N29", "N30"])
+def test_main_ids_reach_n30(speaker):
+    # D-075: the main set grew from N01-N15 to at most N01-N30.
+    source = f"{speaker}_T1_01"
+    row = {"speaker_id": speaker, "take": "T1", "split": "main", "team_member": "False",
+           "consent_paper_signed": "True", "time_scale": "1"}
+    assert field_take(source, speaker, {source: row}, {speaker: speaker}) == "T1"
+
+
+@pytest.mark.parametrize("speaker", ["N00", "N31", "N91"])
+def test_ids_outside_main_range_refused(speaker):
+    source = f"{speaker}_T1_01"
+    row = {"speaker_id": speaker, "take": "T1", "split": "main", "team_member": "False",
+           "consent_paper_signed": "True", "time_scale": "1"}
+    with pytest.raises(ValueError, match="expected a non-team"):
+        field_take(source, speaker, {source: row}, {speaker: speaker})

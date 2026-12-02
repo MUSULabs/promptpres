@@ -45,7 +45,7 @@ def main(argv=None) -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--smoke", action="store_true", help="invented data only")
     mode.add_argument("--manifest", type=Path, help="private manifest for GOLD items")
-    mode.add_argument("--d071-manifest", type=Path, help="private selected N01–N15 visual takes")
+    mode.add_argument("--d071-manifest", type=Path, help="private selected N01–N30 visual takes")
     parser.add_argument("--register", type=Path, help="field intake register.csv alongside drafts/")
     parser.add_argument("--cue-reviews", nargs="+", type=Path, default=[], help="human-reviewed scripted visual JSONLs")
     parser.add_argument("--sc02-manifest", type=Path, help="selected rows of the screened supplement")

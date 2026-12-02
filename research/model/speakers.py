@@ -1,6 +1,6 @@
 """One grouping key per person, so the same person never sits on both sides of a speaker-disjoint split.
 
-D-071 gives new recordings new IDs (N01-N15) even when the person already appears in SC02 (P02-P20). The
+D-071 gives new recordings new IDs (N01-N30 since D-075) even when the person already appears in SC02 (P02-P20). The
 private mapping table says which IDs belong to the same person. It is a CSV with two columns:
 
     source_id,speaker_key
@@ -43,7 +43,7 @@ def speaker_key(source_id: str, mapping: dict[str, str]) -> str:
 
 def field_take(source: str, speaker: str, register: dict, mapping: dict) -> str:
     field = register.get(source, {})
-    match = re.fullmatch(r"(N(?:0[1-9]|1[0-5]))_(T[0-3])_\d{2}", source)
+    match = re.fullmatch(r"(N(?:0[1-9]|[12][0-9]|30))_(T[0-3])_\d{2}", source)
     if (not match or (speaker, field.get("take")) != match.groups() or field.get("speaker_id") != speaker
             or field.get("split") != "main" or field.get("team_member", "").lower() != "false"
             or field.get("consent_paper_signed", "").lower() != "true" or float(field["time_scale"]) != 1):

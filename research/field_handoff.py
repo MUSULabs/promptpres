@@ -27,7 +27,7 @@ SLOTS = {(f"T{take}", rep) for take in range(4) for rep in range(1, 2 if take ==
 LABELERS = ("A1", "A2", "A3")
 QC_CONFIG = ci.REPO / "config" / "d071-field-qc.json"
 # Recorder versions that use the 45-topic bank (school topics 01-30 + senior-project archive 31-45).
-ARCHIVE_TOOLS = {"promptpres-collector-v1.5", "promptpres-collector-v1.6"}
+ARCHIVE_TOOLS = {"promptpres-collector-v1.5", "promptpres-collector-v1.6", "promptpres-collector-v1.7"}
 SCHOOL_TOPIC_BANK = "D071-school-topics-30-v1"
 ARCHIVE_TOPIC_BANK = "D071-topics-45-v1"
 TOPIC_IDS_BY_BANK = {

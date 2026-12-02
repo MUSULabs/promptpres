@@ -299,7 +299,7 @@
 
 <script>
 "use strict";
-const TOOL_VERSION = "promptpres-collector-v1.6";
+const TOOL_VERSION = "promptpres-collector-v1.7";
 const SCENARIO_VERSION = "D071-scenario-v2";
 const SESSION_FORMAT = "promptpres-collector-session-v1";
 const TOPIC_BANK = "D071-topics-45-v1";
@@ -2182,7 +2182,7 @@ $("recheck").onclick = () => {
 
 // ---------------------------------------------------------------- session setup and resume
 const modeNames = { practice: "ทดลองกล้องและไมค์", pilot: "อัดนำร่อง", main: "เก็บข้อมูลชุดหลัก" };
-const codeHints = { practice: "ใช้รหัสทดลองที่ผู้ดูแลยืนยันว่าไม่ซ้ำกับงานอื่น", pilot: "ใช้รหัสนำร่อง N91 หรือ N92 ตามที่ได้รับ", main: "ใช้รหัสชุดหลัก N01–N15 ตามที่ได้รับ" };
+const codeHints = { practice: "ใช้รหัสทดลองที่ผู้ดูแลยืนยันว่าไม่ซ้ำกับงานอื่น", pilot: "ใช้รหัสนำร่อง N91 หรือ N92 ตามที่ได้รับ", main: "ใช้รหัสชุดหลัก N01–N30 ตามที่ได้รับ" };
 $("split").onchange = () => {
   $("codeHint").textContent = codeHints[$("split").value] || "เลือกประเภทงานเพื่อดูวิธีใช้รหัส";
 };
@@ -2196,7 +2196,7 @@ $("start").onclick = async () => {
   if (!$("consent").checked) return message("ต้องได้ใบยินยอมกระดาษที่ลงนามแล้วก่อนอัด");
   const split = $("split").value, topic = topicFor($("topic").value);
   if (!topic) return message("เลือกบัตรเรื่องของผู้พูดก่อนเปิดกล้อง");
-  if (split === "main" && (!/^N(0[1-9]|1[0-5])$/.test(speaker) || team.value === "yes")) return message("ชุดหลักใช้ N01–N15 สำหรับผู้พูดนอกทีม");
+  if (split === "main" && (!/^N(0[1-9]|[12][0-9]|30)$/.test(speaker) || team.value === "yes")) return message("ชุดหลักใช้ N01–N30 สำหรับผู้พูดนอกทีม");
   if (split === "pilot" && !/^N9[12]$/.test(speaker)) return message("รอบนำร่องใช้ N91 หรือ N92");
   if (await getItem("sessions", speaker)) return message("มีงานของ " + speaker + " ค้างอยู่แล้ว ให้กดทำต่อในรายการด้านล่าง");
   sess = {

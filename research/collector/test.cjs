@@ -353,7 +353,7 @@ if session["scenario_version"] == ci.READING_SCENARIO:
     assert t0[0]["code"] == "READ_BASELINE" and t0[0]["reading_id"] == f"{topic_id}-T0-1-1-read"
     assert all(r["reading_th"] and r["reading_id"] for r in steps if r["kind"] == "cue")
     if topic_id in {"31", "45"}:
-        assert session["tool_version"] == "promptpres-collector-v1.6"
+        assert session["tool_version"] == "promptpres-collector-v1.7"
         assert session["topic_bank"] == "D071-topics-45-v1"
         data["session"]["topic_bank"] = "D071-school-topics-30-v1"
         with pytest.raises(ValueError, match="บัตรหัวข้อ"):
@@ -593,12 +593,22 @@ async function run() {
       assert.ok(written[name] > 0, name + " was not written: " + JSON.stringify(written));
     }
     await folderPage.locator("#newSpeaker").click();
-    await newSession(folderPage, "N03", { mode: "main" });
+    // D-075: the main set takes N01-N30; N31 is refused before the consent step.
+    await folderPage.goto(pageUrl);
+    await folderPage.locator("#start").click();
+    await folderPage.locator("#split").selectOption("main");
+    await folderPage.locator("#speaker").fill("N31");
+    await folderPage.locator("input[name=team][value=no]").check();
+    await folderPage.locator("#consent").check();
+    if (dual) await folderPage.locator("#topic").selectOption(topicId);
+    await folderPage.locator("#start").click();
+    await expect(folderPage.locator("#notice")).toContainText("ชุดหลักใช้ N01–N30");
+    await newSession(folderPage, "N30", { mode: "main" });
     await folderPage.reload();
     await folderPage.getByRole("button", { name: "ลบงาน N02 จากเบราว์เซอร์" }).click();
-    await expect(folderPage.getByRole("button", { name: "ทำต่อ N03" })).toBeVisible();
+    await expect(folderPage.getByRole("button", { name: "ทำต่อ N30" })).toBeVisible();
     await expect(folderPage.getByRole("button", { name: "ทำต่อ N02" })).toHaveCount(0);
-    await folderPage.getByRole("button", { name: "ลบงาน N03 จากเบราว์เซอร์" }).click();
+    await folderPage.getByRole("button", { name: "ลบงาน N30 จากเบราว์เซอร์" }).click();
     await expect(folderPage.locator("#setup")).toBeVisible();
     await expect(folderPage.locator("#resumeBox")).toBeHidden();
     await folderContext.close();
