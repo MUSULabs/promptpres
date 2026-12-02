@@ -66,7 +66,7 @@ Natural and scripted takes are always reported separately (`all`, `natural`, `sc
 
 ### One speaker key per person
 
-New recordings use new IDs (N01-N15) even for people already in SC02. Pass a private CSV `source_id,speaker_key` (for example `N07,P05`) with `--speaker-map`; IDs not listed are their own key, and every split groups by that key so one person never sits on both sides. Results store only the map's SHA-256 and how many IDs it merged. Keep the map outside git.
+New recordings use new IDs (N01-N30 since D-075) even for people already in SC02. Pass a private CSV `source_id,speaker_key` (for example `N07,P05`) with `--speaker-map`; IDs not listed are their own key, and every split groups by that key so one person never sits on both sides. Results store only the map's SHA-256 and how many IDs it merged. Keep the map outside git.
 
 ## Verify the experiment before labelling finishes
 

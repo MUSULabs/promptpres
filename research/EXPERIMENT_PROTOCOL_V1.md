@@ -15,7 +15,10 @@ Tags used below: **[SRC]** supported by a verified source (vault `SOURCE_TABLE.m
 
 ## Field experiment under D-071 (27 November)
 
-The target is 15 new standing speakers. The owner selected seven reading takes for capture scenario v2
+The target is 15 new standing speakers, raised to at most 30 (N01–N30) by D-075 on 3 December: recording stops at
+30 speakers or on 10 December, whichever comes first; labels are completed speaker by speaker in recording order, and
+the December analysis uses every speaker fully labelled by 18 December (the rest are added in January with the same
+locked settings, and both sets are reported). The owner selected seven reading takes for capture scenario v2
 on 29 November. T0 is a baseline reading. T1 and T2 elicit hand and visual-direction behaviour, and T3 elicits
 speech behaviours while the participant reads. Each cued take is repeated. The SC02 pilot calibrates the
 manual. Selected SC02 material supplements the field experiment. The former 90-item SC02 allocation is historical.
