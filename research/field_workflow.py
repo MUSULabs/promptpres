@@ -282,7 +282,9 @@ def refresh(packet: Path, ffmpeg: str) -> Path | None:
     jobs = eligible_jobs(packet)
     if not jobs:
         return None
-    fingerprint = hashlib.sha256(json.dumps(jobs, sort_keys=True).encode()).hexdigest()
+    # The release names the jobs and the exact tool pages copied into it, so a fixed labeller gives a new kit.
+    tools = [hashlib.sha256((REPO / "research" / name / "index.html").read_bytes()).hexdigest() for name in ("labeler", "listen")]
+    fingerprint = hashlib.sha256(json.dumps([jobs, tools], sort_keys=True).encode()).hexdigest()
     root = packet / "workflow" / "releases"
     root.mkdir(parents=True, exist_ok=True)
     release = root / fingerprint[:16]
