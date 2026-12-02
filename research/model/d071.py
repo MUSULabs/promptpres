@@ -157,6 +157,11 @@ def load_d071(manifest_path: Path, labels, features: Path, config, *, register_p
         raise ValueError("Auto-label reviews must belong to selected T0 or SC02 clips")
     if auto_ids - {d.get("clip_id") for d in auto_draft_records}:
         raise ValueError("Supply the frozen auto-label drafts that each review checked")
+    # D-076: an SC02 clip with human labels (the pilot PV01 clips) keeps them; the owner's review of such a clip
+    # measures anchoring in the audit and must not replace the three-rater consensus here.
+    labelled = {r.get("blind_id") for r in load_records(labels)}
+    if both := sorted(b for b in supplement if joined[b][2] in auto_ids and b in labelled):
+        raise ValueError(f"{', '.join(both)}: SC02 clips with human labels take no auto-label review here (audit only)")
     versions = {blind: manual if blind in main else config.get("sc02_manual_version") or manual for blind in gold_manifest}
     consensus, reviewers = _validated_consensus(labels, gold_manifest, versions) if gold_manifest else ({}, {})
     drafts, clips, hashes = {}, [], set()

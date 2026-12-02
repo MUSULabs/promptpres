@@ -154,6 +154,11 @@ def test_t0_and_sc02_from_owner_reviewed_auto_labels(tmp_path, field):
         load_d071(tmp_path / "main.csv", [], tmp_path, cfg, register_path=tmp_path / "register.csv",
                   reviews=[tmp_path / "review.jsonl", tmp_path / "auto_reviews.jsonl"], mapping={"N01": "P02"},
                   sc02_manifest=tmp_path / "supplement.csv")
+    # A pilot SC02 clip that already has three-rater labels keeps them; its owner review is an audit only.
+    with pytest.raises(ValueError, match="audit only"):
+        load_d071(tmp_path / "main.csv", [tmp_path / "gold.jsonl"], tmp_path, cfg, register_path=tmp_path / "register.csv",
+                  reviews=[tmp_path / "review.jsonl", tmp_path / "auto_reviews.jsonl"], mapping={"N01": "P02"},
+                  sc02_manifest=tmp_path / "supplement.csv", auto_drafts=[tmp_path / "auto_drafts.jsonl"])
 
 
 def test_sc02_gold_keeps_its_own_manual_version(tmp_path, field):

@@ -38,9 +38,9 @@ eligible clips and model settings are locked by the owner before real evaluation
 
 The manual is locked as `ANNOTATION_MANUAL_N1_N2_V1.1`. Visual truth for the field set comes from three routes:
 T1/T2 = human-reviewed scenario cues (`CUE_REVIEWED`); T0 = the owner's complete review of a frozen local proposer's
-drafts (`AUTO_REVIEWED`, `LABEL_PROVENANCE_V1.md`); SC02 supplement = the 15 pilot clips as three-annotator
-consensus under V1.0 (`config: sc02_manual_version`) or, once reviewed, `AUTO_REVIEWED` for all 60 SC02 clips. The
-runner accepts all of them and records each clip's tier. Because reviewed labels may lean towards the proposals, the
+drafts (`AUTO_REVIEWED`, `LABEL_PROVENANCE_V1.md`); SC02 supplement (60 clips, `sc02_final/sc02_runner_v1.csv`) = the 15 pilot clips as three-annotator
+consensus under V1.0 (`config: sc02_manual_version`) plus the 45 SV01 clips as `AUTO_REVIEWED`; the owner's review of
+the pilot clips measures anchoring in the audit only and the runner refuses it as truth. The runner records each clip's tier. Because reviewed labels may lean towards the proposals, the
 report adds (a) the blind-audit agreement of reviewed T0 labels with A2/A3 independent labels on every fifth speaker
 and (b) the primary metrics recomputed on those audit speakers with the A2/A3 consensus as truth. Both are reported
 next to the primary result, and the thesis names `AUTO_REVIEWED` as a limitation.

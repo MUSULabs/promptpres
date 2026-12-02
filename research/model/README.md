@@ -9,16 +9,24 @@ reviews them (manual §8). All files stay in `Data/Research_Private/D071/autolab
 
 ```
 python -m research.sc02_consensus --labels <pilot independent.jsonl> --manifest <pilot_v2.csv> --out <dir>
-python -m research.autolabel build --name v1 --gold <consensus.jsonl> --gold-manifest <pilot_v2.csv> --gold-features <features> --field-root <field_reading> --out <dir>/v1/proposer
-python -m research.autolabel propose --proposer <dir>/v1/proposer --sc02-manifest <sc02_set_v1.csv> --sc02-features <features> --out <dir>/v1/drafts/SV01_auto_draft.jsonl
-python -m research.autolabel propose --proposer <dir>/v2/proposer --field-root <field_reading> --speakers N01 N02 --into-packets --out <dir>/v2/drafts/T0_batch.jsonl
+python -m research.autolabel build --name v1 --gold <consensus.jsonl> --gold-manifest <pilot_v2.csv> --gold-features <features> --field-root <field_reading> --speaker-map <id_map.csv> --out <dir>/v1/proposer
+python -m research.autolabel propose --proposer <dir>/v1/proposer --sc02-manifest <sc02_set_v1.csv> --sc02-features <features> --speaker-map <id_map.csv> --out <dir>/v1/drafts/SV01_auto_draft.jsonl
+python -m research.autolabel build --name v2 ... (as v1) --reviews <SV01 reviewed.jsonl> --drafts <SV01_auto_draft.jsonl> --review-manifest <sc02_set_v1.csv> --manual <V1.1> --out <dir>/v2/proposer
+python -m research.autolabel propose --proposer <dir>/v2/proposer --field-root <field_reading> --speakers N01 N02 --speaker-map <id_map.csv> --into-packets --out <dir>/v2/drafts/T0_batch.jsonl
 python -m research.autolabel audit --reviews <reviewed.jsonl> --drafts <drafts.jsonl> --gold <independent-or-consensus.jsonl> [--gold-manifest <map blind->clip>] --manual <V> --out <audit.md>
 ```
 
 `build` picks the window (1 or 2 s) by leave-one-speaker-out macro-F1 on the pilot consensus and sets, per layer,
 the lowest confidence at which unflagged time is at least 90% correct; `proposer_report.md` gives per-class results
-and how much time the reviewer must open. The runner takes reviewed files with `--auto-reviews` and the frozen
-drafts they checked with `--auto-drafts`.
+and how much time the reviewer must open. The width and threshold are chosen on the same pilot clips the report
+measures, so its numbers are slightly optimistic; the thesis reports the audit after review instead.
+`proposer.json` records the code commit (`-dirty` if `research/` had uncommitted changes), the training table
+hashes and the speaker-map rows that join two IDs of one person; `propose` refuses a map that joins IDs differently,
+because leave-one-speaker-out depends on it. `build` refuses reviewed clips that are also calibration clips.
+The runner takes reviewed files with `--auto-reviews` and the frozen drafts they checked with `--auto-drafts`.
+For SC02 pass `Data/Research_Private/D071/sc02_final/sc02_runner_v1.csv` (pilot PV01 + SV01, 60 clips): PV01 keeps the
+three-rater consensus (`sc02_manual_version`), SV01 uses the owner's reviews. The owner's PV01 reviews go to
+`audit` only; the runner refuses an SC02 clip that has both human labels and a review.
 
 ## Models compared (D-071)
 
@@ -84,7 +92,7 @@ Natural and scripted takes are always reported separately (`all`, `natural`, `sc
 
 ### One speaker key per person
 
-New recordings use new IDs (N01-N30 since D-075) even for people already in SC02. Pass a private CSV `source_id,speaker_key` (for example `N07,P05`) with `--speaker-map`; IDs not listed are their own key, and every split groups by that key so one person never sits on both sides. Results store only the map's SHA-256 and how many IDs it merged. Keep the map outside git.
+New recordings use new IDs (N01-N30 since D-075) even for people already in SC02. Pass a private CSV `source_id,speaker_key` (for example `N07,P05`) with `--speaker-map`; SC02 P codes not listed are their own key; every N code in a D071 run must be listed (a self-map such as `N01,N01` for a new person), and every split groups by that key so one person never sits on both sides. Results store only the map's SHA-256 and how many IDs it merged. Keep the map outside git.
 
 ## Verify the experiment before labelling finishes
 
