@@ -20,6 +20,8 @@ from worker.criteria.n2 import per_second
 GROUPS = {"N1_function": ("hand_position", "hand_dynamics"), "N2_direction": ("head", "eyes")}
 LEGACY_LABELS = {"front": "CAMERA_REGION", "down": "NOTES", "side": "OTHER", "up_other": "OTHER", "none": "UNOBSERVABLE"}
 STATS = ("mean", "median", "std", "min", "max")
+# Labels from a human review of drafts cover only the time the reviewer kept; the rest is "unreviewed".
+REVIEWED_SOURCES = ("CUE_REVIEWED", "AUTO_REVIEWED")
 
 
 @dataclass
@@ -69,9 +71,13 @@ def _coverage_check(spans: list[dict], duration: float, layer: str) -> list[dict
     return spans
 
 
-def _validated_consensus(record_files: list[Path], manifest: dict, version: str) -> tuple[dict, dict]:
+def _validated_consensus(record_files: list[Path], manifest: dict, version: str | dict) -> tuple[dict, dict]:
+    """version is the locked manual, or a blind_id -> manual map when collections were labelled under different
+    locked versions (D-076: the SC02 pilot under V1.0, the field cohort under V1.1)."""
     records = load_records(record_files)
-    if not records or any(r.get("tier") != "GOLD_MANUAL" or r.get("manual_version") != version for r in records):
+    versions = version if isinstance(version, dict) else dict.fromkeys(manifest, version)
+    if not records or any(r.get("tier") != "GOLD_MANUAL" or not versions.get(r.get("blind_id"))
+                          or r.get("manual_version") != versions[r["blind_id"]] for r in records):
         raise ValueError("Provide only GOLD records from the locked manual, including the independent source records")
     problems = validate(records, manifest)
     if problems:
@@ -88,8 +94,8 @@ def _validated_consensus(record_files: list[Path], manifest: dict, version: str)
 
 
 def gold_spans(blind_id: str, duration: float, consensus: dict, reviewers: dict) -> dict:
-    if any(len(reviewers[blind_id, layer]) != 2 for layer in LAYERS):
-        raise ValueError("Every GOLD clip needs two independent reviewers per primary layer")
+    if any(len(reviewers[blind_id, layer]) < 2 for layer in LAYERS):
+        raise ValueError("Every GOLD clip needs at least two independent reviewers per primary layer")
     return {layer: _coverage_check(consensus[blind_id, layer], duration, layer) for layer in LAYERS}
 
 
@@ -213,7 +219,7 @@ def build_windows(clips: list[Clip], layer: str, width: float, config: dict) -> 
             start, end = index * hop, index * hop + width
             lo, hi = times.searchsorted([clip.offset + start - EPS, clip.offset + end - EPS])
             label, state = window_label(clip.spans[layer], start, end, mapping)
-            if clip.label_source == "CUE_REVIEWED":
+            if clip.label_source in REVIEWED_SOURCES:
                 covered = sum(max(0.0, min(end, s["end_s"]) - max(start, s["start_s"])) for s in clip.spans[layer])
                 if covered < width - EPS:
                     label, state = None, "unreviewed"

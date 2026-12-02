@@ -2,6 +2,24 @@
 
 D-069 preparation for the experiment in [the protocol](../EXPERIMENT_PROTOCOL_V1.md), extended by D-071 to compare more models and say why one is chosen. The smoke runs use invented labels, features and audio and mark all release gates `synthetic_only`. **No smoke number is a result or says anything about real accuracy.**
 
+## Owner-reviewed auto labels (D-076)
+
+`research/autolabel` builds a frozen proposer and writes draft spans; the labeller's "ตรวจแก้ป้ายร่าง" dialog
+reviews them (manual §8). All files stay in `Data/Research_Private/D071/autolabel/`.
+
+```
+python -m research.sc02_consensus --labels <pilot independent.jsonl> --manifest <pilot_v2.csv> --out <dir>
+python -m research.autolabel build --name v1 --gold <consensus.jsonl> --gold-manifest <pilot_v2.csv> --gold-features <features> --field-root <field_reading> --out <dir>/v1/proposer
+python -m research.autolabel propose --proposer <dir>/v1/proposer --sc02-manifest <sc02_set_v1.csv> --sc02-features <features> --out <dir>/v1/drafts/SV01_auto_draft.jsonl
+python -m research.autolabel propose --proposer <dir>/v2/proposer --field-root <field_reading> --speakers N01 N02 --into-packets --out <dir>/v2/drafts/T0_batch.jsonl
+python -m research.autolabel audit --reviews <reviewed.jsonl> --drafts <drafts.jsonl> --gold <independent-or-consensus.jsonl> [--gold-manifest <map blind->clip>] --manual <V> --out <audit.md>
+```
+
+`build` picks the window (1 or 2 s) by leave-one-speaker-out macro-F1 on the pilot consensus and sets, per layer,
+the lowest confidence at which unflagged time is at least 90% correct; `proposer_report.md` gives per-class results
+and how much time the reviewer must open. The runner takes reviewed files with `--auto-reviews` and the frozen
+drafts they checked with `--auto-drafts`.
+
 ## Models compared (D-071)
 
 ### Field data after the manual is locked

@@ -22,7 +22,15 @@ SLOT_ORDER = (("T0", 1), ("T1", 1), ("T2", 1), ("T3", 1), ("T1", 2), ("T2", 2), 
 ROLES = {
     "มือและสายตา": "visual", "ตรวจอิสระมือและสายตา": "visual",
     "เสียง": "audio", "ตรวจอิสระเสียง": "audio", "ตรวจป้ายร่าง": "cue",
+    "ตรวจป้ายร่างอัตโนมัติ": "auto",
 }
+# D-076: the owner (A1) reviews the frozen auto-labeller drafts of every main T0 take; A2 and A3 label the
+# T0 of every fifth speaker in recording order (3, 8, 13, ...) independently, without seeing those drafts.
+AUTO_REVIEWER = "A1"
+
+
+def is_audit_speaker(speaker_id: str) -> bool:
+    return int(speaker_id[1:]) % 5 == 3
 MANIFEST_FIELDS = ["blind_id", "source_clip_id", "participant_id", "is_team_member",
                    "source_offset_s", "source_end_s", "masked_media_duration_s", "mp4_sha256", "webm_sha256", "speech_mode"]
 
@@ -51,7 +59,7 @@ def lock(packet: Path):
 def make_job(role, reviewer, clip, blind, *, legacy=False):
     kind, source = ROLES[role], clip["clip_id"]
     name = {"visual": f"{reviewer}_{blind}.json", "audio": f"{blind}_{reviewer}_gt_events.csv",
-            "cue": f"{source}_{reviewer}_cue_reviewed.jsonl"}[kind]
+            "cue": f"{source}_{reviewer}_cue_reviewed.jsonl", "auto": f"{source}_{reviewer}_auto_reviewed.jsonl"}[kind]
     return {"file": name, "kind": kind, "reviewer": reviewer, "role": role, "source": source, "blind": blind,
             "slot": [clip["take"], int(clip["rep"])], "duration": float(clip["duration_s"]),
             "sha256": clip["webm_sha256"], "manual_version": DEFAULT_MANUAL, "legacy": legacy}
@@ -73,8 +81,8 @@ def legacy_jobs(packet, clips, blind_map):
     return jobs
 
 
-def plan_jobs(packet, state):
-    previous = state["previous_sha256"]
+def plan_jobs(packet, state, *, inherit=True):
+    previous = state["previous_sha256"] if inherit else None
     earlier = packet.parent / previous if previous else None
     old_jobs = []
     if earlier:
@@ -108,9 +116,12 @@ def plan_jobs(packet, state):
             continue
         index = SLOT_ORDER.index(slot)
         primary, second, third = [LABELERS[(speaker_no + index + k) % len(LABELERS)] for k in range(3)]
-        if take == "T0":
-            raters = LABELERS if state["split"] == "pilot" else (primary, second)
-            roles = [("มือและสายตา", rater) for rater in raters] + [("เสียง", primary)]
+        if take == "T0" and state["split"] == "pilot":
+            roles = [("มือและสายตา", rater) for rater in LABELERS] + [("เสียง", primary)]
+        elif take == "T0":
+            raters = [r for r in LABELERS if r != AUTO_REVIEWER] if is_audit_speaker(state["speaker_id"]) else []
+            roles = [("ตรวจป้ายร่างอัตโนมัติ", AUTO_REVIEWER), *[("มือและสายตา", r) for r in raters],
+                     ("เสียง", primary)]
         else:
             roles = [("ตรวจป้ายร่าง", primary)]
             if take == "T3":
@@ -131,6 +142,25 @@ def load_jobs(packet: Path) -> list[dict]:
     path.parent.mkdir(exist_ok=True)
     atomic_json(path, jobs)
     return jobs
+
+
+def restamp(packet: Path, ffmpeg: str) -> Path | None:
+    """Re-plan a speaker's jobs under the current manual and D-076 roles, only while nothing has been returned.
+
+    Earlier releases are kept, moved aside, so no kit that was already handed out disappears."""
+    with lock(packet):
+        returns = packet.parent / "returns"
+        if any(returns.glob("*.receipt.json")) or any((packet / folder).exists() for folder in ("kits", "cue_review")):
+            raise ValueError("มีผลติดป้ายส่งคืนหรืองานรุ่นเก่าแล้ว จึงสร้างงานใหม่ไม่ได้")
+        workflow = packet / "workflow"
+        workflow.mkdir(exist_ok=True)
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        for name in ("jobs.json", "releases"):
+            if (workflow / name).exists():
+                (workflow / f"superseded_{stamp}").mkdir(exist_ok=True)
+                (workflow / name).rename(workflow / f"superseded_{stamp}" / name)
+        atomic_json(workflow / "jobs.json", plan_jobs(packet, read_json(packet / "status.json"), inherit=False))
+        return refresh(packet, ffmpeg)
 
 
 def clip_states(packet: Path, state=None) -> list[dict]:
@@ -194,16 +224,20 @@ def manifest_rows(jobs, clips):
 def package(packet, target, jobs, clips, ffmpeg):
     assigned = defaultdict(list)
     for job in jobs:
-        assigned[(job["reviewer"], job["kind"] == "cue")].append(job)
-    for (reviewer, cue), tasks in assigned.items():
-        folder = target / ("cue_review" if cue else "kits") / reviewer
+        assigned[(job["reviewer"], {"cue": "cue_review", "auto": "auto_review"}.get(job["kind"], "kits"))].append(job)
+    for (reviewer, group), tasks in assigned.items():
+        folder = target / group / reviewer
+        cue = group != "kits"  # both draft reviews use the intake clip name and the labeller's draft dialog
         folder.mkdir(parents=True)
         task_rows, visual, audio = [], [], False
         for job in tasks:
             source, blind = job["source"], job["blind"]
             source_mp4 = packet / clips[source]["mp4_path"]
             task_rows.append({"งาน": job["role"], "คลิป": source if cue else blind})
-            if cue:
+            if job["kind"] == "auto":
+                # The drafts come later from the frozen proposer (research.autolabel propose --into-packets).
+                shutil.copyfile(source_mp4, folder / f"{source}.mp4")
+            elif cue:
                 shutil.copyfile(source_mp4, folder / f"{source}.mp4")
                 drafts_path = packet / "drafts" / f"{clips[source]['speaker_id']}_cue_draft.jsonl"
                 drafts = [line for line in drafts_path.read_text(encoding="utf-8").splitlines()

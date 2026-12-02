@@ -4,13 +4,23 @@ version: v1.1 (Phase 1.2 + 1.2a corrections within D-067, 22 Nov 2026)
 date: 2026-11-22
 status: OWNER_APPROVED / ADVISOR_APPROVED
 decisions: D-067
-implementation: TARGET DESIGN — no labels or AI proposal tool exist yet
+implementation: TARGET DESIGN — D-076 adds the local proposer `research/autolabel` and the DRAFT_AUTO / AUTO_REVIEWED tiers (see the note under the title)
 owner_approval: approved 2026-11-22
 advisor_approval: approved 2026-11-22 (project title unchanged)
 schema: schemas/n1_n2_labels_v1.schema.json
 ---
 
 # Label provenance v1.1 — GOLD_MANUAL vs SILVER_ASSISTED
+
+> **D-076 (3 Dec 2026) supersedes the "no AI-drafted labels" rule of D-069 for the D-071 field set and SC02.**
+> Two more tiers exist beside GOLD and SILVER, both stored as draft → review pairs like the D-071 cue reviews:
+>
+> | Tier | Format | `label_source` | Meaning |
+> |---|---|---|---|
+> | `DRAFT_AUTO` | `promptpres-auto-draft-v1` | `model_proposed` | a span from the frozen local proposer (`research/autolabel`), with `confidence`, `check`, `check_reason`, `proposer_version`, `proposer_sha256`; never used directly |
+> | `AUTO_REVIEWED` | `promptpres-auto-review-v1` | `model_proposed` (`manual` for an added span) | one person's complete review of every draft span of a clip (`accepted` / `modified` / `rejected` / `added`, a reason for every change, `ambiguous`, `verified: true`, `original_draft` kept) |
+>
+> Rules: (1) the proposer runs on this computer from extractor v2 features only; no video, frame or transcript goes to any outside service, and no AI assistant views frames or chooses labels; (2) drafts for a speaker come from a model fitted without that speaker; (3) every second of a reviewed clip is seen by the reviewer, low-confidence and rare-class spans are opened one by one, and the labeller refuses an export until every span has a decision; (4) a blind audit: A2 and A3 label the T0 of every fifth speaker independently with the drafts hidden, and the agreement of reviewed labels with them is reported (`python -m research.autolabel audit`); (5) only two frozen proposer versions exist (v1 from the SC02 pilot consensus and T1/T2 cue drafts; v2 adding the reviewed SC02). `AUTO_REVIEWED` is never relabelled as `GOLD_MANUAL`, and every report names the tier of its truth labels.
 
 ## 1. Two tiers that never mix
 

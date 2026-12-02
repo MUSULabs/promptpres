@@ -125,6 +125,47 @@ def test_join_real_export_shapes_and_cli(tmp_path, field):
     assert report["layers"]["N1_function"]["status"] == "descriptive_only"
 
 
+def test_t0_and_sc02_from_owner_reviewed_auto_labels(tmp_path, field):
+    # D-076: no GOLD at all; the main T0 and the SC02 clip come from complete reviews of frozen proposals.
+    cfg, _, _ = field
+    drafts, reviews = [], []
+    for clip, end in (("N01_T0_01", 16), ("ZZ01-03", 16)):
+        for layer, label in (("N1_function", "GESTURE"), ("N2_direction", "CAMERA_REGION")):
+            draft = {"format": "promptpres-auto-draft-v1", "annotation_id": f"{clip}-{layer}", "clip_id": clip,
+                     "layer": layer, "start_s": 0, "end_s": end, "draft_label": label, "confidence": 0.9, "check": False,
+                     "check_reason": None, "scope": "span", "flags": [], "tier": "DRAFT_AUTO",
+                     "label_source": "model_proposed", "verified": False}
+            drafts.append(draft)
+            reviews.append({"format": "promptpres-auto-review-v1", "tier": "AUTO_REVIEWED", "clip_id": clip,
+                            "manual_version": MANUAL, "annotation_id": f"{clip}-{layer}-r", "reviewer_id": "A1",
+                            "reviewed_at": "2026-12-03T00:00:00Z", "source_annotation_id": draft["annotation_id"],
+                            "original_draft": draft, "label_source": "model_proposed", "verified": True,
+                            "layer": layer, "review_action": "accepted", "start_s": 0, "end_s": end,
+                            "final_label": label, "final_flags": [], "ambiguous": False})
+    save_records(tmp_path / "auto_drafts.jsonl", drafts)
+    save_records(tmp_path / "auto_reviews.jsonl", reviews)
+    clips, _, summary = load_d071(
+        tmp_path / "main.csv", [], tmp_path, cfg, register_path=tmp_path / "register.csv",
+        reviews=[tmp_path / "review.jsonl", tmp_path / "auto_reviews.jsonl"], mapping={"N01": "P02"},
+        sc02_manifest=tmp_path / "supplement.csv", auto_drafts=[tmp_path / "auto_drafts.jsonl"])
+    assert [c.label_source for c in clips] == ["AUTO_REVIEWED", "CUE_REVIEWED", "AUTO_REVIEWED"]
+    assert summary["auto_label_review"]["actions"] == {"accepted": 4}
+    with pytest.raises(ValueError, match="frozen auto-label drafts"):
+        load_d071(tmp_path / "main.csv", [], tmp_path, cfg, register_path=tmp_path / "register.csv",
+                  reviews=[tmp_path / "review.jsonl", tmp_path / "auto_reviews.jsonl"], mapping={"N01": "P02"},
+                  sc02_manifest=tmp_path / "supplement.csv")
+
+
+def test_sc02_gold_keeps_its_own_manual_version(tmp_path, field):
+    cfg, _, _ = field
+    gold = [json.loads(line) for line in (tmp_path / "gold.jsonl").read_text().splitlines()]
+    save_records(tmp_path / "gold.jsonl", [r | {"manual_version": "ANNOTATION_MANUAL_N1_N2_V1.0"}
+                                           if r["blind_id"] == "ZZ01-03" else r for r in gold])
+    with pytest.raises(ValueError):
+        load(tmp_path, cfg)
+    assert load(tmp_path, cfg | {"sc02_manual_version": "ANNOTATION_MANUAL_N1_N2_V1.0"})[2].label_source == "GOLD_MANUAL"
+
+
 @pytest.mark.parametrize("change", [{"verified": False}, {"manual_version": "old"}, {"start_s": 2.5},
                                     {"original_draft": {}}, {"final_flags": ["holding_notes"]}])
 def test_unverified_or_mismatched_cue_rejected(tmp_path, field, change):

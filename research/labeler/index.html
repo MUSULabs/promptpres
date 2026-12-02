@@ -160,10 +160,11 @@
 </main>
 <dialog id="cueReview" class="panel" aria-labelledby="cueTitle">
   <div class="row bar">
-    <h2 id="cueTitle">ตรวจแก้ป้ายจากคำสั่ง</h2>
+    <h2 id="cueTitle">ตรวจแก้ป้ายร่าง</h2>
     <button id="cueClose" type="button">ปิด</button>
   </div>
-  <p>เปิดวิดีโอและไฟล์ป้ายร่าง JSONL จาก intake เลือกผลตามภาพหรือเสียงที่เกิดจริง</p>
+  <p>เปิดวิดีโอกับไฟล์ป้ายร่าง JSONL ได้ 2 แบบ คือป้ายจากคำสั่งของ intake หรือป้ายจากตัวเสนอป้าย (D-076)
+    แล้วเลือกผลตามภาพหรือเสียงที่เกิดจริง ช่วงที่มี ⚑ ต้องเปิดดูและตัดสินทีละช่วง</p>
   <div class="row">
     <label class="cueFile">วิดีโอ <input id="cueMedia" type="file" accept=".mp4,.webm"></label>
     <label class="cueFile">ป้ายร่าง <input id="cueDrafts" type="file" accept=".jsonl"></label>
@@ -176,6 +177,7 @@
       <label>ผู้ตรวจ <select id="cueReviewer"><option value="">เลือก</option><option>A1</option><option>A2</option><option>A3</option></select></label>
       <label>ช่วงที่จะตรวจ <select id="cueEntry"></select></label>
       <button id="cueSeek" type="button">ไปที่ช่วงเดิม</button>
+      <button id="cueNextCheck" type="button" hidden>ไปช่วง ⚑ ถัดไปที่ยังไม่ตรวจ</button>
     </div>
     <p id="cueOriginal" class="muted"></p>
     <fieldset>
@@ -192,19 +194,22 @@
         <button id="cueSetEnd" type="button">ใช้เวลาปัจจุบันเป็นจุดจบ</button>
       </div>
       <label id="cueHoldingLabel" hidden><input id="cueHolding" type="checkbox"> ถือโน้ต</label>
+      <label id="cueAmbiguousLabel" hidden><input id="cueAmbiguous" type="checkbox"> ตัดสินไม่ได้ (กำกวม ช่วงนี้จะไม่ใช้ฝึก)</label>
       <label id="cueReasonLabel">เหตุผลการเปลี่ยน <input id="cueReason" type="text" maxlength="250"></label>
       <div class="row">
         <button class="primary" id="cueApply" type="button">บันทึกผลช่วงนี้</button>
         <button id="cueRemove" type="button" hidden>ลบช่วงที่เพิ่ม</button>
       </div>
     </fieldset>
+    <p id="cueWatched" class="muted" hidden></p>
+    <button id="cueAcceptWatched" type="button" hidden>ยืนยันทุกช่วงที่ไม่มี ⚑ และดูวิดีโอครบแล้ว</button>
     <button class="primary" id="cueExport" type="button" disabled>ดาวน์โหลดผลตรวจ JSONL</button>
   </div>
 </dialog>
 <script>
 "use strict";
 const FORMAT = "promptpres-keylog-v1";
-const MANUAL_VERSION = "ANNOTATION_MANUAL_N1_N2_V1.0";
+const MANUAL_VERSION = "ANNOTATION_MANUAL_N1_N2_V1.1";
 const HAND = "N1_function", LOOK = "N2_direction";
 const PRACTICE_ID = "PR00-01", PRACTICE_FILE = "PRACTICE-01.mp4";
 const PILOT_SIZE = 15;
@@ -914,7 +919,18 @@ function crc32(bytes) {
   const actionNames = { accepted: "ยืนยันตามป้ายเดิม", modified: "แก้ผลตรวจ", rejected: "ตัดป้ายเดิมออก",
     added: "เพิ่มช่วงที่พบ" };
   const newEntry = "new";
-  let clip = "", rows = [], objectUrl = "", exported = true;
+  // Two kinds of drafts (D-071 scenario cues, D-076 frozen auto-labeller); each has its own review format.
+  const KINDS = {
+    cue: { draft: "promptpres-cue-draft-v1", tier: "DRAFT_CUE", source: "cue_derived", review: "promptpres-cue-review-v1",
+           reviewed: "CUE_REVIEWED", suffix: "cue", clip: /^N\d{2}_T[1-3]_\d{2}$/,
+           clipHelp: "ชื่อวิดีโอต้องเป็นรหัสเทกจาก intake เช่น N91_T1_01.mp4" },
+    auto: { draft: "promptpres-auto-draft-v1", tier: "DRAFT_AUTO", source: "model_proposed", review: "promptpres-auto-review-v1",
+            reviewed: "AUTO_REVIEWED", suffix: "auto", clip: /^(?:N\d{2}_T0_\d{2}|[A-Z]{2}\d{2}-\d{2})$/,
+            clipHelp: "ชื่อวิดีโอต้องเป็นเทก T0 จาก intake เช่น N01_T0_01.mp4 หรือคลิป SC02 เช่น SV01-01.mp4" },
+  };
+  const WATCHED = 0.9;  // share of a proposed span that must have been played before it can be accepted
+  const checkNames = { low_confidence: "ความมั่นใจต่ำ", rare_class: "คลาสที่พบน้อย" };
+  let clip = "", rows = [], objectUrl = "", exported = true, kind = "cue";
 
   const status = text => { el("Status").textContent = text; };
   function options(select, choices, selected) {
@@ -922,25 +938,54 @@ function crc32(bytes) {
     if (selected !== undefined) select.value = selected;
   }
 
+  function draftKind(row) {
+    return Object.keys(KINDS).find(name => row?.format === KINDS[name].draft);
+  }
+
   function validDraft(row) {
-    return row?.format === "promptpres-cue-draft-v1" && row.tier === "DRAFT_CUE" &&
-      row.label_source === "cue_derived" && row.verified === false &&
+    const spec = KINDS[draftKind(row)];
+    const auto = spec === KINDS.auto;
+    return Boolean(spec) && row.tier === spec.tier &&
+      row.label_source === spec.source && row.verified === false &&
       typeof row.annotation_id === "string" && row.annotation_id.length > 0 &&
       Object.hasOwn(labels, row.layer) && labels[row.layer].includes(row.draft_label) &&
       Number.isFinite(row.start_s) && Number.isFinite(row.end_s) && row.start_s >= 0 && row.end_s > row.start_s &&
-      ["span", "contains"].includes(row.scope);
+      (auto ? row.scope === "span" && row.layer !== "S3_voice" && typeof row.check === "boolean"
+        : ["span", "contains"].includes(row.scope));
+  }
+
+  // Fraction of [start, end) that the reviewer has actually played in this dialog.
+  function watched(start, end) {
+    let seen = 0;
+    for (let i = 0; i < player.played.length; i++) {
+      seen += Math.max(0, Math.min(end, player.played.end(i)) - Math.max(start, player.played.start(i)));
+    }
+    return seen / (end - start);
+  }
+
+  function pendingCalm() {
+    return rows.filter(row => row.draft && !row.result && !row.draft.check &&
+      watched(row.draft.start_s, row.draft.end_s) >= WATCHED);
   }
 
   function updateExport() {
     const count = rows.filter(row => row.result).length;
     el("Reviewer").disabled = count > 0;
     el("Export").disabled = !rows.length || count !== rows.length || !el("Reviewer").value;
-    status("คลิป " + clip + " · มีผลตรวจ " + count + "/" + rows.length + " ช่วง");
+    let text = "คลิป " + clip + " · มีผลตรวจ " + count + "/" + rows.length + " ช่วง";
+    if (kind === "auto") {
+      const open = rows.filter(row => row.draft?.check && !row.result).length;
+      text += " · ช่วง ⚑ ที่ยังไม่ตรวจ " + open;
+      el("AcceptWatched").disabled = !pendingCalm().length;
+    }
+    status(text);
   }
 
   function rebuildEntries(selected) {
     const choices = rows.map(({ draft, result }, i) => [String(i),
-      (result ? "✓ " : "") + (i + 1) + ". " + (draft?.draft_label ?? result.final_label)]);
+      (result ? "✓ " : "") + (draft?.check ? "⚑ " : "") + (i + 1) + ". " +
+      (draft ? (kind === "auto" ? (draft.layer === HAND ? "มือ " : "มอง ") : "") + draft.draft_label +
+        " " + draft.start_s + "–" + draft.end_s : result.final_label)]);
     choices.push([newEntry, "เพิ่มช่วงใหม่"]);
     options(el("Entry"), choices, selected);
     showEntry();
@@ -972,14 +1017,21 @@ function crc32(bytes) {
     el("Start").value = start;
     el("End").value = end;
     el("Holding").checked = holdsNotes(result?.final_flags ?? draft?.flags);
+    el("Ambiguous").checked = result?.ambiguous === true;
     el("Reason").value = result?.reason ?? "";
     loadLabels(result?.final_label ?? draft?.draft_label);
     el("Seek").disabled = !draft;
     el("Remove").hidden = !row || Boolean(draft);
-    el("Original").textContent = draft
-      ? "คำสั่งเดิม " + draft.draft_label + " · " + draft.start_s + "–" + draft.end_s + " วินาที" +
-        (draft.scope === "contains" ? " · ระบุจุดเริ่มและจบของเหตุการณ์ที่ได้ยินจริง" : "")
-      : "เพิ่มพฤติกรรมที่พบในวิดีโอและยังไม่มีช่วงในป้ายร่าง";
+    if (!draft) {
+      el("Original").textContent = "เพิ่มพฤติกรรมที่พบในวิดีโอและยังไม่มีช่วงในป้ายร่าง";
+    } else if (kind === "auto") {
+      el("Original").textContent = "ตัวเสนอป้าย: " + draft.draft_label + " · " + draft.start_s + "–" + draft.end_s +
+        " วินาที · ความมั่นใจ " + draft.confidence +
+        (draft.check ? " · ⚑ ต้องตรวจ (" + (checkNames[draft.check_reason] ?? draft.check_reason) + ")" : "");
+    } else {
+      el("Original").textContent = "คำสั่งเดิม " + draft.draft_label + " · " + draft.start_s + "–" + draft.end_s + " วินาที" +
+        (draft.scope === "contains" ? " · ระบุจุดเริ่มและจบของเหตุการณ์ที่ได้ยินจริง" : "");
+    }
     updateFields();
   }
 
@@ -991,6 +1043,18 @@ function crc32(bytes) {
     el("Holding").disabled = !editable;
     if (action === "accepted") el("Holding").checked = holdsNotes(selectedRow()?.draft?.flags);
     el("ReasonLabel").hidden = action === "accepted";
+    el("AmbiguousLabel").hidden = kind !== "auto" || action === "rejected";
+    if (action === "rejected") el("Ambiguous").checked = false;
+  }
+
+  function nextCheck() {
+    const start = el("Entry").value === newEntry ? -1 : Number(el("Entry").value);
+    const order = rows.map((row, i) => i).filter(i => rows[i].draft?.check && !rows[i].result);
+    const next = order.find(i => i > start) ?? order[0];
+    if (next === undefined) return status("ตรวจช่วง ⚑ ครบแล้ว ดูช่วงที่เหลือแล้วกดยืนยันทุกช่วงที่ดูครบ");
+    el("Entry").value = String(next);
+    showEntry();
+    player.currentTime = rows[next].draft.start_s;
   }
 
   document.getElementById("openCueReview").onclick = () => {
@@ -1004,18 +1068,20 @@ function crc32(bytes) {
     if (!media || !file) return status("เลือกทั้งวิดีโอและไฟล์ JSONL");
     if (!exported && !confirm("มีผลตรวจที่ยังไม่ได้ดาวน์โหลด ให้เปิดไฟล์ใหม่และทิ้งผลตรวจเดิมหรือไม่")) return;
     const id = media.name.replace(/\.(mp4|webm)$/i, "");
-    if (!/^N\d{2}_T[1-3]_\d{2}$/.test(id)) return status("ชื่อวิดีโอต้องเป็นรหัสเทกจาก intake เช่น N91_T1_01.mp4");
     el("Load").disabled = true;
     try {
       const text = (await file.text()).replace(/^\uFEFF/, "");
-      const drafts = text.split(/\r?\n/).filter(line => line.trim()).map(line => JSON.parse(line))
-        .filter(row => row?.clip_id === id);
-      if (!drafts.length || !drafts.every(validDraft) ||
+      const all = text.split(/\r?\n/).filter(line => line.trim()).map(line => JSON.parse(line));
+      const fileKind = draftKind(all[0]) ?? "cue";
+      if (!KINDS[fileKind].clip.test(id)) throw Error(KINDS[fileKind].clipHelp);
+      const drafts = all.filter(row => row?.clip_id === id);
+      if (!drafts.length || !drafts.every(validDraft) || !drafts.every(row => draftKind(row) === fileKind) ||
           new Set(drafts.map(row => row.annotation_id)).size !== drafts.length) {
         throw Error("ไม่มีป้ายร่างที่ถูกต้องสำหรับคลิปนี้ หรือมีรหัสช่วงซ้ำ");
       }
       if (objectUrl) URL.revokeObjectURL(objectUrl);
       clip = id;
+      kind = fileKind;
       rows = drafts.map(draft => ({ draft, result: null }));
       exported = true;
       el("Work").hidden = true;
@@ -1033,10 +1099,19 @@ function crc32(bytes) {
     if (!Number.isFinite(player.duration) || player.duration <= 0) {
       return status("อ่านความยาววิดีโอไม่ได้ ให้เปิด MP4 ที่แปลงด้วย intake");
     }
-    options(el("Layer"), [[HAND, "มือ N1"], [LOOK, "การมอง N2"], ["S3_voice", "เสียง S3"]]);
+    if (kind === "auto" && Math.abs(Math.max(...rows.map(row => row.draft.end_s)) - player.duration) > 0.5) {
+      el("Work").hidden = true;
+      return status("ความยาววิดีโอไม่ตรงกับป้ายร่าง ให้เปิดวิดีโอของคลิปเดียวกัน");
+    }
+    const layers = [[HAND, "มือ N1"], [LOOK, "การมอง N2"]];
+    options(el("Layer"), kind === "auto" ? layers : [...layers, ["S3_voice", "เสียง S3"]]);
+    el("NextCheck").hidden = el("AcceptWatched").hidden = el("Watched").hidden = kind !== "auto";
+    el("Watched").textContent = "ยืนยันช่วงที่ไม่มี ⚑ ได้เมื่อเล่นวิดีโอช่วงนั้นแล้วอย่างน้อย 90% ส่วนช่วง ⚑ " +
+      "ต้องเลือกและบันทึกทีละช่วง ถ้าตัดสินไม่ได้ให้ติ๊กกำกวม";
     el("Work").hidden = false;
     rebuildEntries("0");
   };
+  player.ontimeupdate = () => { if (kind === "auto" && !el("Work").hidden) updateExport(); };
   player.onerror = () => {
     el("Work").hidden = true;
     status("เล่นวิดีโอไม่ได้ ให้ตรวจไฟล์หรือใช้ MP4 จาก intake");
@@ -1050,6 +1125,17 @@ function crc32(bytes) {
     updateFields();
   };
   el("Seek").onclick = () => { player.currentTime = selectedRow().draft.start_s; };
+  el("NextCheck").onclick = nextCheck;
+  el("AcceptWatched").onclick = () => {
+    if (!el("Reviewer").value) return status("เลือกผู้ตรวจก่อนบันทึกผล");
+    const calm = pendingCalm();
+    for (const row of calm) {
+      row.result = { layer: row.draft.layer, review_action: "accepted", reason: "", start_s: row.draft.start_s,
+        end_s: row.draft.end_s, final_label: row.draft.draft_label, final_flags: [], ambiguous: false };
+    }
+    if (calm.length) exported = false;
+    rebuildEntries(el("Entry").value);
+  };
   for (const edge of ["Start", "End"]) {
     el("Set" + edge).onclick = () => { el(edge).value = Math.floor(player.currentTime * 1000) / 1000; };
   }
@@ -1074,6 +1160,10 @@ function crc32(bytes) {
         end === draft.end_s && finalLabel === draft.draft_label && holding === draftHolding) {
       return status("ผลตรวจยังตรงกับคำสั่งเดิม ให้เลือกยืนยันตามป้ายเดิม");
     }
+    if (kind === "auto" && draft && !rejected && watched(draft.start_s, draft.end_s) < WATCHED) {
+      return status("เล่นวิดีโอช่วงนี้ให้ครบก่อนบันทึกผล (เล่นแล้ว " +
+        Math.round(watched(draft.start_s, draft.end_s) * 100) + "%)");
+    }
     if (!rejected && layer !== "S3_voice" && rows.some(other => {
       const result = other.result;
       return other !== row && result?.layer === layer && result.final_label !== null &&
@@ -1082,6 +1172,7 @@ function crc32(bytes) {
     const result = { layer, review_action: action, reason: kept ? "" : reason,
       start_s: rejected ? null : start, end_s: rejected ? null : end, final_label: rejected ? null : finalLabel,
       final_flags: holding ? ["holding_notes"] : [] };
+    if (kind === "auto") result.ambiguous = !rejected && el("Ambiguous").checked;
     if (row) row.result = result;
     else rows.push({ draft: null, result });
     exported = false;
@@ -1097,14 +1188,15 @@ function crc32(bytes) {
   };
   el("Export").onclick = () => {
     const reviewer = el("Reviewer").value, at = new Date().toISOString();
+    const spec = KINDS[kind];
     const records = rows.map(({ draft, result }, i) => ({
-      format: "promptpres-cue-review-v1", tier: "CUE_REVIEWED", clip_id: clip, manual_version: MANUAL_VERSION,
-      annotation_id: clip + "_" + reviewer + "_cue" + (i + 1), reviewer_id: reviewer, reviewed_at: at,
+      format: spec.review, tier: spec.reviewed, clip_id: clip, manual_version: MANUAL_VERSION,
+      annotation_id: clip + "_" + reviewer + "_" + spec.suffix + (i + 1), reviewer_id: reviewer, reviewed_at: at,
       source_annotation_id: draft?.annotation_id ?? null, original_draft: draft,
-      label_source: draft ? "cue_derived" : "manual", verified: true, ...result,
+      label_source: draft ? spec.source : "manual", verified: true, ...result,
     }));
     download(new Blob([records.map(record => JSON.stringify(record)).join("\n") + "\n"],
-      { type: "application/x-ndjson" }), clip + "_" + reviewer + "_cue_reviewed.jsonl");
+      { type: "application/x-ndjson" }), clip + "_" + reviewer + "_" + spec.suffix + "_reviewed.jsonl");
     exported = true;
     status("ดาวน์โหลดผลตรวจแล้ว · " + records.length + " ช่วง");
   };

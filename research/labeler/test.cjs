@@ -183,6 +183,75 @@ async function checkCueReview(browser) {
   }
 }
 
+async function checkAutoReview(browser) {
+  const clip = "SV99-01";
+  const videoPath = path.join(root, clip + ".mp4"), draftPath = path.join(root, "synthetic_auto.jsonl");
+  fs.copyFileSync(path.join(kit, "practice", "PRACTICE-01.mp4"), videoPath);
+  const base = { format: "promptpres-auto-draft-v1", clip_id: clip, scope: "span", flags: [], tier: "DRAFT_AUTO",
+    label_source: "model_proposed", verified: false, proposer_version: "test", proposer_sha256: "0".repeat(64) };
+  const drafts = [
+    { ...base, annotation_id: clip + "-a1001", layer: "N1_function", start_s: 0, end_s: 4, draft_label: "GESTURE",
+      confidence: 0.95, check: false, check_reason: null },
+    { ...base, annotation_id: clip + "-a1002", layer: "N1_function", start_s: 4, end_s: 8,
+      draft_label: "ADAPTOR_MANIPULATION", confidence: 0.6, check: true, check_reason: "rare_class" },
+    { ...base, annotation_id: clip + "-a2001", layer: "N2_direction", start_s: 0, end_s: 8, draft_label: "CAMERA_REGION",
+      confidence: 0.9, check: false, check_reason: null },
+  ];
+  fs.writeFileSync(draftPath, drafts.map(row => JSON.stringify(row)).join("\n"));
+  const context = await browser.newContext({ offline: true, acceptDownloads: true, viewport: { width: 390, height: 844 } });
+  const errors = [];
+  try {
+    const page = await context.newPage();
+    page.on("pageerror", error => errors.push(error.message));
+    await page.goto(pageUrl);
+    await page.locator("#openCueReview").click();
+    await page.locator("#cueMedia").setInputFiles(path.join(kit, "practice", "PRACTICE-01.mp4"));
+    await page.locator("#cueDrafts").setInputFiles(draftPath);
+    await page.locator("#cueLoad").click();
+    await expect(page.locator("#cueStatus")).toContainText("SV01-01.mp4");
+    await page.locator("#cueMedia").setInputFiles(videoPath);
+    await page.locator("#cueLoad").click();
+    await expect(page.locator("#cueWork")).toBeVisible();
+    await expect(page.locator('#cueLayer option[value="S3_voice"]')).toHaveCount(0);
+    await page.locator("#cueReviewer").selectOption("A1");
+    await expect(page.locator("#cueAcceptWatched")).toBeDisabled();
+    await page.locator("#cueApply").click();
+    await expect(page.locator("#cueStatus")).toContainText("เล่นวิดีโอช่วงนี้ให้ครบ");
+    await page.locator("#cueVideo").evaluate(player => {
+      player.muted = true;
+      player.playbackRate = 4;
+      return player.play();
+    });
+    await page.waitForFunction(() => document.querySelector("#cueVideo").ended, null, { timeout: 15000 });
+    await page.locator("#cueAcceptWatched").click();
+    await expect(page.locator("#cueStatus")).toContainText("ช่วง ⚑ ที่ยังไม่ตรวจ 1");
+    await expect(page.locator("#cueExport")).toBeDisabled();
+    await page.locator("#cueNextCheck").click();
+    await expect(page.locator("#cueEntry")).toHaveValue("1");
+    await expect(page.locator("#cueOriginal")).toContainText("คลาสที่พบน้อย");
+    await page.locator("#cueAction").selectOption("modified");
+    await page.locator("#cueLabel").selectOption("REST_OR_HOLD");
+    await page.locator("#cueAmbiguous").check();
+    await page.locator("#cueReason").fill("มือแตะกันเบา ๆ ไม่แน่ใจว่าเป็นการจับ");
+    await page.locator("#cueApply").click();
+    const result = await saveDownload(page, () => page.locator("#cueExport").click(), clip + "_A1_auto_reviewed.jsonl");
+    const rows = fs.readFileSync(result, "utf8").trim().split("\n").map(line => JSON.parse(line));
+    assert.deepEqual(rows.map(row => row.review_action), ["accepted", "modified", "accepted"]);
+    assert.deepEqual(rows.map(row => row.ambiguous), [false, true, false]);
+    assert.ok(rows.every(row => row.format === "promptpres-auto-review-v1" && row.tier === "AUTO_REVIEWED" &&
+      row.label_source === "model_proposed" && row.verified === true));
+    const verify = "import json, sys; from research.model.d071 import _review_spans; "
+      + "rows = [json.loads(l) for l in open(sys.argv[1], encoding='utf-8')]; "
+      + "drafts = [json.loads(l) for l in open(sys.argv[2], encoding='utf-8')]; "
+      + "spans = _review_spans(rows, drafts, sys.argv[3], 8.0, rows[0]['manual_version'], kind='auto'); "
+      + "assert [s['ambiguous'] for s in spans['N1_function']] == [False, True], spans";
+    execFileSync("python", ["-B", "-c", verify, result, draftPath, clip], { cwd: repo, stdio: "inherit" });
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+}
+
 const PYTHON_VERIFIER = `
 import json
 from pathlib import Path
@@ -374,7 +443,8 @@ async function run() {
     await storageFailure.close();
     await checkSupplementalBatch(browser);
     await checkCueReview(browser);
-    console.log("Offline labeller passed: pilot compatibility, supplemental kit naming, and cue review with provenance.");
+    await checkAutoReview(browser);
+    console.log("Offline labeller passed: pilot compatibility, supplemental kit naming, cue review with provenance, and auto-label review.");
   } finally {
     await browser.close();
   }

@@ -34,6 +34,17 @@ their baselines and measure S1/S2 against human observations. Confirm the update
 the advisor before running the main study. The final manual,
 eligible clips and model settings are locked by the owner before real evaluation. See [field inputs](model/README.md).
 
+### Labels under D-076 (3 December)
+
+The manual is locked as `ANNOTATION_MANUAL_N1_N2_V1.1`. Visual truth for the field set comes from three routes:
+T1/T2 = human-reviewed scenario cues (`CUE_REVIEWED`); T0 = the owner's complete review of a frozen local proposer's
+drafts (`AUTO_REVIEWED`, `LABEL_PROVENANCE_V1.md`); SC02 supplement = the 15 pilot clips as three-annotator
+consensus under V1.0 (`config: sc02_manual_version`) or, once reviewed, `AUTO_REVIEWED` for all 60 SC02 clips. The
+runner accepts all of them and records each clip's tier. Because reviewed labels may lean towards the proposals, the
+report adds (a) the blind-audit agreement of reviewed T0 labels with A2/A3 independent labels on every fifth speaker
+and (b) the primary metrics recomputed on those audit speakers with the A2/A3 consensus as truth. Both are reported
+next to the primary result, and the thesis names `AUTO_REVIEWED` as a limitation.
+
 ## 0. D-069 changes (v1.2, owner-approved 23 Nov 2026; historical SC02 experiment)
 
 Reason: N1/N2 results must reach the thesis draft by 31 Dec 2026, and labelling time is the bottleneck.

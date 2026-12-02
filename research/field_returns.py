@@ -87,6 +87,22 @@ def cue_records(packet, state, job, text):
     return rows
 
 
+def auto_drafts_path(packet, state):
+    return packet / "drafts" / f"{state['speaker_id']}_auto_draft.jsonl"
+
+
+def auto_records(packet, state, job, text):
+    rows = [json.loads(line) for line in text.splitlines() if line.strip()]
+    if any(row.get("clip_id") != job["source"] or row.get("reviewer_id") != job["reviewer"] for row in rows):
+        raise ValueError("รหัสเทกหรือรหัสผู้ตรวจต่างจากงานที่แจก")
+    path = auto_drafts_path(packet, state)
+    if not path.exists():
+        raise ValueError("ยังไม่มีป้ายร่างจากตัวเสนอป้ายของผู้พูดคนนี้")
+    _review_spans(rows, validate_labels.load_records([path]), job["source"], job["duration"], job["manual_version"],
+                  kind="auto")
+    return rows
+
+
 def accepted_receipt(packet, job, state, name, data):
     path = packet.parent / "returns" / f"{name}.receipt.json"
     digest = hashlib.sha256(data).hexdigest()
@@ -102,6 +118,8 @@ def accepted_receipt(packet, job, state, name, data):
         records = visual_records(job, text, manifest)
     elif job["kind"] == "audio":
         records = audio_records(job, text)
+    elif job["kind"] == "auto":
+        records = auto_records(packet, state, job, text)
     else:
         records = cue_records(packet, state, job, text)
     path.parent.mkdir(exist_ok=True)
@@ -186,9 +204,11 @@ def rebuild_outputs(packet):
         if job["kind"] == "visual" and job["slot"][0] == "T0":
             natural[job["source"]].append((job, receipt["records"]))
     adjudication = []
+    reviewed_by_owner = {job["source"] for job in jobs if job["kind"] == "auto"}
     if state["split"] == "main":
         for source, submissions in natural.items():
-            if len(submissions) == 2:
+            # D-076: an audit pair is compared with the owner's reviewed labels, not adjudicated.
+            if len(submissions) == 2 and source not in reviewed_by_owner:
                 (first, a), (second, b) = submissions
                 reviewers = [first["reviewer"], second["reviewer"]]
                 adjudication.append({"blind_id": first["blind"], "video": str(packet / clips[source]["mp4_path"]),
@@ -197,8 +217,12 @@ def rebuild_outputs(packet):
     with TemporaryDirectory(dir=output) as temp:
         staging = Path(temp)
         for name, recs in (("independent.jsonl", records["visual"]), ("visual_audit.jsonl", records["visual_audit"]),
-                           ("cue_reviewed.jsonl", records["cue"]), ("cue_reviewed_audio.jsonl", records["cue_audio"])):
+                           ("cue_reviewed.jsonl", records["cue"]), ("cue_reviewed_audio.jsonl", records["cue_audio"]),
+                           ("auto_reviewed.jsonl", records["auto"])):
             (staging / name).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in recs), encoding="utf-8")
+        drafts = auto_drafts_path(packet, state)
+        (staging / "auto_drafts.jsonl").write_text(drafts.read_text(encoding="utf-8") if drafts.exists() else "",
+                                                   encoding="utf-8")
         workflow.write_csv(staging / "gt_events.csv", EVENT_FIELDS, records["audio"])
         workflow.write_csv(staging / "gt_events_audit.csv", EVENT_FIELDS, records["audio_audit"])
         workflow.write_csv(staging / "manifest_PRIVATE.csv", workflow.MANIFEST_FIELDS, workflow.manifest_rows(active_jobs, clips))
