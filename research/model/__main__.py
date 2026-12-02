@@ -13,6 +13,7 @@ from research.agreement_report import LAYERS
 from research.features.provenance import params_hash, sha256_file
 
 from .compare import compare_layers, markdown
+from .d071 import load_d071
 from .experiment import run_layer
 from .report import class_coverage, layer_report
 from .speakers import load_speaker_map, merge_speakers
@@ -24,8 +25,9 @@ CONFIG = Path(__file__).with_name("experiment-v1.yaml")
 
 def run(config: dict, clips: list, *, synthetic: bool) -> tuple[dict, list[dict], pd.DataFrame]:
     report, folds, predictions = {}, [], []
+    primary = [c for c in clips if c.collection == "D071"]
     for layer in LAYERS:
-        coverage = class_coverage(clips, layer, config)
+        coverage = class_coverage(primary or clips, layer, config)
         short = [name for name, row in coverage.items() if row["speakers"] < config["min_speakers_per_class"]]
         if short:
             report[layer] = {"status": "descriptive_only", "coverage": coverage, "low_coverage_classes": short}
@@ -43,6 +45,11 @@ def main(argv=None) -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--smoke", action="store_true", help="invented data only")
     mode.add_argument("--manifest", type=Path, help="private manifest for GOLD items")
+    mode.add_argument("--d071-manifest", type=Path, help="private selected N01–N15 visual takes")
+    parser.add_argument("--register", type=Path, help="field intake register.csv alongside drafts/")
+    parser.add_argument("--cue-reviews", nargs="+", type=Path, default=[], help="human-reviewed scripted visual JSONLs")
+    parser.add_argument("--sc02-manifest", type=Path, help="selected rows of the screened supplement")
+    parser.add_argument("--sc02-features", type=Path, help="supplement feature directory if stored separately")
     parser.add_argument("--labels", nargs="+", type=Path, help="private independent and consensus JSONL records")
     parser.add_argument("--features", type=Path, help="private directory of extractor v2 Parquets and metadata")
     parser.add_argument("--config", type=Path, default=CONFIG, help="private locked YAML for GOLD runs")
@@ -53,6 +60,12 @@ def main(argv=None) -> int:
         parser.error("GOLD needs --manifest, --labels and --features")
     if args.smoke and (args.labels or args.features):
         parser.error("--smoke uses invented data only")
+    if args.d071_manifest and not (args.register and args.speaker_map):
+        parser.error("--d071-manifest needs --register and --speaker-map")
+    if not args.d071_manifest and (args.register or args.cue_reviews or args.sc02_manifest or args.sc02_features):
+        parser.error("field input options require --d071-manifest")
+    if args.sc02_features and not args.sc02_manifest:
+        parser.error("--sc02-features requires --sc02-manifest")
     if args.out.exists():
         parser.error("--out must be a new directory")
     config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
@@ -64,17 +77,32 @@ def main(argv=None) -> int:
                            "synthetic_speaker_shift": 0.6, "synthetic_rule_noise": 0.3}
         clips = examples(config)
         inputs = {"feature_set_sha256": "synthetic"}
+    elif args.d071_manifest:
+        mapping = load_speaker_map(args.speaker_map)
+        clips, feature_hash, cue_summary = load_d071(
+            args.d071_manifest, args.labels, args.features, config, register_path=args.register,
+            reviews=args.cue_reviews, mapping=mapping, sc02_manifest=args.sc02_manifest, sc02_features=args.sc02_features)
+        inputs = {"feature_set_sha256": feature_hash, "manifest_sha256": sha256_file(args.d071_manifest),
+                  "visual_cue_review": cue_summary,
+                  "register_sha256": sha256_file(args.register), "speaker_map_sha256": sha256_file(args.speaker_map),
+                  "label_files_sha256": [sha256_file(p) for p in args.labels],
+                  "cue_reviews_sha256": [sha256_file(p) for p in args.cue_reviews]}
+        if args.sc02_manifest:
+            inputs["sc02_manifest_sha256"] = sha256_file(args.sc02_manifest)
     else:
+        if str(config.get("protocol_version", "")).startswith("D071"):
+            parser.error("use --d071-manifest with a D071 config")
         clips, feature_hash = load_gold(args.manifest, args.labels, args.features, config)
         inputs = {"feature_set_sha256": feature_hash, "manifest_sha256": sha256_file(args.manifest),
                   "label_files_sha256": [sha256_file(path) for path in args.labels]}
-    if args.speaker_map:
+    if args.speaker_map and not args.d071_manifest:
         mapping = load_speaker_map(args.speaker_map)
         clips = merge_speakers(clips, mapping)
         inputs["speaker_map"] = {"sha256": sha256_file(args.speaker_map), "merged_ids": len(mapping)}
     result, folds, predictions = run(config, clips, synthetic=args.smoke)
     comparison = compare_layers(result, predictions, folds, config)
-    report = {"dataset": "synthetic" if args.smoke else "gold", "protocol": config["protocol_version"],
+    dataset = "synthetic" if args.smoke else ("d071" if args.d071_manifest else "gold")
+    report = {"dataset": dataset, "protocol": config["protocol_version"],
               "manual": config["manual_version"], "config_sha256": params_hash(config),
               "versions": {name: version(name) for name in ("scikit-learn", "lightgbm", "numpy", "pandas")},
               "inputs": inputs, "layers": result}

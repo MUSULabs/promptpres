@@ -4,6 +4,46 @@ D-069 preparation for the experiment in [the protocol](../EXPERIMENT_PROTOCOL_V1
 
 ## Models compared (D-071)
 
+### Field data after the manual is locked
+
+The custodian keeps a private CSV of the selected main visual takes with columns
+`blind_id,source_clip_id,participant_id,is_team_member,source_offset_s,source_end_s,masked_media_duration_s`.
+Use one masked ID per clip (for example `ZZ01-01` in a test). Obtain IDs, offsets and durations from the actual
+media and register. Include the T0 per person and chosen T1/T2 takes. T3 goes through the audio experiment.
+For scripted clips use the full registered MP4 and its extractor features. The runner checks its SHA-256.
+The optional SC02 CSV uses the same columns from the screened set, with the corresponding feature directory.
+
+Copy `experiment-v1.yaml` into private storage. After the team meeting, record the locked D071 protocol identifier
+in `protocol_version` (starting with `D071`), the manual identifier actually used in the exports, the actual primary
+speaker count, and the agreed grids and gates. Issue the matching version of the labeller to annotators.
+For every new N code put its confirmed person key in `id_map.csv`, including a self-map for a genuinely new person.
+Pass independent records from the two assigned annotators plus their consensus for T0 and selected SC02;
+keep independent audit labels for prompted clips separately. For T1/T2 pass one complete versioned cue-review JSONL
+per selected clip. The original intake exports must remain in `drafts/` beside `register.csv`.
+
+```text
+python -m research.model --d071-manifest <main-visual.csv> --register <register.csv> --speaker-map <id_map.csv> --labels <independent-and-consensus.jsonl> --cue-reviews <review1.jsonl> <review2.jsonl> --features <main-features> --sc02-manifest <selected-sc02.csv> --sc02-features <sc02-features> --config <private-locked.yaml> --out <new-private-output>
+```
+
+Primary scores use held-out new recordings. SC02 supplements training in each fold after all aliases of the
+held-out person are removed. Missing reviewed time is excluded per layer. Predictions record the collection and
+label source. A practice or pilot take, a team member, a raw draft or an unconfirmed N identity cannot enter
+the main experiment. The existing `--manifest` path remains available to reproduce the original SC02 protocol.
+
+For S1/S2, the custodian can use the existing measurement evaluator separately from training. Record the
+human observations before opening system results. For S1 count spoken syllables without filler sounds,
+measure speaking time in seconds excluding pauses and filler sounds, and divide the count by that time.
+Use these private CSV headings for full-clip measurements, leaving unmeasured cells blank:
+
+```csv
+clip_id,rater,S1.syllables,S1.articulation_time_s,S1.syllables_per_s,S2.long_pauses,S2.max_pause_s,S3.fillers
+```
+
+Use the clip ID from the local results directory and run
+`python -m eval.measurement_eval --values <human.csv> --runs <local-runs> --out <private-output>`.
+Count S3 lexical tics and acoustic fillers according to the web rubric when comparing the existing S3 count;
+the separate audio-model experiment scores human-timed filled pauses.
+
 | Task | Baselines (not candidates) | Learned candidates |
 |---|---|---|
 | N1 function | `majority`, `heuristic` (rule of protocol §7) | `logistic`, `random_forest`, `svm` (RBF), `lightgbm`; ablation `lightgbm_position` (hand position only) |
@@ -76,7 +116,7 @@ The target is filled pauses only (เอ่อ, อ่า, อืม, เอิ�
 Real run (all files private, outside git):
 
 ```powershell
-python -m research.s3 --manifest <private-s3-clips.csv> --events <private-gt_events.csv> --speaker-map <private-speaker-map.csv> --config <private-locked-s3.yaml> --out data/research/s3-v1
+python -m research.s3 --manifest <private-s3-clips.csv> --events <private-gt_events.csv> --speaker-map <private-speaker-map.csv> --register <field-register.csv> --config <private-locked-s3.yaml> --out data/research/s3-v1
 ```
 
-The manifest format is in `research/s3/data.py` (clip ID, speaker ID, `take` natural or scripted, the worker's `audio.wav`, `transcript.json` and optional `vad.json`). Human events use the [`gt_events.csv` template](../../eval/templates/gt_events.csv); every clip needs at least one S3 row (empty times = checked, no filler). Team (G09) clips are refused.
+The manifest format is in `research/s3/data.py` (clip ID, speaker ID, `take`, the worker's `audio.wav`, `transcript.json` and optional `vad.json`). For the D-071 reading scenario, copy `speech_mode` from the register into the manifest's `take` column. The report gives separate baseline-reading, cued-reading and combined-reading results. Legacy data uses `natural` or `scripted`. Human events use the [`gt_events.csv` template](../../eval/templates/gt_events.csv). Every clip needs at least one S3 row (empty times = checked, zero fillers). Team (G09) clips are refused.

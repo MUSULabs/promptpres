@@ -205,6 +205,8 @@ def _outer_fold(tables: dict[float, pd.DataFrame], speaker: str, layer: str,
     width = max(candidates, key=lambda value: (candidates[value][0], -value))
     table = tables[width]
     test = table[table["speaker"] == speaker]
+    if (table["collection"] == "D071").any():
+        test = test[test["collection"] == "D071"]
     data = train[width]
     rows, fits = [], []
     for name in variants:
@@ -214,7 +216,7 @@ def _outer_fold(tables: dict[float, pd.DataFrame], speaker: str, layer: str,
         confidence, threshold = probability.max(axis=1), None
         if name not in BASELINES:
             confidence, threshold = _selective(data, oof, probability, classes, cfg)
-        columns = ["clip", "speaker", "natural", "start_s", "end_s", "label", "state"]
+        columns = ["clip", "speaker", "natural", "speech_mode", "start_s", "end_s", "label", "state", "label_source", "collection"]
         result = test[columns].assign(layer=layer, model=name, prediction=labels_from(probability, classes),
                                       confidence=confidence, abstained=confidence < threshold if threshold is not None else False)
         rows.append(result)
@@ -230,7 +232,8 @@ def _outer_fold(tables: dict[float, pd.DataFrame], speaker: str, layer: str,
 def run_layer(clips, layer: str, cfg: dict) -> tuple[pd.DataFrame, list[dict]]:
     classes = label_classes(layer, cfg)
     tables = {width: build_windows(clips, layer, width, cfg) for width in cfg["window_s"]}
-    speakers = sorted({clip.speaker for clip in clips})
+    primary = [clip for clip in clips if clip.collection == "D071"]
+    speakers = sorted({clip.speaker for clip in primary or clips if clip.spans.get(layer)})
     rows, fits = [], []
     for speaker in speakers:
         fold_rows, fold_fits = _outer_fold(tables, speaker, layer, classes, cfg)

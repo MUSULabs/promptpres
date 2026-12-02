@@ -41,6 +41,7 @@ from zipfile import ZipFile
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_ROOT = REPO.parents[1] / "Data" / "Research_Private" / "D071"
 SESSION_FORMAT = "promptpres-collector-session-v1"
+READING_SCENARIO = "D071-scenario-v2"
 DRAFT_FORMAT = "promptpres-cue-draft-v1"
 SPEAKER = re.compile(r"^N[0-9]{2}$")
 SPLITS = {"main", "pilot", "practice"}
@@ -56,7 +57,13 @@ REGISTER_COLUMNS = [
     "intake_at", "speaker_id", "clip_id", "take", "rep", "nn", "split", "team_member", "consent_paper_signed",
     "scenario_version", "tool_version", "time_scale", "recorded_at", "duration_s", "width", "height", "fps",
     "audio_hz", "webm_sha256", "mp4_sha256", "mp4_path", "zip_name", "draft_records",
+    "speech_mode", "topic_id", "reading_version",
 ]
+
+def speech_mode(scenario: str, take: str) -> str:
+    if scenario == READING_SCENARIO:
+        return "read_baseline" if take == "T0" else "read_cued"
+    return "natural" if take == "T0" else "scripted"
 
 
 def sha256(data: bytes) -> str:
@@ -144,7 +151,7 @@ def read_archive(path: Path, allow_test: bool) -> dict:
         for clip, take in takes.items():
             if sha256(archive.read(f"video/{clip}.webm")) != take.get("sha256"):
                 raise ValueError(f"{path.name}: video/{clip}.webm does not match its sha256 in session.json")
-    return {"path": path, "session": session, "takes": takes, "steps": steps}
+    return {"path": path, "session": session, "takes": takes, "steps": steps, "markers": markers}
 
 
 # ---------------------------------------------------------------- conversion
@@ -209,6 +216,22 @@ def read_register(path: Path) -> dict[str, dict]:
 def append_register(path: Path, rows: list[dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     new = not path.exists()
+    if not new:
+        with path.open(encoding="utf-8", newline="") as source:
+            reader = csv.DictReader(source)
+            if reader.fieldnames == REGISTER_COLUMNS[:-3]:
+                rows = [
+                    row | {"speech_mode": speech_mode(row["scenario_version"], row["take"])} for row in reader
+                ] + rows
+                new = True
+        if new:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="", dir=path.parent,
+                                             delete=False) as upgraded:
+                writer = csv.DictWriter(upgraded, fieldnames=REGISTER_COLUMNS)
+                writer.writeheader()
+                writer.writerows(rows)
+            Path(upgraded.name).replace(path)
+            return
     with open(path, "a", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=REGISTER_COLUMNS)
         if new:
@@ -265,6 +288,8 @@ def register_row(session: dict, take: dict, info: dict, mp4: Path, root: Path, z
         "recorded_at": take.get("started_at"), "duration_s": info["duration_s"], "width": info["width"],
         "height": info["height"], "fps": info["fps"], "audio_hz": info["audio_hz"],
         "mp4_path": mp4.relative_to(root).as_posix(), "zip_name": zip_name, "draft_records": n,
+        "speech_mode": speech_mode(session.get("scenario_version"), take["take"]),
+        "topic_id": session.get("topic_id"), "reading_version": session.get("reading_version"),
     }
 
 

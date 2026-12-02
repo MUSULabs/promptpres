@@ -1,0 +1,220 @@
+"""Offline Windows console for D-071 capture intake, quality decisions and label returns."""
+from __future__ import annotations
+
+import os
+import subprocess
+import webbrowser
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from zipfile import BadZipFile
+
+from filelock import Timeout
+
+from promptpres_shared.json_files import read_json
+from research import field_handoff, field_returns
+from research import field_workflow as workflow
+
+
+def run_console(args):
+    from tkinter import StringVar, Tk, filedialog, messagebox, simpledialog, ttk
+
+    root = Tk()
+    root.title("D-071 · รับไฟล์และตรวจคุณภาพ")
+    root.geometry("1030x700")
+    root.minsize(810, 540)
+    packet, release = None, None
+    executor = ThreadPoolExecutor(max_workers=1)
+    pending = None
+    body = ttk.Frame(root, padding=16)
+    body.pack(fill="both", expand=True)
+    status = StringVar(value="เลือก ZIP จากเครื่องอัด หรือเปิดงานที่นำเข้าไว้แล้ว")
+    ttk.Label(body, textvariable=status, wraplength=900).pack(fill="x", pady=(0, 12))
+    toolbar = ttk.Frame(body)
+    toolbar.pack(fill="x", pady=(0, 10))
+    actions = []
+
+    def button(parent, title, action):
+        control = ttk.Button(parent, text=title, command=action)
+        control.pack(side="left", padx=(0, 5))
+        actions.append(control)
+        return control
+
+    def show_folder(path):
+        if os.name == "nt":
+            os.startfile(path)
+        else:
+            webbrowser.open(path.resolve().as_uri())
+
+    def run(task, done, text):
+        nonlocal pending
+        if pending:
+            return
+        status.set(text)
+        for control in actions:
+            control.state(["disabled"])
+        pending = executor.submit(task)
+
+        def poll():
+            nonlocal pending
+            if not pending.done():
+                root.after(125, poll)
+                return
+            try:
+                result = pending.result()
+            except (ValueError, OSError, RuntimeError, KeyError, TypeError, Timeout, BadZipFile,
+                    subprocess.CalledProcessError) as error:
+                status.set(str(error))
+                messagebox.showerror("ดำเนินการไม่สำเร็จ", str(error))
+            else:
+                done(result)
+            finally:
+                pending = None
+                set_controls()
+
+        root.after(125, poll)
+
+    def load(path):
+        with workflow.lock(path):
+            field_handoff.repair_feature_paths(path, read_json(path / "status.json")["clips"])
+            kit = workflow.refresh(path, args.ffmpeg)
+            jobs = field_returns.rebuild_outputs(path)
+            return path, kit, workflow.clip_states(path), jobs
+
+    def set_controls():
+        for control in actions:
+            control.state(["!disabled"])
+        if packet is None:
+            for control in packet_actions:
+                control.state(["disabled"])
+        if release is None:
+            kits.state(["disabled"])
+
+    def render(result):
+        nonlocal packet, release
+        packet, release, clips, jobs = result
+        state = read_json(packet / "status.json")
+        current = read_json(packet.parent / "current.json")
+        session = f"{state['speaker_id']} · ZIP {packet.name[:8]}"
+        if current["sha256"] != packet.name:
+            session += " · ประวัติรุ่นก่อน"
+        if state["status"] == "demo":
+            session += " · ข้อมูลจำลอง"
+        if state["missing_slots"]:
+            session += " · ขาด " + ", ".join(state["missing_slots"])
+        done = sum(job["status"] == "received" for job in jobs)
+        status.set(f"{session} · รับผลแล้ว {done}/{len(jobs)} งาน")
+        for view in (quality, work):
+            view.delete(*view.get_children())
+        qc_name = {"ready": "พร้อมแจก", "review": "รอตรวจ", "retake": "ต้องอัดใหม่"}
+        job_name = {"received": "รับแล้ว", "waiting": "รอส่ง", "qc": "รอตรวจคุณภาพ"}
+        for row in clips:
+            note = row["decision"].get("reason") or (row["findings"][0]["message"] if row["findings"] else "")
+            quality.insert("", "end", iid=row["clip_id"], values=(row["clip_id"], qc_name[row["qc_status"]], note))
+        for job in jobs:
+            work.insert("", "end", values=(job["reviewer"], job["role"], job["file"], job_name[job["status"]]))
+
+    def import_archive():
+        file = filedialog.askopenfilename(title="เลือก ZIP จากเครื่องอัด", filetypes=[("ZIP", "*.zip")])
+        if file:
+            run(lambda: load(field_handoff.build(Path(file), args.private_root, args)), render,
+                "กำลังตรวจภาพ เสียง และเวลาใน ZIP")
+
+    def open_saved():
+        file = filedialog.askopenfilename(title="เลือก current.json หรือ status.json ของงาน",
+                                          initialdir=args.private_root, filetypes=[("สถานะงาน", "*.json")])
+        if not file:
+            return
+        path = Path(file).resolve()
+        private = args.private_root.resolve()
+        if not path.is_relative_to(private) or path.name not in {"current.json", "status.json"}:
+            return messagebox.showerror("เปิดงานไม่ได้", "เลือกสถานะจากโฟลเดอร์ข้อมูล D-071")
+        if path.name == "current.json":
+            try:
+                path = path.parent / read_json(path)["sha256"] / "status.json"
+            except (ValueError, OSError, KeyError, TypeError):
+                return messagebox.showerror("เปิดงานไม่ได้", "อ่านสถานะ ZIP ล่าสุดไม่ได้")
+        if not path.is_file() or not (path.parent / "qc.json").is_file() or not path.resolve().is_relative_to(private):
+            return messagebox.showerror("เปิดงานไม่ได้", "ไม่พบข้อมูลของ ZIP ที่เลือก")
+        run(lambda: load(path.parent), render, "กำลังเปิดงานที่บันทึกไว้")
+
+    def decide(action):
+        selected = quality.selection()
+        if not selected:
+            return messagebox.showinfo("ตรวจคุณภาพ", "เลือกเทกจากตารางก่อน")
+        title = "ยืนยันว่าเปิดดูแล้วและใช้เทกนี้" if action == "use" else "ขออัดเทกนี้ใหม่"
+        reason = simpledialog.askstring(title, "ระบุเหตุผล", parent=root)
+        if reason and reason.strip():
+            def task():
+                workflow.decide(packet, selected[0], action, reason, args.ffmpeg)
+                return load(packet)
+
+            run(task, render, "กำลังบันทึกผลตรวจ")
+
+    def import_returns():
+        files = filedialog.askopenfilenames(title="เลือกผลติดป้ายที่ส่งกลับ",
+                                            filetypes=[("ผลติดป้าย", ("*.zip", "*.json", "*.jsonl", "*.csv"))])
+        if not files:
+            return
+
+        def done(result):
+            entries, view = result
+            render(view)
+            kept = sum(e["status"] == "accepted" for e in entries)
+            duplicates = sum(e["status"] == "duplicate" for e in entries)
+            errors = [f"{e['file']} · {e['message']}" for e in entries if e["status"] == "rejected"]
+            summary = f"รับเพิ่ม {kept} · รับไว้แล้ว {duplicates} · มีข้อผิดพลาด {len(errors)}"
+            status.set(status.get() + " · " + summary)
+            if errors:
+                messagebox.showwarning(summary, "\n".join(errors[:15]))
+
+        def task():
+            entries = field_returns.receive(packet, [Path(file) for file in files])
+            return entries, load(packet)
+
+        run(task, done, "กำลังตรวจไฟล์ที่ส่งกลับ")
+
+    def table(parent, columns):
+        frame = ttk.Frame(parent)
+        frame.pack(fill="both", expand=True, padx=4, pady=4)
+        view = ttk.Treeview(frame, columns=[c[0] for c in columns], show="headings", selectmode="browse")
+        for key, title, width in columns:
+            view.heading(key, text=title)
+            view.column(key, width=width, minwidth=75)
+        scrollbar = ttk.Scrollbar(frame, command=view.yview)
+        view.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side="right", fill="y")
+        view.pack(fill="both", expand=True)
+        return view
+
+    button(toolbar, "นำเข้า ZIP จากเครื่องอัด", import_archive)
+    button(toolbar, "เปิดงานที่บันทึกไว้", open_saved)
+    report = button(toolbar, "เปิดรายงานและจุดตรวจ",
+                    lambda: webbrowser.open((packet / "ตรวจคุณภาพ.html").resolve().as_uri()))
+    kits = button(toolbar, "เปิดชุดที่พร้อมแจก", lambda: show_folder(release))
+    notebook = ttk.Notebook(body)
+    notebook.pack(fill="both", expand=True)
+    qa_panel, labels_panel = ttk.Frame(notebook), ttk.Frame(notebook)
+    notebook.add(qa_panel, text="ตรวจคุณภาพ")
+    notebook.add(labels_panel, text="งานติดป้าย")
+    qa_actions, label_actions = ttk.Frame(qa_panel, padding=4), ttk.Frame(labels_panel, padding=4)
+    qa_actions.pack(fill="x")
+    label_actions.pack(fill="x")
+    use = button(qa_actions, "ใช้เทกที่เลือก", lambda: decide("use"))
+    retake = button(qa_actions, "ขออัดใหม่", lambda: decide("retake"))
+    receive = button(label_actions, "เลือกไฟล์ผลติดป้าย", import_returns)
+    results = button(label_actions, "เปิดโฟลเดอร์ผลที่รับ", lambda: show_folder(packet / "workflow" / "results"))
+    quality = table(qa_panel, [("clip", "เทก", 165), ("state", "สถานะ", 170), ("note", "จุดตรวจ / เหตุผล", 550)])
+    work = table(labels_panel, [("who", "ผู้รับงาน", 85), ("role", "งาน", 185), ("file", "ไฟล์ที่ต้องส่ง", 415),
+                                ("state", "สถานะ", 120)])
+    packet_actions = (report, kits, use, retake, receive, results)
+    set_controls()
+
+    def close():
+        if pending:
+            return messagebox.showinfo("กำลังทำงาน", "รอให้การอ่านหรือบันทึกไฟล์เสร็จก่อนปิด")
+        executor.shutdown()
+        root.destroy()
+
+    root.protocol("WM_DELETE_WINDOW", close)
+    root.mainloop()
+    return 0

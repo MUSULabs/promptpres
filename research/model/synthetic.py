@@ -47,5 +47,5 @@ def examples(config: dict) -> list[Clip]:
                               "final_label": labels[state], "ambiguous": False}
                              for i, state in enumerate(order)] for layer, labels in LAYERS.items()}
             clips.append(Clip(f"synthetic-{speaker}-{int(natural)}", f"speaker-{speaker}", natural,
-                              offset, duration, pd.DataFrame(values), spans))
+                              offset, duration, pd.DataFrame(values), spans, "synthetic", "synthetic"))
     return clips

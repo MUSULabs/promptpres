@@ -20,7 +20,7 @@ def class_coverage(clips, layer: str, config: dict) -> dict:
     mapping = config["label_map"][layer]
     coverage = {name: {"speakers": set(), "seconds": 0.0} for name in label_classes(layer, config)}
     for clip in clips:
-        for span in clip.spans[layer]:
+        for span in clip.spans.get(layer, []):
             if not span["ambiguous"]:
                 name = mapping.get(span["final_label"], span["final_label"])
                 coverage[name]["speakers"].add(clip.speaker)
@@ -94,7 +94,8 @@ def clip_intervals(rows: pd.DataFrame, clip, layer: str, cfg: dict) -> tuple[lis
     # Score only time within the footprint of evaluated windows, including their first/last edges.
     first, last = float(rows["start_s"].iloc[0]), float(rows["end_s"].iloc[-1])
     edges = [first, *((centres[:-1] + centres[1:]) / 2), last]
-    cells = zip(edges, edges[1:], rows["prediction"])
+    prediction = rows["prediction"].mask(rows["state"] == "unreviewed") if "state" in rows else rows["prediction"]
+    cells = zip(edges, edges[1:], prediction)
     mapping = cfg["label_map"][layer]
     truth, pred = [], []
     for start, end, prediction in cells:
@@ -221,8 +222,14 @@ def layer_report(predictions: pd.DataFrame, clips: list, layer: str, cfg: dict, 
 
 def cohorts(predictions: pd.DataFrame) -> list[tuple[str, pd.DataFrame]]:
     """Pooled, natural (S01 / free takes) and scripted (SC02 S02-S12 / on-screen prompt takes), never merged."""
-    return [("all", predictions), ("natural", predictions[predictions["natural"]]),
-            ("scripted", predictions[~predictions["natural"]])]
+    groups = [("all", predictions), ("natural", predictions[predictions["natural"]]),
+              ("scripted", predictions[~predictions["natural"]])]
+    if "speech_mode" in predictions and predictions["speech_mode"].str.startswith("read_").any():
+        mode = predictions["speech_mode"]
+        groups.extend([("read_baseline", predictions[mode == "read_baseline"]),
+                       ("read_cued", predictions[mode == "read_cued"]),
+                       ("reading", predictions[mode.str.startswith("read_")])])
+    return groups
 
 
 def _eye_deltas(results: dict, eligible: pd.DataFrame, subset: str, classes: list[str], cfg: dict) -> None:

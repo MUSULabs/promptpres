@@ -13,7 +13,25 @@ advisor_approval: approved 2026-11-22 (project title unchanged)
 
 Tags used below: **[SRC]** supported by a verified source (vault `SOURCE_TABLE.md`) · **[DES]** project design decision · **[PILOT]** value pending the annotation pilot · **[EXPERT]** value pending expert review.
 
-## 0. D-069 changes (v1.2, owner-approved 23 Nov 2026; these override the sections below where they differ)
+## Field experiment under D-071 (27 November)
+
+The target is 15 new standing speakers. The owner selected seven reading takes for capture scenario v2
+on 29 November. T0 is a baseline reading. T1 and T2 elicit hand and visual-direction behaviour, and T3 elicits
+speech behaviours while the participant reads. Each cued take is repeated. The SC02 pilot calibrates the
+manual. Selected SC02 material supplements the field experiment. The former 90-item SC02 allocation is historical.
+Track main, pilot and practice separately. Preserve independent labels, consensus and human-reviewed cues as
+separate sources. Approximately 20% of prompted takes receive an independent audit. Report actual recruitment,
+speaker coverage per class, cue edits and reliability before adjudication.
+
+The field runner reserves new recordings for primary evaluation and may use screened SC02 in training. At both
+levels of cross-validation, group every recording of one person under the same private key. The person held out
+is absent from fitting and selection, including any earlier SC02 recording. Report baseline reading, cued reading,
+and all reading for scenario v2. Natural rehearsal is the T0 condition of scenario v1. Compare N1/N2/S3 against
+their baselines and measure S1/S2 against human observations. Confirm the updated protocol and consent wording with
+the advisor before running the main study. The final manual,
+eligible clips and model settings are locked by the owner before real evaluation. See [field inputs](model/README.md).
+
+## 0. D-069 changes (v1.2, owner-approved 23 Nov 2026; historical SC02 experiment)
 
 Reason: N1/N2 results must reach the thesis draft by 31 Dec 2026, and labelling time is the bottleneck.
 

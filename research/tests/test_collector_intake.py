@@ -3,11 +3,13 @@ import hashlib
 import json
 import shutil
 import subprocess
+from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
 
 from research import collector_intake as ci
+from research import practice_check as practice
 
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="ffmpeg not installed")
 STEP_COLUMNS = ["clip_id", "speaker_id", "take", "rep", "step_index", "kind", "block", "code", "layer", "variant",
@@ -39,17 +41,19 @@ def webm(tmp_path_factory):
     return path.read_bytes()
 
 
-def make_zip(tmp_path, webm, *, consent=True, time_scale=1, tamper=False, extra=None):
+def make_zip(tmp_path, webm, *, consent=True, time_scale=1, tamper=False, extra=None, split="pilot", camera_history=None):
     clips = ["N01_T0_01", "N01_T1_01"]
     digest = hashlib.sha256(webm).hexdigest()
     session = {
         "format": ci.SESSION_FORMAT, "speaker_id": "N01", "team_member": False, "consent_paper_signed": consent,
-        "split": "pilot", "scenario_version": "D071-scenario-v1", "tool_version": "test", "time_scale": time_scale,
+        "split": split, "scenario_version": "D071-scenario-v1", "tool_version": "test", "time_scale": time_scale,
         "clips": clips,
         "takes": [{"clip_id": c, "take": c.split("_")[1], "rep": 1, "nn": 1, "status": "accepted",
                    "sha256": "0" * 64 if tamper else digest, "started_at": "2026-11-30T09:00:00Z"} for c in clips]
                  + [{"clip_id": "N01_T1_02", "status": "rejected", "reason": "audio"}],
     }
+    if camera_history:
+        session.update(camera=camera_history[-1], camera_history=camera_history)
     rows = [step("N01_T0_01", "T0", 1, "transition", "TRANSITION", "", 0.0, 0.3),
             step("N01_T0_01", "T0", 1, "cue", "NATURAL", "", 0.3, 3.5),
             step("N01_T1_01", "T1", 1, "transition", "TRANSITION", "", 0.0, 1.0),
@@ -141,3 +145,98 @@ def test_steps_out_of_order_are_refused():
     rows = ci.read_csv(steps_csv([step("N01_T1_01", "T1", 1, "cue", "NOTES", "N1_function", 0.0, 1.0)]))
     with pytest.raises(ValueError, match="not in layer"):
         ci.check_steps(rows, ["N01_T1_01"])
+
+
+def test_practice_reference_includes_missing_and_boundary_values():
+    rows = {row[0]: row[-1] for row in practice.quality_rows({
+        "face_pct": 90, "eyes_pct": 69.9, "wrists_pct": 80,
+        "loudness_lufs": float("nan"), "clipped_pct": 0.1, "snr_db": 19.9,
+    })}
+    assert [rows[name] for name, *_ in practice.CHECKS] == [
+        practice.PASS, practice.LOW, practice.PASS, practice.UNKNOWN, practice.PASS, practice.LOW,
+    ]
+
+
+def test_practice_requires_its_own_split_and_an_unused_private_output(tmp_path):
+    archive = make_zip(tmp_path, b"test")
+    output = tmp_path / "unused"
+    with pytest.raises(ValueError, match="split=practice"):
+        practice.check_practice(archive, output)
+    assert not output.exists()
+    with pytest.raises(ValueError, match="already exists"):
+        practice.check_practice(archive, tmp_path)
+    with pytest.raises(ValueError, match="hardware-test"):
+        practice.check_practice(archive, ci.REPO / "not-a-private-output")
+
+
+def test_practice_requires_camera_timestamp_evidence():
+    snapshot = {"opened_at": "2026-11-30T09:05:00Z", "video": {"width": 640, "height": 360, "frameRate": 24}}
+    session = {"camera": snapshot, "camera_history": []}
+    assert "ไม่ระบุ" in practice.camera_lines(session, "invalid")[0]
+    assert "ไม่ระบุ" in practice.camera_lines(session, "2026-11-30T09:00:00Z")[0]
+    assert "640×360 · 24 fps" in practice.camera_lines(session, "2026-11-30T16:10:00+07:00")[0]
+
+
+def test_practice_keeps_audio_results_when_extractor_fails(tmp_path, monkeypatch):
+    def failed_extractor(args, **options):
+        assert args[1:3] == ["-m", "research.features.video"] and options["check"]
+        partial = tmp_path / "features" / "N99_T1_01.parquet"
+        partial.touch()
+        partial.with_suffix(".meta.json").touch()
+        raise subprocess.CalledProcessError(12, args, stderr="native error")
+
+    monkeypatch.setattr(practice.subprocess, "run", failed_extractor)
+    monkeypatch.setattr(practice, "measure_audio", lambda *_: {"loudness_lufs": -20.0})
+    row = {"mp4_path": "synthetic.mp4", "clip_id": "N99_T1_01", "duration_s": 4}
+    metrics, notes = practice.inspect_clip(tmp_path, row)
+    assert metrics == {"loudness_lufs": -20.0}
+    assert any("12: native error" in note for note in notes)
+    assert practice.quality_rows(metrics)[0][-1] == practice.UNKNOWN
+    assert not list((tmp_path / "features").iterdir())
+
+
+@needs_ffmpeg
+def test_practice_can_retry_at_same_output_after_failed_intake(tmp_path, webm, monkeypatch):
+    video_only = tmp_path / "silent.webm"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x64:d=1",
+                    "-c:v", "libvpx", str(video_only)], check=True)
+    archive = make_zip(tmp_path, video_only.read_bytes(), split="practice")
+    output = tmp_path / "practice"
+    with pytest.raises(SystemExit) as exc:
+        practice.main([str(archive), "--out", str(output)])
+    assert exc.value.code == 2
+    assert not output.exists() and not list(tmp_path.glob(".practice-*"))
+
+    archive = make_zip(tmp_path, webm, time_scale=0.5, split="practice")
+    monkeypatch.setattr(practice, "inspect_clip", lambda *_: ({}, []))
+    assert practice.check_practice(archive, output) == 1
+    assert (output / "practice_report.md").is_file()
+    assert not list(tmp_path.glob(".practice-*"))
+
+
+@needs_ffmpeg
+def test_practice_import_reports_real_extraction_on_synthetic_media(tmp_path, webm):
+    from research.features.provenance import missing_models
+    from research.features.video import MODELS_DIR
+
+    if missing_models(MODELS_DIR):
+        pytest.skip("extractor models are not installed")
+    history = [
+        {"opened_at": "2026-11-30T08:50:00Z", "video": {"width": 320, "height": 180, "frameRate": 24},
+         "audio": {"channelCount": 1}},
+        {"opened_at": "2026-11-30T09:10:00Z", "video": {"width": 1280, "height": 720, "frameRate": 60},
+         "audio": {"channelCount": 2}},
+    ]
+    archive = make_zip(tmp_path, webm, time_scale=0.5, split="practice", camera_history=history)
+    output = tmp_path / "practice"
+    assert practice.check_practice(archive, output, expected_version="practice-locked") == 1
+    report = (output / "practice_report.md").read_text(encoding="utf-8")
+    assert len(list((output / "features").glob("*.parquet"))) == 2
+    assert "DRAFT_CUE รวม: 3" in report
+    assert report.count("320×180 · 24 fps") == 2 and "60 fps" not in report
+    assert report.count("ค่าตั้งไมค์ตอนเริ่มเทก: 1 ช่อง") == 2
+    assert "30.0 fps หลังแปลง" in report and "แทร็กเสียง" in report
+    assert "ไม่ตรง (practice-locked)" in report
+    assert "| ข้อมือซ้าย |" in report and "| ข้อมือขวา |" in report
+    meta = json.loads((output / "features" / "N01_T1_01.meta.json").read_text(encoding="utf-8"))
+    assert Path(meta["source"]["path"]) == output / "media" / "N01" / "N01_T1_01.mp4"

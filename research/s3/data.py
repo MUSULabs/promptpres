@@ -5,7 +5,7 @@ Manifest CSV (paths relative to the manifest file):
     clip_id,speaker_id,take,wav,transcript,vad
     N01_T03,N01,natural,N01_T03/audio.wav,N01_T03/transcript.json,N01_T03/vad.json
 
-- take: natural or scripted (reported separately, never merged into one claim)
+- take: natural or scripted for legacy clips, read_baseline or read_cued for D-071 reading clips
 - wav: 16 kHz mono PCM16 (the worker's audio.wav); transcript: the worker's transcript.json ({"words": [...]});
   vad: the worker's vad.json ({"segments": [...]}), optional (without it the transcript+acoustic rule is skipped)
 - optional is_team_member: true rows are refused (G09 never enters a reported metric)
@@ -20,10 +20,11 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 from collections import defaultdict
 from pathlib import Path
 
-from research.model.speakers import speaker_key
+from research.model.speakers import field_speech_mode, field_take, speaker_key
 from worker.extract.fillers import normalise
 from worker.prep import load_wav
 
@@ -61,14 +62,14 @@ def read_events(path: Path, tokens: list[str]) -> tuple[dict[str, list[tuple[flo
 
 def _check_take(row: dict) -> bool:
     take = row.get("take", "").strip().lower()
-    if take not in {"natural", "scripted"}:
-        raise ValueError(f"take must be natural or scripted for {row.get('clip_id')}")
+    if take not in {"natural", "scripted", "read_baseline", "read_cued"}:
+        raise ValueError(f"Take must be natural or scripted for legacy clips, or read_baseline/read_cued for D-071 reading: {row.get('clip_id')}")
     if row.get("is_team_member", "").strip().lower() in TRUE or row.get("clip_id", "").startswith("G09_"):
         raise ValueError("Team footage cannot enter the S3 experiment")
     return take == "natural"
 
 
-def load_clips(manifest: Path, events_csv: Path, tokens: list[str], mapping: dict[str, str]) -> tuple[list[AudioClip], dict]:
+def load_clips(manifest: Path, events_csv: Path, tokens: list[str], mapping: dict[str, str], *, register=None) -> tuple[list[AudioClip], dict]:
     events, lexical = read_events(events_csv, tokens)
     clips, base = [], manifest.parent
     rows = _rows(manifest)
@@ -79,10 +80,16 @@ def load_clips(manifest: Path, events_csv: Path, tokens: list[str], mapping: dic
         if clip_id not in events:
             raise ValueError(f"No human S3 check for {clip_id}; add a row with empty times if it has no filler")
         natural = _check_take(row)
+        mode = row["take"].strip().lower()
+        is_field = bool(re.fullmatch(r"N\d{2}_T[0-3]_\d{2}", clip_id))
+        if is_field:
+            take = field_take(clip_id, row["speaker_id"].strip(), register or {}, mapping)
+            if mode != field_speech_mode((register or {})[clip_id], take):
+                raise ValueError(f"{clip_id}: take type differs from the field register")
         samples, rate = load_wav(base / row["wav"])
         words = json.loads((base / row["transcript"]).read_text(encoding="utf-8")).get("words") or []
         vad = row.get("vad", "").strip()
         segments = json.loads((base / vad).read_text(encoding="utf-8")).get("segments") if vad else None
         clips.append(AudioClip(clip_id, speaker_key(row["speaker_id"].strip(), mapping), natural, samples, rate,
-                               events[clip_id], words, segments))
+                               events[clip_id], words, segments, is_field, mode))
     return clips, {"lexical_events_left_out": sum(lexical.get(clip.key, 0) for clip in clips)}

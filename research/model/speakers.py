@@ -13,8 +13,11 @@ SHA-256 and how many IDs it merged, never its rows.
 from __future__ import annotations
 
 import csv
+import re
 from dataclasses import replace
 from pathlib import Path
+
+from research.collector_intake import speech_mode
 
 
 def load_speaker_map(path: Path) -> dict[str, str]:
@@ -36,6 +39,25 @@ def load_speaker_map(path: Path) -> dict[str, str]:
 
 def speaker_key(source_id: str, mapping: dict[str, str]) -> str:
     return mapping.get(source_id, source_id)
+
+
+def field_take(source: str, speaker: str, register: dict, mapping: dict) -> str:
+    field = register.get(source, {})
+    match = re.fullmatch(r"(N(?:0[1-9]|1[0-5]))_(T[0-3])_\d{2}", source)
+    if (not match or (speaker, field.get("take")) != match.groups() or field.get("speaker_id") != speaker
+            or field.get("split") != "main" or field.get("team_member", "").lower() != "false"
+            or field.get("consent_paper_signed", "").lower() != "true" or float(field["time_scale"]) != 1):
+        raise ValueError(f"{source}: expected a non-team, consented main take from the register")
+    if speaker not in mapping:
+        raise ValueError(f"{speaker}: confirm identity with a speaker-map entry (self if new)")
+    return field["take"]
+
+
+def field_speech_mode(row: dict, take: str) -> str:
+    expected = speech_mode(row.get("scenario_version"), take)
+    if row.get("speech_mode") not in {None, "", expected}:
+        raise ValueError("Speech mode disagrees with the registered D-071 scenario")
+    return expected
 
 
 def merge_speakers(clips: list, mapping: dict[str, str]) -> list:

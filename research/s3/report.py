@@ -7,11 +7,17 @@ import pandas as pd
 from .experiment import LEARNED, RULES
 
 BASELINE = "transcript_rule"
-COHORT_NAMES = {"natural": "natural takes", "scripted": "scripted takes", "all": "all takes"}
+COHORT_NAMES = {"natural": "natural takes", "scripted": "scripted takes", "all": "all takes",
+                "read_baseline": "baseline reading", "read_cued": "cued reading", "reading": "all reading takes"}
 
 
 def cohorts(rows: pd.DataFrame) -> list[tuple[str, pd.DataFrame]]:
-    return [("all", rows), ("natural", rows[rows["natural"]]), ("scripted", rows[~rows["natural"]])]
+    groups = [("all", rows), ("natural", rows[rows["natural"]]), ("scripted", rows[~rows["natural"]])]
+    if "speech_mode" in rows and rows["speech_mode"].str.startswith("read_").any():
+        mode = rows["speech_mode"]
+        groups.extend([("read_baseline", rows[mode == "read_baseline"]), ("read_cued", rows[mode == "read_cued"]),
+                       ("reading", rows[mode.str.startswith("read_")])])
+    return groups
 
 
 def _f1(counts: np.ndarray) -> np.ndarray:
@@ -160,7 +166,7 @@ def markdown(results: dict, decision: dict, cost: dict, info: dict, *, synthetic
               "| False alarms / min | Count error / clip | Count error / min | Human events | Predicted events |"),
               "|---|---|---|---|---|---|---|---|---|---|---|"]
     for model, item in results.items():
-        for name in ("natural", "scripted", "all"):
+        for name in ("natural", "scripted", "read_baseline", "read_cued", "reading", "all"):
             row = item.get(name, {})
             if row.get("clips"):
                 lines.append(f"| {model} | {name} | {_num(row['precision'])} | {_num(row['recall'])} | {_num(row['f1'])} "

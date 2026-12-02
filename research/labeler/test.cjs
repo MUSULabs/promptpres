@@ -63,6 +63,126 @@ async function finishClip(page) {
   await page.locator("#advance").click();
 }
 
+async function checkSupplementalBatch(browser) {
+  const folder = path.join(root, "A2_batch2");
+  const ids = Array.from({ length: 15 }, (_, i) => "SV01-" + String(i + 16).padStart(2, "0"));
+  fs.mkdirSync(path.join(folder, "clips"), { recursive: true });
+  fs.mkdirSync(path.join(folder, "practice"));
+  const sample = path.join(kit, "practice", "PRACTICE-01.mp4");
+  fs.copyFileSync(sample, path.join(folder, "practice", "PRACTICE-01.mp4"));
+  ids.forEach(id => fs.copyFileSync(sample, path.join(folder, "clips", id + ".mp4")));
+  fs.writeFileSync(path.join(folder, "A2_order_and_time.csv"),
+    "\uFEFFลำดับ,คลิป,หมายเหตุ\r\n" + ids.map((id, i) => (i + 1) + "," + id + ",").join("\r\n"));
+  const context = await browser.newContext({ offline: true, acceptDownloads: true });
+  try {
+    const page = await context.newPage();
+    await page.goto(pageUrl);
+    await page.locator("#folder").setInputFiles(folder);
+    for (const id of ids) {
+      await expect(page.locator("#clipName")).toContainText(id);
+      await expect(page.locator("#play")).toBeEnabled();
+      await finishClip(page);
+    }
+    const archive = await saveDownload(page, () => page.locator("#exportKit").click(), "A2_batch2_SC02_N1N2.zip");
+    const verifyNames = "import sys; from zipfile import ZipFile; "
+      + "assert ZipFile(sys.argv[1]).namelist() == [f'A2_{item}.json' for item in sys.argv[2:]]";
+    execFileSync("python", ["-B", "-c", verifyNames, archive, ...ids], { cwd: repo, stdio: "inherit" });
+  } finally {
+    await context.close();
+  }
+}
+
+async function checkCueReview(browser) {
+  const clip = "N99_T3_01";
+  const videoPath = path.join(root, clip + ".mp4"), draftPath = path.join(root, "synthetic_cues.jsonl");
+  fs.copyFileSync(path.join(kit, "practice", "PRACTICE-01.mp4"), videoPath);
+  const labels = [
+    ["SPEECH", 0.5, 2, "span"], ["FILLER", 2.5, 4, "contains"], ["CONFUSER", 4.5, 6, "contains"],
+  ].map(([draftLabel, start, end, scope], i) => ({
+    format: "promptpres-cue-draft-v1", annotation_id: clip + "-s30" + (i + 1), clip_id: clip,
+    layer: "S3_voice", start_s: start, end_s: end, draft_label: draftLabel, scope,
+    tier: "DRAFT_CUE", label_source: "cue_derived", verified: false, flags: [],
+  }));
+  labels.push(
+    { ...labels[0], annotation_id: clip + "-n1001", layer: "N1_function",
+      draft_label: "REST_OR_HOLD", flags: ["holding_notes"] },
+    { ...labels[0], annotation_id: clip + "-n1002", layer: "N1_function", start_s: 2, end_s: 3,
+      draft_label: "GESTURE", flags: ["holding_notes"] },
+  );
+  fs.writeFileSync(draftPath, labels.map(row => JSON.stringify(row)).join("\n"));
+  const context = await browser.newContext({ offline: true, acceptDownloads: true, viewport: { width: 390, height: 844 } });
+  const errors = [], requests = [];
+  context.on("request", request => { if (/^https?:/.test(request.url())) requests.push(request.url()); });
+  try {
+    const page = await context.newPage();
+    page.on("pageerror", error => errors.push(error.message));
+    await page.goto(pageUrl);
+    await page.locator("#openCueReview").click();
+    await page.locator("#cueMedia").setInputFiles(path.join(kit, "practice", "PRACTICE-01.mp4"));
+    await page.locator("#cueDrafts").setInputFiles(draftPath);
+    await page.locator("#cueLoad").click();
+    await expect(page.locator("#cueStatus")).toContainText("ชื่อวิดีโอต้องเป็นรหัสเทก");
+    await page.locator("#cueMedia").setInputFiles(videoPath);
+    await page.locator("#cueLoad").click();
+    await expect(page.locator("#cueWork")).toBeVisible();
+    await expect(page.locator("#cueExport")).toBeDisabled();
+    await page.locator("#cueReviewer").selectOption("A1");
+    await page.locator("#cueApply").click();
+    await page.locator("#cueEntry").selectOption("1");
+    await expect(page.locator('#cueAction option[value="accepted"]')).toHaveCount(0);
+    await page.locator("#cueReason").fill("ได้ยินเสียงเติมสั้นกว่าช่วงคำสั่ง");
+    await page.locator("#cueApply").click();
+    await expect(page.locator("#cueStatus")).toContainText("ระบุป้ายและเวลา");
+    await page.locator("#cueStart").fill("3");
+    await page.locator("#cueEnd").fill("3.2");
+    await page.locator("#cueApply").click();
+    await page.locator("#cueEntry").selectOption("2");
+    await page.locator("#cueAction").selectOption("rejected");
+    await page.locator("#cueReason").fill("ไม่พบพฤติกรรมที่ระบุ");
+    await page.locator("#cueApply").click();
+    await page.locator("#cueEntry").selectOption("3");
+    await expect(page.locator("#cueHolding")).toBeChecked();
+    await expect(page.locator("#cueHolding")).toBeDisabled();
+    await page.locator("#cueApply").click();
+    await page.locator("#cueEntry").selectOption("4");
+    await page.locator("#cueAction").selectOption("modified");
+    await page.locator("#cueReason").fill("มือว่างทั้งสองข้าง");
+    await page.locator("#cueApply").click();
+    await expect(page.locator("#cueStatus")).toContainText("ผลตรวจยังตรงกับคำสั่งเดิม");
+    await page.locator("#cueHolding").uncheck();
+    await page.locator("#cueApply").click();
+    await page.locator("#cueEntry").selectOption("new");
+    await page.locator("#cueLayer").selectOption("S3_voice");
+    await expect(page.locator("#cueHolding")).toBeHidden();
+    await page.locator("#cueLabel").selectOption("FILLER");
+    await page.locator("#cueStart").fill("6.5");
+    await page.locator("#cueEnd").fill("6.9");
+    await page.locator("#cueReason").fill("พบเสียงเติมเพิ่ม");
+    await page.locator("#cueApply").click();
+    const result = await saveDownload(page, () => page.locator("#cueExport").click(), clip + "_A1_cue_reviewed.jsonl");
+    const rows = fs.readFileSync(result, "utf8").trim().split("\n").map(line => JSON.parse(line));
+    assert.deepEqual(rows.map(row => row.review_action), ["accepted", "modified", "rejected", "accepted", "modified", "added"]);
+    assert.deepEqual(rows.slice(0, 5).map(row => row.original_draft), labels);
+    assert.deepEqual([rows[1].start_s, rows[1].end_s, rows[1].final_label], [3, 3.2, "FILLER"]);
+    assert.equal(rows[2].final_label, null);
+    assert.deepEqual(rows.map(row => row.final_flags), [[], [], [], ["holding_notes"], [], []]);
+    assert.deepEqual([rows[4].start_s, rows[4].end_s, rows[4].final_label], [2, 3, "GESTURE"]);
+    assert.equal(rows[5].label_source, "manual");
+    assert.ok(rows.every(row => row.tier === "CUE_REVIEWED" && row.reviewer_id === "A1" && row.verified));
+    const overflow = await page.locator("#cueReview").evaluate(node => {
+      const right = node.getBoundingClientRect().left + node.clientWidth;
+      return [...node.querySelectorAll("label, input, select, button")].filter(el => el.getBoundingClientRect().right > right)
+        .map(el => el.id || el.textContent.trim());
+    });
+    assert.deepEqual(overflow, []);
+    assert.equal(await page.locator("#cueReview").evaluate(node => node.scrollWidth > node.clientWidth), false);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(requests, []);
+  } finally {
+    await context.close();
+  }
+}
+
 const PYTHON_VERIFIER = `
 import json
 from pathlib import Path
@@ -252,7 +372,9 @@ async function run() {
     await finishClip(single);
     await saveDownload(single, () => single.locator("#export").click(), "A1_PR00-01.json");
     await storageFailure.close();
-    console.log("Offline labeller passed: practice, invalid kits, resume, review/undo, 15-file ZIP, converter/validator, and storage fallback.");
+    await checkSupplementalBatch(browser);
+    await checkCueReview(browser);
+    console.log("Offline labeller passed: pilot compatibility, supplemental kit naming, and cue review with provenance.");
   } finally {
     await browser.close();
   }

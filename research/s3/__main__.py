@@ -8,6 +8,7 @@ from pathlib import Path
 import yaml
 
 from promptpres_shared.json_files import atomic_json
+from research.collector_intake import read_register
 from research.features.provenance import params_hash, sha256_file
 from research.model.speakers import load_speaker_map
 
@@ -30,6 +31,7 @@ def main(argv=None) -> int:
     mode.add_argument("--manifest", type=Path, help="private clip manifest (see research/s3/data.py)")
     parser.add_argument("--events", type=Path, help="private human events CSV in the gt_events.csv format")
     parser.add_argument("--speaker-map", type=Path, help="private CSV source_id,speaker_key joining new and SC02 IDs")
+    parser.add_argument("--register", type=Path, help="collector register.csv for D071 main takes")
     parser.add_argument("--config", type=Path, default=CONFIG, help="private locked YAML for the real run")
     parser.add_argument("--out", required=True, type=Path, help="new private output directory")
     args = parser.parse_args(argv)
@@ -47,7 +49,10 @@ def main(argv=None) -> int:
         clips, extra = examples(config), {"lexical_events_left_out": 0}
     else:
         mapping = load_speaker_map(args.speaker_map) if args.speaker_map else {}
-        clips, extra = load_clips(args.manifest, args.events, spec["filler_tokens"], mapping)
+        register = read_register(args.register) if args.register else {}
+        clips, extra = load_clips(args.manifest, args.events, spec["filler_tokens"], mapping, register=register)
+        if args.register:
+            inputs["register_sha256"] = sha256_file(args.register)
         inputs |= {"manifest_sha256": sha256_file(args.manifest), "events_sha256": sha256_file(args.events)}
         if args.speaker_map:
             inputs["speaker_map"] = {"sha256": sha256_file(args.speaker_map), "merged_ids": len(mapping)}

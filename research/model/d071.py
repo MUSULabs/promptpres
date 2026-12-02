@@ -1,0 +1,147 @@
+"""Load the locked field cohort and screened SC02 supplement for the visual experiment."""
+from __future__ import annotations
+
+import math
+import re
+from collections import Counter, defaultdict
+from itertools import pairwise
+from pathlib import Path
+
+from research.agreement_report import LAYERS
+from research.collector_intake import LAYERS as CUE_LAYERS
+from research.collector_intake import read_register
+from research.validate_labels import EDGE_TOL_S, load_records
+
+from .speakers import field_speech_mode, field_take
+from .windows import (
+    Clip,
+    _validated_consensus,
+    gold_spans,
+    read_features,
+    read_manifest,
+)
+
+
+def _review_spans(reviews, drafts, clip_id, duration, manual):
+    expected = {d["annotation_id"]: d for d in drafts if d["clip_id"] == clip_id}
+    if not expected or not reviews or len({r.get("reviewer_id") for r in reviews}) != 1:
+        raise ValueError(f"{clip_id}: supply one complete human cue review")
+    used, annotations = set(), set()
+    spans = {layer: [] for layer in LAYERS}
+    for r in reviews:
+        aid, action, layer = r.get("annotation_id"), r.get("review_action"), r.get("layer")
+        if (r.get("format") != "promptpres-cue-review-v1" or r.get("tier") != "CUE_REVIEWED"
+                or r.get("verified") is not True or r.get("manual_version") != manual
+                or r.get("reviewer_id") not in {"A1", "A2", "A3"} or not aid or aid in annotations
+                or not r.get("reviewed_at") or layer not in CUE_LAYERS
+                or action not in {"accepted", "modified", "added", "rejected"}):
+            raise ValueError(f"{clip_id}: invalid or unversioned human cue review")
+        annotations.add(aid)
+        sid, original = r.get("source_annotation_id"), r.get("original_draft")
+        if action == "added":
+            if sid is not None or original is not None or r.get("label_source") != "manual":
+                raise ValueError(f"{clip_id}: added span has a cue source")
+        else:
+            if (sid not in expected or sid in used or original != expected[sid]
+                    or original["layer"] != layer or r.get("label_source") != "cue_derived"):
+                raise ValueError(f"{clip_id}: review does not match intake draft")
+            used.add(sid)
+        if action != "accepted" and not str(r.get("reason") or "").strip():
+            raise ValueError(f"{clip_id}: review action requires a reason")
+        start, end, label = r.get("start_s"), r.get("end_s"), r.get("final_label")
+        if action == "rejected":
+            if (start, end, label) != (None, None, None):
+                raise ValueError(f"{clip_id}: rejected cue carries a label")
+            continue
+        allowed = LAYERS[layer] if layer in LAYERS else CUE_LAYERS[layer][1]
+        if (label not in allowed or not all(type(t) in (int, float) and math.isfinite(t) for t in (start, end))
+                or not 0 <= start < end <= duration + 0.001):
+            raise ValueError(f"{clip_id}: invalid reviewed span")
+        if action == "accepted" and (original["scope"] != "span" or
+                (start, end, label) != (original["start_s"], original["end_s"], original["draft_label"])
+                or ("holding_notes" in r["final_flags"]) != ("holding_notes" in original["flags"])):
+            raise ValueError(f"{clip_id}: accepted cue changed or has no exact boundary")
+        if layer in spans:
+            spans[layer].append({"start_s": start, "end_s": end, "final_label": label, "ambiguous": False})
+    if used != set(expected):
+        raise ValueError(f"{clip_id}: unreviewed intake cues")
+    for items in spans.values():
+        items.sort(key=lambda s: s["start_s"])
+        if any(a["end_s"] > b["start_s"] for a, b in pairwise(items)):
+            raise ValueError(f"{clip_id}: overlapping reviewed spans")
+    return spans
+
+
+def load_d071(manifest_path: Path, labels, features: Path, config, *, register_path: Path,
+              reviews, mapping, sc02_manifest=None, sc02_features=None):
+    manual = config.get("manual_version")
+    if not manual or not str(config.get("protocol_version", "")).startswith("D071"):
+        raise ValueError("Use a D071 protocol and a locked manual version")
+    main = read_manifest(manifest_path)
+    supplement = read_manifest(sc02_manifest) if sc02_manifest else {}
+    if set(main) & set(supplement):
+        raise ValueError("Blind IDs must be unique across collections")
+    register = read_register(register_path)
+    by_clip = defaultdict(list)
+    for record in load_records(reviews):
+        by_clip[record.get("clip_id")].append(record)
+    cue_ids, baseline_speakers = set(), []
+    joined = {}
+    gold_manifest = {}
+    for blind, row in (main | supplement).items():
+        source, speaker = row["source_clip_id"], row["participant_id"]
+        if blind in main:
+            field = register.get(source, {})
+            take = field_take(source, speaker, register, mapping)
+            if take == "T3":
+                raise ValueError(f"{source}: use the S3 audio runner for T3")
+            mode = field_speech_mode(field, take)
+            if row["source_end_s"] > float(field["duration_s"]) + EDGE_TOL_S:
+                raise ValueError(f"{source}: manifest exceeds registered duration")
+            if take == "T0":
+                baseline_speakers.append(mapping[speaker])
+            else:
+                if row["source_offset_s"] != 0 or abs(row["source_end_s"] - float(field["duration_s"])) > EDGE_TOL_S:
+                    raise ValueError(f"{source}: cue review times require the full intake clip")
+                cue_ids.add(source)
+        else:
+            match = re.fullmatch(r"G(\d{2})_(P\d{2})_(S\d{2})_T\d+", source)
+            if not match or match[1] == "09" or match[2] != speaker:
+                raise ValueError(f"{source}: inconsistent screened SC02 clip")
+            mode = "natural" if match[3] == "S01" else "scripted"
+        if source not in cue_ids:
+            gold_manifest[blind] = row
+        joined[blind] = (row, mode)
+    cohort = {mapping[r["participant_id"]] for r in main.values()}
+    if len(cohort) != config["primary_speakers"] or Counter(baseline_speakers) != Counter({s: 1 for s in cohort}):
+        raise ValueError("Expected one primary T0 baseline take per confirmed person in the locked cohort")
+    if set(by_clip) != cue_ids:
+        raise ValueError("Selected scripted visual takes and cue review files do not match")
+    consensus, reviewers = _validated_consensus(labels, gold_manifest, manual)
+    drafts, clips, hashes = {}, [], set()
+    for blind, (row, mode) in joined.items():
+        source, speaker = row["source_clip_id"], row["participant_id"]
+        duration = row["masked_media_duration_s"]
+        frames, meta = read_features(source, (sc02_features or features) if blind in supplement else features)
+        if blind in main and (not register[source].get("mp4_sha256")
+                              or meta.get("source", {}).get("sha256") != register[source]["mp4_sha256"]):
+            raise ValueError(f"{source}: extracted media differs from the registered MP4")
+        if source in cue_ids:
+            if speaker not in drafts:
+                drafts[speaker] = load_records([register_path.parent / "drafts" / f"{speaker}_cue_draft.jsonl"])
+            spans = _review_spans(by_clip[source], drafts[speaker], source, duration, manual)
+            if not any(spans.values()):
+                continue  # Every cue was rejected. There is no labelled visual time.
+        else:
+            spans = gold_spans(blind, duration, consensus, reviewers)
+        clips.append(Clip(blind, mapping.get(speaker, speaker), mode == "natural", row["source_offset_s"], duration, frames, spans,
+                          "CUE_REVIEWED" if source in cue_ids else "GOLD_MANUAL",
+                          "SC02" if blind in supplement else "D071", mode))
+        hashes.add(meta["feature_set_sha256"])
+    if len(hashes) != 1 or not all(hashes):
+        raise ValueError("Use one extractor feature-set version for all D071 and SC02 clips")
+    counts = Counter(r["review_action"] for records in by_clip.values() for r in records if r["layer"] in LAYERS)
+    originals = counts["accepted"] + counts["modified"] + counts["rejected"]
+    cue_summary = {"clips": len(by_clip), "visual_cues": originals, "actions": dict(counts),
+                   "changed_or_rejected_fraction": (counts["modified"] + counts["rejected"]) / originals if originals else None}
+    return clips, hashes.pop(), cue_summary

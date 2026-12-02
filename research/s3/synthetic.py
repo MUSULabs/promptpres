@@ -29,6 +29,8 @@ class AudioClip:
     events: list[tuple[float, float]]                 # human filled-pause events (start_s, end_s)
     words: list[dict] = field(default_factory=list)   # Whisper-like pieces {word, start_s, end_s}
     segments: list[dict] | None = None                # VAD speech segments {start_s, end_s}
+    field: bool = False
+    speech_mode: str | None = None
 
 
 def _voiced(seconds: float, f0_start: float, f0_end: float, formants, scale: float, rng) -> np.ndarray:

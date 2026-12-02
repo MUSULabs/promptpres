@@ -125,6 +125,7 @@ def rule_events(clip, spec: dict, *, acoustic: bool) -> list[tuple[float, float]
 
 def _clip_row(model: str, clip, predicted: list, cfg: dict) -> dict:
     return {"model": model, "clip": clip.key, "speaker": clip.speaker, "natural": clip.natural,
+            "speech_mode": clip.speech_mode or ("natural" if clip.natural else "scripted"),
             "minutes": len(clip.samples) / clip.rate / 60, **score_clip(predicted, clip.events, cfg),
             "predicted": predicted}
 
@@ -141,9 +142,10 @@ def run_rules(clips, spec: dict, cfg: dict) -> tuple[list[dict], list[dict]]:
     return rows, costs
 
 
-def _outer_fold(table: pd.DataFrame, clips: list, speaker: str, cfg: dict) -> tuple[list[dict], list[dict]]:
+def _outer_fold(table: pd.DataFrame, clips: list, speaker: str, cfg: dict, primary: list) -> tuple[list[dict], list[dict]]:
     train = table[table["speaker"] != speaker]
-    test = table[table["speaker"] == speaker]
+    test_clips = [clip for clip in primary if clip.speaker == speaker]
+    test = table[table["clip"].isin([clip.key for clip in test_clips])]
     train_clips = [clip for clip in clips if clip.speaker != speaker]
     rows, fits = [], []
     for name in LEARNED:
@@ -154,7 +156,7 @@ def _outer_fold(table: pd.DataFrame, clips: list, speaker: str, cfg: dict) -> tu
         probability = _positive(model, test) if len(test) else np.zeros(0)
         predict_s = time.perf_counter() - fitted
         found = _events_by_clip(test, probability, threshold, cfg) if len(test) else {}
-        rows += [_clip_row(name, clip, found.get(clip.key, []), cfg) for clip in clips if clip.speaker == speaker]
+        rows += [_clip_row(name, clip, found.get(clip.key, []), cfg) for clip in test_clips]
         blob = pickle.dumps(model, protocol=5)
         fits.append({"model": name, "speaker": speaker, "params": params, "threshold": threshold,
                      "inner_event_f1": score, "training_speakers": sorted(train["speaker"].unique()),
@@ -167,10 +169,11 @@ def run(clips, spec: dict, cfg: dict) -> tuple[pd.DataFrame, list[dict], dict]:
     table, feature_s_per_min = window_table(clips, cfg)
     if table["label"].sum() == 0:
         raise ValueError("No candidate window overlaps a human filler event")
-    rows, rule_costs = run_rules(clips, spec, cfg)
+    primary = [clip for clip in clips if clip.field] or clips
+    rows, rule_costs = run_rules(primary, spec, cfg)
     fits = []
-    for speaker in sorted({clip.speaker for clip in clips}):
-        fold_rows, fold_fits = _outer_fold(table, clips, speaker, cfg)
+    for speaker in sorted({clip.speaker for clip in primary}):
+        fold_rows, fold_fits = _outer_fold(table, clips, speaker, cfg, primary)
         rows += fold_rows
         fits += fold_fits
     info = {"windows": len(table), "filler_windows": int(table["label"].sum()),

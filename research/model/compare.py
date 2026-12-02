@@ -16,7 +16,8 @@ from .experiment import BASELINES, family, uses_all_features
 from .report import cohorts, paired_interval
 from .windows import label_classes
 
-COHORT_NAMES = {"natural": "natural takes", "scripted": "scripted takes", "all": "all takes"}
+COHORT_NAMES = {"natural": "natural takes", "scripted": "scripted takes", "all": "all takes",
+                "read_baseline": "baseline reading", "read_cued": "cued reading", "reading": "all reading takes"}
 
 
 def costs(folds: list[dict]) -> dict[str, dict]:
@@ -169,19 +170,28 @@ def _layer_markdown(metrics: dict, decision: dict, layer: str, cfg: dict) -> lis
                      f"| {_ci(_window(metrics, model, 'scripted'))} | {_ci(_window(metrics, model, 'all'))} "
                      f"| {delta if model != 'heuristic' else '-'} | {_num(cost.get('predict_ms_per_1000_windows'))} "
                      f"| {_num(cost.get('model_kb_median'))} | {reason.get('reason', '')} |")
+    reading_groups = ("read_baseline", "read_cued", "reading")
+    has_reading = any(name in group for group in metrics.values() for name in reading_groups)
+    if has_reading:
+        lines += ["", "### Reading cohorts", "", "| Model | Baseline reading F1 | Cued reading F1 | All reading F1 |",
+                  "|---|---|---|---|"]
+        for model in metrics:
+            values = " | ".join(_ci(_window(metrics, model, name)) for name in reading_groups)
+            lines.append(f"| {model} | {values} |")
+    cohorts = ("natural", "scripted", *reading_groups) if has_reading else ("natural", "scripted")
     lines += ["", "### Per-class F1", "", "| Model | Takes | " + " | ".join(classes) + " |",
               "|---|---|" + "---|" * len(classes)]
     for model in metrics:
-        for name in ("natural", "scripted"):
+        for name in cohorts:
             per_class = _window(metrics, model, name).get("classes", {})
             values = " | ".join(_num(per_class.get(label, {}).get("f1")) for label in classes)
             lines.append(f"| {model} | {name} | {values} |")
-    lines += ["", "### Confusion matrices (rows = GOLD, columns = prediction)", ""]
+    lines += ["", "### Confusion matrices (rows = reference label, columns = prediction)", ""]
     for model in metrics:
-        for name in ("natural", "scripted"):
+        for name in cohorts:
             matrix = _window(metrics, model, name).get("confusion")
             if matrix:
-                lines += [f"**{model}, {COHORT_NAMES[name]}**", "", "| GOLD \\ predicted | " + " | ".join(classes) + " |",
+                lines += [f"**{model}, {COHORT_NAMES[name]}**", "", "| Reference \\ predicted | " + " | ".join(classes) + " |",
                           "|---|" + "---|" * len(classes)]
                 lines += [f"| {label} | " + " | ".join(str(v) for v in row) + " |" for label, row in zip(classes, matrix)]
                 lines.append("")
