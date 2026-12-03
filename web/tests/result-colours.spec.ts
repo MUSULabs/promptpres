@@ -256,3 +256,23 @@ test("every card shows its level word and colour; unanalysable stays a dashed ?"
   expect(await c2.evaluate((el) => getComputedStyle(el).borderStyle)).toBe("dashed");
   await expect(page.getByRole("region", { name: "แผนที่ทักษะ" }).getByRole("button", { name: /^ความครอบคลุม/ })).toContainText("?");
 });
+
+test("every level tab is drawn at once, also on cards below the screen, and never moves", async ({ page, request }) => {
+  // A tab that waited to be scrolled into view showed on some cards and not others (owner, 4 Dec 2026).
+  // The suite runs with reduced motion, which hid that, so this test turns motion back on.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const id = await finishedRound(request, "partial");
+  await openResult(page, id);
+  const tabs = await page.locator("[data-criterion], [data-focus]").evaluateAll((els) => els.map((el) => {
+    const tab = el.querySelector(":scope > [data-stripe]");
+    const r = tab?.getBoundingClientRect();
+    return { el: el.getAttribute("data-criterion") ?? `focus ${el.getAttribute("data-focus")}`, level: el.getAttribute("data-level"),
+      size: r ? Math.round(Math.min(r.width, r.height)) : 0, transform: tab ? getComputedStyle(tab).transform : "no tab",
+      below: el.getBoundingClientRect().top > innerHeight };
+  }));
+  expect(tabs.some((t) => t.below), "some cards start below the screen").toBe(true);
+  for (const t of tabs) {
+    if (t.level === "na") expect(t.transform, t.el).toBe("no tab");
+    else expect([t.el, t.size, t.transform]).toEqual([t.el, 4, "none"]);
+  }
+});

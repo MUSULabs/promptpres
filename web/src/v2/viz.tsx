@@ -57,25 +57,17 @@ export function LevelBadge({ level, className, big }: { level: number | null; cl
 }
 
 /** The level colour as a short tab hanging from the card edge, lined up with the level badge: from the top edge
- *  (side "top", a criterion card) or the left edge (side "left", a row under "ควรปรับก่อน"). It springs out of the edge
- *  once when it scrolls into view and reaches a little further while its card is hovered (`group/tab`) or open.
- *  With reduced motion it is simply there. Decoration only: the badge, word and icon carry the level. */
-export function LevelTab({ level, side = "top", active, className }: { level: number | null | undefined; side?: "top" | "left"; active?: boolean; className?: string }) {
-  const still = useReducedMotion();
+ *  (side "top", a criterion card) or the left edge (side "left", a row under "ควรปรับก่อน"). It is still and drawn
+ *  at once on every card: a tab that waited to scroll into view showed on some cards and not others (owner, 4 Dec 2026).
+ *  Decoration only: the badge, word and icon carry the level. */
+export function LevelTab({ level, side = "top", className }: { level: number | null | undefined; side?: "top" | "left"; className?: string }) {
   const tone = levelTone(level);
   if (!tone) return null;
   const top = side === "top";
-  const pop = top ? { scaleY: [0, 2.4, 0.8, 1] } : { scaleX: [0, 2.4, 0.8, 1] };
-  return <motion.span aria-hidden data-stripe={side} data-active={active || undefined}
-    className={cn("pointer-events-none absolute z-10 transition-[height,width] duration-300 ease-out",
-      top ? "top-0 h-1 origin-top rounded-b-full group-hover/tab:h-2 data-[active]:h-2"
-        : "left-0 w-1 origin-left rounded-r-full group-hover/tab:w-2 data-[active]:w-2",
+  return <span aria-hidden data-stripe={side}
+    className={cn("pointer-events-none absolute z-10", top ? "top-0 h-1 rounded-b-full" : "left-0 w-1 rounded-r-full",
       level === 4 && (top ? "bg-level-4-gradient" : "bg-[linear-gradient(180deg,#22c55e,#d4f53c)]"), className)}
-    style={level === 4 ? undefined : { background: tone.solid }}
-    initial={still ? false : top ? { scaleY: 0 } : { scaleX: 0 }}
-    whileInView={still ? undefined : pop}
-    viewport={{ once: true, amount: 1 }}
-    transition={{ duration: 0.55, times: [0, 0.45, 0.75, 1], ease: "easeOut", delay: 0.15 }} />;
+    style={level === 4 ? undefined : { background: tone.solid }} />;
 }
 
 /** A small level square for tables (history, compare). Unanalysable is a dashed "?" and is named so. */

@@ -828,7 +828,7 @@ function FocusRow({ n, item, result, seek, onOpen }: { n: number; item: BoardIte
   const { meta } = useR();
   const c = item.code ? result.criteria.find((x) => x.code === item.code) : undefined;
   const first = c?.evidence[0];
-  return <li className="card group/tab relative overflow-hidden p-4 sm:p-5" data-board-row={c?.code ?? "coach"} data-level={c?.level ?? "na"} data-focus={n}>
+  return <li className="card relative overflow-hidden p-4 sm:p-5" data-board-row={c?.code ?? "coach"} data-level={c?.level ?? "na"} data-focus={n}>
     <LevelTab level={c?.level} side="left" className="top-4 h-9 sm:top-5" />
     {c && <div className="flex items-start gap-3">
       <LevelBadge level={c.level} className="size-9 rounded-lg text-base" />
@@ -929,8 +929,8 @@ function CriterionCard({ c, result, open, toggle, seek }: { c: Criterion; result
         <span className="mt-0.5 block text-sm text-muted" data-reading>{na ? "วิเคราะห์ไม่ได้ในรอบนี้" : reading ? [reading.word, reading.detail].filter(Boolean).join(" · ") : metaStatus === "loading" ? "กำลังโหลดคำอ่าน…" : `ระดับ ${c.level} จาก 4`}</span>
       </span></>;
   return <motion.article id={`card-${c.code}`} layout="position" data-criterion={c.code} data-level={c.level ?? "na"} tabIndex={-1}
-    className={cn("group/tab @container relative scroll-mt-36 overflow-hidden rounded-panel outline-none", na ? "border-[1.5px] border-dashed border-faint bg-white/60" : "bg-white shadow-card", open && "ring-2 ring-brand", open && !na && "md:col-span-2")}>
-    <LevelTab level={c.level} active={open} className="left-5 w-12" />
+    className={cn("@container relative scroll-mt-36 overflow-hidden rounded-panel outline-none", na ? "border-[1.5px] border-dashed border-faint bg-white/60" : "bg-white shadow-card", open && "ring-2 ring-brand", open && !na && "md:col-span-2")}>
+    <LevelTab level={c.level} className="left-5 w-12" />
     {na ? <div className="flex w-full items-center gap-4 p-5">{head}</div>
       : <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full items-center gap-4 p-5 text-left transition-colors hover:bg-surface/50">
         {head}
