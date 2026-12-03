@@ -524,8 +524,11 @@ function OutcomeRow({ c, onPick }: { c: Criterion; onPick: (c: CriterionCode) =>
   </button></li>;
 }
 
+/** A coach time inside a sentence: the chip keeps the line height, and an invisible margin (::before) makes the tap
+    area at least 24 px tall. */
 function ClockButton({ seconds, label, seek, dark }: { seconds: number; label: string; seek: (s: number) => void; dark?: boolean }) {
-  return <button type="button" onClick={() => seek(seconds)} aria-label={`ไปยังเวลา ${label} ที่โค้ชอ้าง`} className={cn("mx-0.5 inline-flex items-center gap-0.5 rounded-md px-1.5 text-[0.85em] font-semibold leading-snug tabular-nums transition-colors",
+  return <button type="button" onClick={() => seek(seconds)} aria-label={`ไปยังเวลา ${label} ที่โค้ชอ้าง`}
+    className={cn("relative mx-0.5 inline-flex items-center gap-0.5 rounded-md px-1.5 text-[0.85em] font-semibold leading-snug tabular-nums transition-colors before:absolute before:-inset-1 before:content-['']",
     dark ? "bg-lime text-navy hover:bg-lime-300" : "bg-brand-50 text-brand hover:bg-brand hover:text-white")}>
     <Play className="size-3 fill-current" />{label}</button>;
 }
@@ -589,12 +592,16 @@ function EvidenceStudio({ result, player }: { result: Result; player: Player }) 
               <p className="mt-1 text-sm text-white/65">วิดีโออาจถูกลบอัตโนมัติแล้ว (Guest เก็บ 7 วัน สมาชิก 30 วัน) ผล หลักฐาน และคำแนะนำยังอ่านได้ครบ</p></div>
           </div>}
         <div className="relative rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10" onMouseLeave={() => setHover(null)} aria-label="แถบเวลาหลักฐานทุกเกณฑ์" role="group" data-playing={player.playing ? "true" : "false"}>
-          <div className="mb-2 flex items-center justify-between text-xs text-white/60"><span>ความหนาแน่นของช่วงหยุดและเสียงเติม</span><span className="tabular-nums">{fmtClock(player.t)}{result.duration_s != null && <> / {fmtDuration(result.duration_s)}</>}</span></div>
-          <div className="flex h-8 items-end gap-[2px]" {...(seek ? { role: "toolbar", "aria-label": "ความหนาแน่นของช่วงหยุดและเสียงเติม ใช้ลูกศรซ้ายขวาเลือกช่วง", onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => roveKeys(e, setBarAt) } : {})}>
-            {/* without a video the bars and markers only show where things happened: plain shapes, not buttons */}
-            {bins.map((v, i) => { const bar = { className: "flex-1 rounded-t-[2px] bg-lime hover:bg-white", style: { opacity: 0.18 + v * 0.82, height: `${10 + v * 90}%` } };
-              return seek ? <button key={i} type="button" data-rove tabIndex={i === barAt ? 0 : -1} aria-label={`ไปที่ ${fmtClock((i / bins.length) * d)}`} onClick={() => { setBarAt(i); seek((i / bins.length) * d); }} {...bar} />
-                : <span key={i} aria-hidden {...bar} />; })}
+          <div className="mb-2 flex items-center justify-between gap-3 text-xs text-white/60"><span>ความหนาแน่นของช่วงหยุดและเสียงเติม</span><span className="shrink-0 whitespace-nowrap tabular-nums">{fmtClock(player.t)}{result.duration_s != null && <> / {fmtDuration(result.duration_s)}</>}</span></div>
+          <div className="flex h-8" data-density {...(seek ? { role: "toolbar", "aria-label": "ความหนาแน่นของช่วงหยุดและเสียงเติม ใช้ลูกศรซ้ายขวาเลือกช่วง", onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => roveKeys(e, setBarAt) } : {})}>
+            {/* without a video the bars and markers only show where things happened: plain shapes, not buttons.
+                With one, each bar's button is a full-height column and the columns cover the strip without gaps, so
+                the whole strip can be tapped: a tap jumps to the time under the finger, Enter to the start of the bar. */}
+            {bins.map((v, i) => { const bar = <span className="mt-auto w-full rounded-t-[2px] bg-lime group-hover:bg-white" style={{ opacity: 0.18 + v * 0.82, height: `${10 + v * 90}%` }} />;
+              const from = (i / bins.length) * d;
+              return seek ? <button key={i} type="button" data-rove tabIndex={i === barAt ? 0 : -1} aria-label={`ไปที่ ${fmtClock(from)}`} className="group flex flex-1 px-px"
+                onClick={(e) => { setBarAt(i); seek(e.detail === 0 ? from : timeUnder(e, d)); }}>{bar}</button>
+                : <span key={i} aria-hidden className="flex flex-1 px-px">{bar}</span>; })}
           </div>
           <div className="relative mt-3 space-y-2" data-lanes>
             {LANES.map((code) => <Lane key={code} code={code} c={crit(code)} seek={seek} pct={pct} show={show} hide={() => setHover(null)} />)}
@@ -633,6 +640,12 @@ function EvidenceStudio({ result, player }: { result: Result; player: Player }) 
 
 /** One criterion's marks on the evidence timeline. With a video: one Tab stop, arrow keys move between marks,
     and focus shows the same tip as the mouse. */
+/** The clip time under a click on the density strip (the button's parent is the strip). */
+function timeUnder(e: React.MouseEvent<HTMLElement>, d: number) {
+  const box = e.currentTarget.parentElement!.getBoundingClientRect();
+  return Math.max(0, Math.min(d, ((e.clientX - box.left) / box.width) * d));
+}
+
 function Lane({ code, c, seek, pct, show, hide }: {
   code: CriterionCode; c: Criterion; seek: Seek; pct: (s: number) => string; show: (el: HTMLElement, text: string) => void; hide: () => void;
 }) {
@@ -640,17 +653,20 @@ function Lane({ code, c, seek, pct, show, hide }: {
   const focusAt = Math.min(at, c.evidence.length - 1);
   return <div className="grid grid-cols-[80px_minmax(0,1fr)] items-center gap-2">
     <span className="truncate text-xs font-medium text-white/75">{SHORT_NAME[code]}</span>
-    <div className="relative h-6 rounded-md bg-white/[0.07]"
+    <div className="@container relative h-6 rounded-md bg-white/[0.07]"
       {...(seek && c.evidence.length ? { role: "toolbar", "aria-label": `${SHORT_NAME[code]} ${c.evidence.length} จุด ใช้ลูกศรซ้ายขวาเลือกจุด`, onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => roveKeys(e, setAt) } : {})}>
       {c.status !== "ok" && <span className="absolute inset-0 grid place-items-center rounded-md border border-dashed border-white/35 text-[11px] text-white/55">วิเคราะห์ไม่ได้</span>}
-      {c.evidence.map((e, i) => { const text = `${fmtClock(e.start_s)} · ${e.label ?? e.note ?? SHORT_NAME[code]}`; const mark = {
-        onMouseEnter: (ev: React.MouseEvent<HTMLElement>) => show(ev.currentTarget, text),
-        className: "absolute inset-y-1 rounded-[3px] bg-brand-300 transition-colors hover:bg-lime focus-visible:bg-lime",
-        style: { left: pct(e.start_s), width: `max(5px, ${pct(e.end_s - e.start_s)})` } };
+      {c.evidence.map((e, i) => { const text = `${fmtClock(e.start_s)} · ${e.label ?? e.note ?? SHORT_NAME[code]}`;
+        // the mark keeps its real length; its button is the lane's full height and at least 24 px wide around it
+        const span = parseFloat(pct(e.end_s - e.start_s));                // % of the clip
+        const mid = `calc(${pct(e.start_s)} + ${span / 2}%)`;
+        const mark = <span aria-hidden className="h-4 rounded-[3px] bg-brand-300 transition-colors group-hover:bg-lime group-focus-visible:bg-lime" style={{ width: `max(5px, ${span}cqw)` }} />;
+        const box = "group absolute inset-y-0 grid -translate-x-1/2 place-items-center rounded-[3px]";
         return seek ? <button key={i} type="button" data-rove tabIndex={i === focusAt ? 0 : -1} onClick={() => { setAt(i); seek(e.start_s); }}
-          onFocus={(ev) => show(ev.currentTarget, text)} onBlur={hide}
-          aria-label={`ไปยังเวลา ${fmtTime(e.start_s)} (${code} ${SHORT_NAME[code]}) ${e.label ?? e.note ?? ""}`} {...mark} />
-          : <span key={i} aria-hidden {...mark} />; })}
+          onMouseEnter={(ev) => show(ev.currentTarget, text)} onFocus={(ev) => show(ev.currentTarget, text)} onBlur={hide}
+          aria-label={`ไปยังเวลา ${fmtTime(e.start_s)} (${code} ${SHORT_NAME[code]}) ${e.label ?? e.note ?? ""}`}
+          className={box} style={{ left: mid, width: `max(24px, ${span}cqw)` }}>{mark}</button>
+          : <span key={i} aria-hidden onMouseEnter={(ev) => show(ev.currentTarget, text)} className={box} style={{ left: mid, width: `max(5px, ${span}cqw)` }}>{mark}</span>; })}
     </div>
   </div>;
 }
@@ -758,7 +774,7 @@ function NextStep({ result, seek, onOpen }: { result: Result; seek: Seek; onOpen
         </ol>}
         <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           {fix.length > BOARD_ROWS && <span className="text-xs text-muted">ยังมีอีก {fix.length - BOARD_ROWS} เกณฑ์ในการ์ดด้านล่าง</span>}
-          <a href="#result-criteria" className="font-semibold text-brand hover:underline" onClick={toCards}>เปิดข้อเสนอแนะรายเกณฑ์</a>
+          <a href="#result-criteria" className="inline-flex min-h-6 items-center font-semibold text-brand hover:underline" onClick={toCards}>เปิดข้อเสนอแนะรายเกณฑ์</a>
         </p>
       </section>
       <div className="space-y-5">

@@ -58,14 +58,14 @@ export function SiteFooter() {
       </div>
       <div>
         <p className="text-sm font-semibold text-lime">เว็บไซต์</p>
-        <ul className="mt-3 space-y-2 text-sm text-white/75">{SITE_LINKS.map((l) => <li key={l.to}><Link to={l.to} className="hover:text-white">{l.label}</Link></li>)}</ul>
+        <ul className="mt-3 space-y-1 text-sm text-white/75">{SITE_LINKS.map((l) => <li key={l.to}><Link to={l.to} className="inline-flex min-h-6 items-center hover:text-white">{l.label}</Link></li>)}</ul>
       </div>
       <div>
         <p className="text-sm font-semibold text-lime">ใช้งาน</p>
-        <ul className="mt-3 space-y-2 text-sm text-white/75">
-          <li><Link to={PATH.login} className="hover:text-white">เข้าสู่ระบบ / สมัคร</Link></li>
-          <li><Link to={PATH.new} className="hover:text-white">ซ้อมรอบใหม่</Link></li>
-          <li><Link to={PATH.contact} className="hover:text-white">แจ้งปัญหา</Link></li>
+        <ul className="mt-3 space-y-1 text-sm text-white/75">
+          <li><Link to={PATH.login} className="inline-flex min-h-6 items-center hover:text-white">เข้าสู่ระบบ / สมัคร</Link></li>
+          <li><Link to={PATH.new} className="inline-flex min-h-6 items-center hover:text-white">ซ้อมรอบใหม่</Link></li>
+          <li><Link to={PATH.contact} className="inline-flex min-h-6 items-center hover:text-white">แจ้งปัญหา</Link></li>
         </ul>
       </div>
     </div>

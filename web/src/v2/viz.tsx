@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { roveKeys } from "./states";
 import { animate, useReducedMotion } from "motion/react";
 import { ArrowDown, ArrowUp, Check, Equal, Flag, HelpCircle, Trophy, Wrench, type LucideIcon } from "lucide-react";
@@ -113,17 +113,66 @@ export function CountUp({ to, decimals = 0, duration = 1.2, className, suffix }:
 const ORDER: CriterionCode[] = ["C1", "C2", "S1", "S2", "S3", "N1", "N2", "T1"];
 
 /** 8 axes, levels 1–4 (no total). Unanalysable = hollow dashed dot outside the scale. Optional dashed previous round.
- *  `dark` draws it for a blue/navy card (white grid, lime shape). */
+ *  `dark` draws it for a blue/navy card (white grid, lime shape).
+ *  With labels the chart is laid out in screen pixels (owner, 4 Dec 2026: an 8 px label at phone width cannot be
+ *  read): the names stay 12–13 px at every width and the chart itself shrinks to leave them room. Each label is
+ *  measured once drawn, then the radius and the centre are chosen so the longest names still fit on both sides. */
 export function Radar({ criteria, previous, size = 320, showLabels = true, className, active, onPick, dark }: {
   criteria: Criterion[]; previous?: Partial<Record<CriterionCode, number | null>>; size?: number; showLabels?: boolean;
   className?: string; active?: CriterionCode | null; onPick?: (c: CriterionCode) => void; dark?: boolean;
 }) {
-  const c = 160, R = 108;
+  const box = useRef<SVGSVGElement>(null);
+  const [width, setWidth] = useState(size);                              // the drawn width in px (labelled chart only)
+  const [measured, setMeasured] = useState<Record<string, number>>({});  // label widths in px
+  const fs = width < 340 ? 12 : 13;                                       // label size in px
+  const byCode = Object.fromEntries(criteria.map((x) => [x.code, x])) as Record<CriterionCode, Criterion | undefined>;
+  const label = (code: CriterionCode) => `${SHORT_NAME[code]} ${byCode[code]?.level ?? "?"}`;
+  const labels = ORDER.map(label).join("|");
+
+  useLayoutEffect(() => {
+    const svg = box.current;
+    if (!showLabels || !svg) return;
+    const measure = () => {
+      const next: Record<string, number> = {};
+      svg.querySelectorAll<SVGTextElement>("text[data-label]").forEach((t) => { next[t.dataset.label!] = Math.ceil(t.getBBox().width); });
+      setMeasured((old) => (Object.keys(next).every((k) => old[k] === next[k]) ? old : next));
+      const w = Math.round(svg.getBoundingClientRect().width);
+      if (w > 0) setWidth(w);
+    };
+    measure();
+    document.fonts?.ready.then(measure);                                   // the web font changes the label widths
+    const watch = new ResizeObserver(measure);
+    watch.observe(svg);
+    return () => watch.disconnect();
+  }, [showLabels, fs, labels]);
+
+  // Layout. Without labels: the old 248-unit box, scaled to `size`. With labels: 1 unit = 1 px.
+  let cx = 160, cy = 160, R = 108, out = R + 16, at = R + 38, view = "36 36 248 248", height = size;
+  if (showLabels) {
+    const dir = ORDER.map((code, i) => {
+      const a = -Math.PI / 2 + (i * 2 * Math.PI) / ORDER.length, cos = Math.cos(a), w = measured[label(code)] ?? fs * 0.6 * label(code).length;
+      const anchor = Math.abs(cos) < 0.1 ? 0.5 : cos > 0 ? 0 : 1;          // share of the label left of its point
+      return { cos, sin: Math.sin(a), left: w * anchor, right: w * (1 - anchor) };
+    });
+    const ring = (r: number) => ({ out: r * 1.15, at: r * 1.15 + 16 });   // unanalysable dots, then the labels
+    const span = (r: number) => {
+      const { out: o, at: l } = ring(r);
+      const right = Math.max(o + 9, ...dir.map((d) => d.cos * l + d.right)), left = Math.min(-o - 9, ...dir.map((d) => d.cos * l - d.left));
+      return { left, wide: right - left + 4 };
+    };
+    // the largest radius (up to the old proportion of `size`) whose labels still fit the drawn width
+    let lo = 24, hi = Math.max(24, size * 0.23);
+    for (let k = 0; k < 24; k++) { const mid = (lo + hi) / 2; if (span(mid).wide <= width) lo = mid; else hi = mid; }
+    R = lo; ({ out, at } = ring(R));
+    const { left, wide } = span(R), half = fs * 0.75;                     // Thai marks sit above and below the line
+    const top = Math.max(out + 9, ...dir.map((d) => -d.sin * at + half)), bottom = Math.max(out + 9, ...dir.map((d) => d.sin * at + half));
+    cx = -left + 2 + (width - wide) / 2; cy = top + 2; height = Math.round(top + bottom + 4);
+    view = `0 0 ${width} ${height}`;
+  }
   const pt = (i: number, r: number) => {
     const a = -Math.PI / 2 + (i * 2 * Math.PI) / ORDER.length;
-    return [c + Math.cos(a) * r, c + Math.sin(a) * r] as const;
+    return [cx + Math.cos(a) * r, cy + Math.sin(a) * r] as const;
   };
-  const byCode = Object.fromEntries(criteria.map((x) => [x.code, x])) as Record<CriterionCode, Criterion | undefined>;
   // an unanalysable axis is skipped (the shape joins its neighbours), so it never reads as level 0 or 1
   const poly = (lv: (code: CriterionCode) => number | null | undefined) =>
     ORDER.flatMap((code, i) => { const l = lv(code); return l == null ? [] : [pt(i, (l / 4) * R).join(",")]; }).join(" ");
@@ -132,18 +181,19 @@ export function Radar({ criteria, previous, size = 320, showLabels = true, class
   const grid = dark ? "white" : "var(--color-brand)";
   const shape = dark ? "var(--color-lime)" : "var(--color-brand)";
 
-  return <svg viewBox={showLabels ? "-74 -14 468 348" : "36 36 248 248"} width={size} height={showLabels ? size * 348 / 468 : size}
+  return <svg ref={box} viewBox={view} width={showLabels ? undefined : size} height={height}
+    style={showLabels ? { width: "100%", maxWidth: size } : undefined}
     className={cn("h-auto max-w-full", className)} role="img"
     aria-label={"กราฟเรดาร์ 8 เกณฑ์: " + ORDER.map((code) => `${SHORT_NAME[code]} ${byCode[code]?.level ?? "วิเคราะห์ไม่ได้"}`).join(", ")}>
     {[1, 2, 3, 4].map((l) => <polygon key={l} points={ORDER.map((_, i) => pt(i, (l / 4) * R).join(",")).join(" ")}
       fill={l === 4 ? (dark ? "rgb(255 255 255 / 0.06)" : "var(--color-brand-50)") : "none"} stroke={grid} strokeOpacity={l === 4 ? 0.25 : 0.12} strokeWidth={1.2} />)}
-    {ORDER.map((code, i) => { const [x, y] = pt(i, R); return <line key={code} x1={c} y1={c} x2={x} y2={y} stroke={grid} strokeOpacity={0.12} strokeWidth={1.2} />; })}
+    {ORDER.map((code, i) => { const [x, y] = pt(i, R); return <line key={code} x1={cx} y1={cy} x2={x} y2={y} stroke={grid} strokeOpacity={0.12} strokeWidth={1.2} />; })}
     {prev && <polygon points={prev} fill="none" stroke={dark ? "white" : "var(--color-faint)"} strokeOpacity={dark ? 0.55 : 1} strokeWidth={1.8} strokeDasharray="5 5" />}
     <polygon data-shape="now" points={now} fill={shape} fillOpacity={dark ? 0.3 : 0.16} stroke={shape} strokeWidth={2.5} strokeLinejoin="round" />
     {ORDER.map((code, i) => {
       const cr = byCode[code]; const lv = cr?.level ?? null;
-      const [x, y] = lv == null ? pt(i, R + 16) : pt(i, (lv / 4) * R);
-      const [lx, ly] = pt(i, R + 38);
+      const [x, y] = lv == null ? pt(i, out) : pt(i, (lv / 4) * R);
+      const [lx, ly] = pt(i, at);
       const isActive = active === code;
       // each dot takes its level colour (number beside the name too), unanalysable stays a hollow dashed dot
       const dotFill = lv == null ? (dark ? "transparent" : "white") : LEVEL_COLOR[lv] ?? shape;
@@ -152,8 +202,8 @@ export function Radar({ criteria, previous, size = 320, showLabels = true, class
         <circle cx={x} cy={y} r={isActive ? 8 : 5.5} fill={dotFill}
           stroke={lv == null ? (dark ? "white" : "var(--color-faint)") : isActive ? (dark ? "white" : "var(--color-navy)") : "white"} strokeWidth={lv == null ? 1.8 : isActive ? 3 : 2}
           strokeDasharray={lv == null ? "3 3" : undefined} />
-        {showLabels && <text x={lx} y={ly} textAnchor={Math.abs(lx - c) < 8 ? "middle" : lx > c ? "start" : "end"} dominantBaseline="middle"
-          className={cn("text-[13px] font-semibold", dark ? "fill-white" : "fill-ink", isActive && (dark ? "fill-lime" : "fill-brand"))}>
+        {showLabels && <text data-label={label(code)} x={lx} y={ly} textAnchor={Math.abs(lx - cx) < 8 ? "middle" : lx > cx ? "start" : "end"} dominantBaseline="middle"
+          style={{ fontSize: fs }} className={cn("font-semibold", dark ? "fill-white" : "fill-ink", isActive && (dark ? "fill-lime" : "fill-brand"))}>
           {SHORT_NAME[code]}<tspan className={dark ? "fill-white/60 font-normal" : "fill-faint font-normal"}> {lv ?? "?"}</tspan>
         </text>}
       </g>;
@@ -330,15 +380,18 @@ export function MomentStrip({ evidence, duration, color = "var(--color-brand)", 
   const [at, setAt] = useState(0);
   const focusAt = Math.min(at, evidence.length - 1);
   // with a video: one Tab stop, arrow keys move between the marks
-  return <div className={cn("relative h-6 rounded-lg bg-brand-50", className)}
+  return <div className={cn("@container relative h-6 rounded-lg bg-brand-50", className)}
     {...(onSeek && evidence.length ? { role: "toolbar", "aria-label": `หลักฐาน ${evidence.length} จุด ใช้ลูกศรซ้ายขวาเลือกจุด`, onKeyDown: (e: KeyboardEvent<HTMLElement>) => roveKeys(e, setAt) } : {})}>
     {evidence.map((e, i) => {
       const w = Math.max(0.9, ((e.end_s - e.start_s) / duration) * 100);
-      const style = { left: `${(e.start_s / duration) * 100}%`, width: `${w}%`, background: color, minWidth: 4 };
-      // only clickable when there is a video to jump in; otherwise a plain mark, not a dead button
+      const mid = (e.start_s / duration) * 100 + w / 2;
+      const mark = <span aria-hidden className="h-4 rounded-sm group-hover:brightness-125" style={{ width: `max(4px, ${w}cqw)`, background: color }} />;
+      // only clickable when there is a video to jump in; otherwise a plain mark, not a dead button. The mark keeps
+      // its real length; its button is the strip's full height and at least 24 px wide around it, so a short
+      // pause is still easy to tap (WCAG 2.5.8 target size).
       return onSeek ? <button key={i} type="button" data-rove tabIndex={i === focusAt ? 0 : -1} aria-label={`ไปที่ ${fmtClock(e.start_s)}`} onClick={() => { setAt(i); onSeek(e.start_s); }}
-        className="absolute inset-y-1 rounded-sm hover:brightness-125 focus-visible:z-10" style={style} />
-        : <span key={i} aria-hidden className="absolute inset-y-1 rounded-sm" style={style} />;
+        className="group absolute inset-y-0 grid -translate-x-1/2 place-items-center rounded-sm focus-visible:z-10" style={{ left: `${mid}%`, width: `max(24px, ${w}cqw)` }}>{mark}</button>
+        : <span key={i} aria-hidden className="absolute inset-y-0 grid -translate-x-1/2 place-items-center" style={{ left: `${mid}%`, width: `max(4px, ${w}cqw)` }}>{mark}</span>;
     })}
   </div>;
 }

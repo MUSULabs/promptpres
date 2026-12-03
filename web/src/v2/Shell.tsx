@@ -58,7 +58,7 @@ export function Shell({ page, title, subtitle, actions, children }: {
         <button type="button" onClick={openPalette} aria-label="ค้นหาและไปที่ (Ctrl K)" aria-keyshortcuts="Control+K Meta+K"
           className="flex size-10 items-center justify-center gap-2 rounded-full bg-white text-muted shadow-card transition-colors hover:text-brand 2xl:w-56 2xl:justify-start 2xl:px-4">
           <Search className="size-[18px] shrink-0" /><span className="hidden flex-1 text-left text-sm 2xl:block">ค้นหา...</span>
-          <kbd className="hidden rounded-md bg-surface px-1.5 py-0.5 text-[10px] font-semibold 2xl:block">{isMac() ? "⌘" : "Ctrl"} K</kbd>
+          <kbd className="hidden rounded-md bg-surface px-1.5 py-0.5 text-[11px] font-semibold 2xl:block">{isMac() ? "⌘" : "Ctrl"} K</kbd>
         </button>
         <Notifications notes={notes} />
         <AccountMenu />
@@ -109,7 +109,7 @@ function SideItem({ item, active, tour }: { item: NavItem; active: boolean; tour
 }
 
 function BottomItem({ item, active, tour }: { item: NavItem; active: boolean; tour?: string }) {
-  return <Link to={item.to} data-tour={tour} aria-current={active ? "page" : undefined} className={cn("flex flex-col items-center gap-0.5 text-[10px] font-medium", active ? "text-brand" : "text-faint")}>
+  return <Link to={item.to} data-tour={tour} aria-current={active ? "page" : undefined} className={cn("flex flex-col items-center gap-0.5 text-[11px] font-medium", active ? "text-brand" : "text-faint")}>
     <item.Icon className="size-5" />{item.short ?? item.label}
   </Link>;
 }
@@ -131,7 +131,7 @@ function MoreMenu({ page, items }: { page: ShellPage; items: NavItem[] }) {
   const active = items.some((n) => n.key === page);
   return <div ref={box} className="relative flex justify-center">
     <button ref={btn} type="button" data-tour="help" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu"
-      className={cn("flex flex-col items-center gap-0.5 text-[10px] font-medium", active || open ? "text-brand" : "text-faint")}>
+      className={cn("flex flex-col items-center gap-0.5 text-[11px] font-medium", active || open ? "text-brand" : "text-faint")}>
       <Ellipsis className="size-5" />เพิ่มเติม
     </button>
     {open && <div role="menu" className="absolute bottom-14 right-0 w-56 rounded-2xl bg-white p-2 shadow-lift ring-1 ring-line">

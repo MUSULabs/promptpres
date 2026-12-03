@@ -209,7 +209,7 @@ export default function NewSession() {
             {([[ScanFace, "เห็นใบหน้าเกือบตลอดคลิป"], [Hand, "เห็นมือในกล้องเกือบตลอดคลิป"], [Sun, "ห้องสว่าง ไม่ย้อนแสง"], [Volume2, "เงียบพอ ปิดพัดลมหรือแอร์ที่ดัง"]] as const).map(([I, t]) =>
               <li key={t} className="flex items-center gap-3 rounded-xl bg-surface px-3 py-2.5"><span className="grid size-8 place-items-center rounded-lg bg-brand-50 text-brand"><I className="size-4" /></span>{t}</li>)}
           </ul>
-          <Link to={PATH.film} className="mt-3 inline-block text-sm font-semibold text-brand hover:underline">วิธีตั้งกล้องแบบละเอียด<ArrowRight aria-hidden className="ml-1 inline size-3.5 align-[-2px]" /></Link>
+          <Link to={PATH.film} className="mt-2 inline-flex min-h-6 items-center text-sm font-semibold text-brand hover:underline">วิธีตั้งกล้องแบบละเอียด<ArrowRight aria-hidden className="ml-1 inline size-3.5 align-[-2px]" /></Link>
         </section>
         <p className="text-center text-xs text-faint">คลิปยาวสุด {MAX_TARGET_MIN} นาที · ระบบไม่วัดอารมณ์ การสบตา หรือความหมายของท่ามือ</p>
       </div>

@@ -158,7 +158,7 @@ function SyncedVideos({ older, newer }: { older: SessionRow; newer: SessionRow }
         seekAll(x);
         // dragging back while playing restarts a clip that had already ended
         if (playing) each((v) => { if (v.paused && x < (v.duration || Infinity)) void v.play().catch(() => {}); });
-      }} aria-label="เลื่อนเวลาทั้งสองคลิป" className="h-2 flex-1 cursor-pointer accent-lime" />
+      }} aria-label="เลื่อนเวลาทั้งสองคลิป" className="h-6 flex-1 cursor-pointer accent-lime" />
       <Button size="icon" variant="outlineLight" disabled={!anyVideo} aria-label="กลับไปเริ่มต้น" onClick={() => { each((v) => v.pause()); setPlaying(false); seekAll(0); }}><RotateCcw /></Button>
     </div>
     <p className="mt-2 text-xs text-white/50">ทั้งสองคลิปเล่นและเลื่อนพร้อมกันที่วินาทีเดียวกัน (เสียงจากรอบ{ok[1] || !ok[0] ? "หลัง" : "ก่อน"})</p>

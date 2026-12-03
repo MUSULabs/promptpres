@@ -81,9 +81,9 @@ function Header({ inApp }: { inApp: boolean }) {
   return <motion.header className="fixed inset-x-0 top-0 z-40 border-b border-white/10 bg-navy-950/70 backdrop-blur-md" animate={{ y: hidden ? "-100%" : "0%" }} transition={{ duration: 0.3 }}
     onFocusCapture={() => setHidden(false)}>
     <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
-      <a href="#top" aria-label="PromptPre's หน้าแรก"><Logo dark className="h-5 min-[400px]:h-6 sm:h-7" /></a>
-      <nav aria-label="ส่วนต่าง ๆ ของหน้านี้" className="hidden gap-7 text-sm font-medium text-white/70 md:flex">
-        <a href="#story" className="hover:text-white">วิธีใช้</a><a href="#try" className="hover:text-white">ตัวอย่างผล</a><a href="#skills" className="hover:text-white">8 เกณฑ์</a>
+      <a href="#top" aria-label="PromptPre's หน้าแรก" className="flex min-h-6 items-center"><Logo dark className="h-5 min-[400px]:h-6 sm:h-7" /></a>
+      <nav aria-label="ส่วนต่าง ๆ ของหน้านี้" className="hidden items-center gap-7 text-sm font-medium text-white/70 md:flex">
+        <a href="#story" className="inline-flex min-h-6 items-center hover:text-white">วิธีใช้</a><a href="#try" className="inline-flex min-h-6 items-center hover:text-white">ตัวอย่างผล</a><a href="#skills" className="inline-flex min-h-6 items-center hover:text-white">8 เกณฑ์</a>
       </nav>
       {inApp ? <Button size="sm" variant="lime" asChild><Link to={PATH.home}><LayoutDashboard />ไปหน้าหลัก</Link></Button> :
       <div className="flex items-center gap-1 sm:gap-2">

@@ -28,7 +28,7 @@ export function HeroDevice({ step, onPick, className }: { step: number; onPick: 
         <div className="relative aspect-[16/11] overflow-hidden rounded-xl bg-white text-ink">
           <div className="flex items-center gap-1.5 border-b border-line px-3 py-2">{[0, 1, 2].map((c) => <span key={c} className="size-2 rounded-full bg-brand-100" />)}
             <span className="ml-2 rounded-full bg-surface px-3 py-0.5 text-[11px] text-faint">promptpres.app</span>
-            <span className="ml-auto rounded-full bg-lime/60 px-2 py-0.5 text-[10px] font-semibold text-navy">ข้อมูลตัวอย่าง</span></div>
+            <span className="ml-auto rounded-full bg-lime/60 px-2 py-0.5 text-[11px] font-semibold text-navy">ข้อมูลตัวอย่าง</span></div>
           <div className="h-[calc(100%-2.25rem)] p-3 sm:p-4">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div key={s.key} className="h-full [&>*]:!h-full" initial={still ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}

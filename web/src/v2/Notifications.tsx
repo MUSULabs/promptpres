@@ -29,7 +29,7 @@ export function Notifications({ notes }: { notes: Note[] }) {
     <button type="button" aria-label={unread ? `การแจ้งเตือน ยังไม่อ่าน ${unread} รายการ` : "การแจ้งเตือน"} aria-expanded={open} onClick={() => setOpen(!open)}
       className={cn("relative grid size-10 place-items-center rounded-full bg-white text-muted shadow-card transition-colors hover:text-brand", open && "text-brand")}>
       <Bell className="size-[18px]" />
-      {unread > 0 && <span className="absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-lime px-1 text-[10px] font-bold text-navy ring-2 ring-surface">{unread}</span>}
+      {unread > 0 && <span className="absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-lime px-1 text-[11px] font-bold text-navy ring-2 ring-surface">{unread}</span>}
     </button>
     <AnimatePresence>
       {open && <motion.div initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6 }}

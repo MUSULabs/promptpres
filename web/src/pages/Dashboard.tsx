@@ -114,7 +114,7 @@ function StageTile({ stage, rows, now }: { stage: StageState; rows: SessionRow[]
       aria-label={`ไฟเวที ${stage.weeks.length} สัปดาห์ล่าสุด: ` + stage.weeks.map((w) => `${w.current ? "สัปดาห์นี้" : thDate(w.start)} ${w.lights} ดวง`).join(", ")}>
       {stage.weeks.map((w) => <div key={w.week} className="flex flex-1 flex-col items-center gap-1.5">
         <span className="flex h-6 items-end gap-[2px]">{Array.from({ length: MAX_LIGHTS }, (_, i) => <span key={i} className={cn("w-1 rounded-full", i < w.lights ? "h-full bg-lime" : "h-1.5 bg-white/15")} />)}</span>
-        <span className={cn("text-[10px]", w.current ? "font-bold text-lime" : w.practiced ? "text-white/70" : "text-white/35")}>{w.current ? "สัปดาห์นี้" : thDate(w.start)}</span>
+        <span className={cn("whitespace-nowrap text-[11px]", w.current ? "font-bold text-lime" : w.practiced ? "text-white/70" : "text-white/35")}>{w.current ? "สัปดาห์นี้" : thDate(w.start)}</span>
       </div>)}
     </div>}
   </motion.section>;
@@ -179,8 +179,8 @@ function RunningTile({ rows }: { rows: SessionRow[] }) {
       <Link to={PATH.result(r.session_id)} className="mt-2 text-sm font-semibold hover:text-brand">{STATUS[r.status]}{r.duration_s ? ` · คลิป ${fmtDuration(r.duration_s)}` : ""} · ดูสถานะ<ArrowRight aria-hidden className="ml-1 inline size-3.5 align-[-2px]" /></Link>
       <ol className="mt-auto flex items-center pt-4">
         {steps.map((s, i) => <li key={s} className="flex flex-1 items-center last:flex-none">
-          <span className="flex flex-col items-center gap-1 text-[10px] text-muted">
-            <span className={cn("grid size-6 place-items-center rounded-full text-[10px] font-bold", i < at ? "bg-brand text-white" : i === at ? "bg-lime text-navy" : "bg-brand-50 text-faint")}>
+          <span className="flex flex-col items-center gap-1 text-[11px] text-muted">
+            <span className={cn("grid size-6 place-items-center rounded-full text-[11px] font-bold", i < at ? "bg-brand text-white" : i === at ? "bg-lime text-navy" : "bg-brand-50 text-faint")}>
               {i < at ? <CheckCircle2 className="size-3.5" /> : i + 1}</span>{s}
           </span>
           {i < steps.length - 1 && <span className={cn("mx-1 mb-4 h-0.5 flex-1 rounded-full", i < at ? "bg-brand" : "bg-line")} />}
@@ -202,7 +202,7 @@ function StartTile({ className }: { className?: string }) {
     <p className="mt-5 text-xs font-semibold text-muted">เวลาเป้าหมาย</p>
     <div className="mt-2 grid grid-cols-4 gap-1.5 rounded-xl bg-surface p-1">
       {TARGET_PRESETS.map((m) => <button key={m} type="button" onClick={() => setMins(m)} aria-pressed={mins === m}
-        className={cn("min-h-11 rounded-lg py-1.5 text-sm font-semibold leading-tight transition-colors", mins === m ? "bg-white text-brand shadow-card" : "text-muted hover:text-ink")}>{m}<span className="block text-[10px] font-medium">นาที</span></button>)}
+        className={cn("min-h-11 rounded-lg py-1.5 text-sm font-semibold leading-tight transition-colors", mins === m ? "bg-white text-brand shadow-card" : "text-muted hover:text-ink")}>{m}<span className="block text-[11px] font-medium">นาที</span></button>)}
     </div>
     <div className="mt-auto grid gap-2 pt-6">
       <Button size="lg" asChild><Link to={`${PATH.new}?min=${mins}&via=camera`}><Mic />เริ่มอัดจากกล้อง</Link></Button>
@@ -245,7 +245,7 @@ function MissionTile({ latest }: { latest?: SessionRow }) {
               {p.text.replace(/\[(\d{1,2}:\d{2})\]/g, "$1")}
             </button></li>; })}
         </ul>
-        {latest && <Link to={PATH.result(latest.session_id)} className="mt-3 inline-block text-xs font-semibold text-brand hover:underline">จากโค้ช AI ของรอบ {thDate(latest.created_at)} · ดูหลักฐาน<ArrowRight aria-hidden className="ml-1 inline size-3.5 align-[-2px]" /></Link>}
+        {latest && <Link to={PATH.result(latest.session_id)} className="mt-2 inline-flex min-h-6 items-center text-xs font-semibold text-brand hover:underline">จากโค้ช AI ของรอบ {thDate(latest.created_at)} · ดูหลักฐาน<ArrowRight aria-hidden className="ml-1 inline size-3.5 align-[-2px]" /></Link>}
       </>}
   </section>;
 }
