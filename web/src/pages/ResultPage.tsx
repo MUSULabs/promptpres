@@ -592,10 +592,9 @@ function EvidenceStudio({ result, player }: { result: Result; player: Player }) 
           <div className="mb-2 flex items-center justify-between text-xs text-white/60"><span>ความหนาแน่นของช่วงหยุดและเสียงเติม</span><span className="tabular-nums">{fmtClock(player.t)}{result.duration_s != null && <> / {fmtDuration(result.duration_s)}</>}</span></div>
           <div className="flex h-8 items-end gap-[2px]" {...(seek ? { role: "toolbar", "aria-label": "ความหนาแน่นของช่วงหยุดและเสียงเติม ใช้ลูกศรซ้ายขวาเลือกช่วง", onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => roveKeys(e, setBarAt) } : {})}>
             {/* without a video the bars and markers only show where things happened: plain shapes, not buttons */}
-            {bins.map((v, i) => { const bar = { className: "flex-1 rounded-t-[2px] bg-lime hover:bg-white", style: { opacity: 0.18 + v * 0.82 },
-              initial: { height: 2 }, whileInView: { height: `${10 + v * 90}%` }, viewport: { once: true }, transition: { delay: i * 0.01 } };
-              return seek ? <motion.button key={i} type="button" data-rove tabIndex={i === barAt ? 0 : -1} aria-label={`ไปที่ ${fmtClock((i / bins.length) * d)}`} onClick={() => { setBarAt(i); seek((i / bins.length) * d); }} {...bar} />
-                : <motion.span key={i} aria-hidden {...bar} />; })}
+            {bins.map((v, i) => { const bar = { className: "flex-1 rounded-t-[2px] bg-lime hover:bg-white", style: { opacity: 0.18 + v * 0.82, height: `${10 + v * 90}%` } };
+              return seek ? <button key={i} type="button" data-rove tabIndex={i === barAt ? 0 : -1} aria-label={`ไปที่ ${fmtClock((i / bins.length) * d)}`} onClick={() => { setBarAt(i); seek((i / bins.length) * d); }} {...bar} />
+                : <span key={i} aria-hidden {...bar} />; })}
           </div>
           <div className="relative mt-3 space-y-2" data-lanes>
             {LANES.map((code) => <Lane key={code} code={code} c={crit(code)} seek={seek} pct={pct} show={show} hide={() => setHover(null)} />)}
@@ -999,7 +998,7 @@ function TopicTable({ topics, seek }: { topics: Topic[]; seek: Seek }) {
 function Val({ k, v, strong }: { k: string; v: number; strong?: boolean }) {
   const [label, unit] = VALUE_LABEL[k] ?? [k, ""];
   return <div className="flex items-baseline justify-between gap-3 text-sm"><dt className="text-muted">{label}</dt>
-    <dd className={cn("whitespace-nowrap tabular-nums", strong && "text-lg font-bold")}>{strong ? <CountUp to={v} decimals={Number.isInteger(v) ? 0 : Math.min(2, String(v).split(".")[1]?.length ?? 1)} /> : v}{unit.startsWith("%") ? "" : " "}<span className="text-xs font-normal text-muted">{unit}</span></dd></div>;
+    <dd className={cn("whitespace-nowrap tabular-nums", strong && "text-lg font-bold")}>{strong ? v.toFixed(Number.isInteger(v) ? 0 : Math.min(2, String(v).split(".")[1]?.length ?? 1)) : v}{unit.startsWith("%") ? "" : " "}<span className="text-xs font-normal text-muted">{unit}</span></dd></div>;
 }
 
 /** A measured value for a sentence: a dash when it is missing, never "null". */

@@ -1,5 +1,4 @@
 /* Badge medals: lime when earned, dashed outline with a progress ring while still locked. */
-import { motion } from "motion/react";
 import { CalendarCheck2, Clock3, Flag, Footprints, Lightbulb, Medal, NotebookPen, RotateCcw, type LucideIcon } from "lucide-react";
 import type { Badge, BadgeId } from "./badges";
 import { cn } from "./ui";
@@ -25,7 +24,7 @@ export function BadgeMedal({ b, size = 72 }: { b: Badge; size?: number }) {
 
 export function BadgeGrid({ list, className }: { list: Badge[]; className?: string }) {
   return <ul className={cn("grid grid-cols-2 gap-3 sm:grid-cols-4", className)}>
-    {list.map((b, i) => <motion.li key={b.id} initial={{ opacity: 0, y: 10 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.05 }}
+    {list.map((b) => <li key={b.id}
       className={cn("flex flex-col items-center rounded-2xl p-4 text-center", b.earned ? "bg-white shadow-card" : "bg-surface")}>
       <BadgeMedal b={b} />
       <b className={cn("mt-3 text-sm leading-snug", !b.earned && "text-muted")}>{b.title}</b>
@@ -33,6 +32,6 @@ export function BadgeGrid({ list, className }: { list: Badge[]; className?: stri
       <span className={cn("mt-2 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums", b.earned ? "bg-lime text-navy" : "bg-white text-muted ring-1 ring-inset ring-line")}>
         {b.earned ? "ได้แล้ว" : `${b.have}/${b.goal}`}
       </span>
-    </motion.li>)}
+    </li>)}
   </ul>;
 }

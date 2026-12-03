@@ -13,6 +13,10 @@ export default defineConfig({
   // in dev mode). Workers follow spec files, and more than 3 parallel browsers (with fake-camera video
   // encoding) made unrelated tests time out on DB waits, so the suite runs on the 3 workers it was built for.
   workers: 3,
+  // On CI the three workers still wait on that one test API now and then (a register or a page load past the
+  // 8 s expect timeout, a different test each run, 3-4 Dec 2026). One retry there; a test that passes on it is
+  // reported as "flaky", so a real failure still fails twice and turns the run red. Locally: no retries.
+  retries: process.env.CI ? 1 : 0,
   use: {
     browserName: "chromium",
     baseURL: `http://127.0.0.1:${PORT}`,

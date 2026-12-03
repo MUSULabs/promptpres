@@ -12,7 +12,7 @@ import { TERM, fmtDuration } from "@/presentation";
 import { MIXED_RUBRIC_NOTE, compatibleRubric, doneRuns, finishedRuns, previousRun } from "@/trend";
 import { Button, Chip, SectionTitle, SHORT_NAME, cn } from "@/v2/ui";
 import { Shell } from "@/v2/Shell";
-import { CountUp, LevelCell, Radar, TrendLines } from "@/v2/viz";
+import { LevelCell, Radar, TrendLines } from "@/v2/viz";
 import { StageLights } from "@/v2/StageLights";
 import { MAX_LIGHTS, countsAsPractice, stageLights, weekIndex, type StageState } from "@/v2/streak";
 import { DashboardSkeleton, EmptyState, ErrorPanel, HelpTip, PRACTICE_STEPS } from "@/v2/states";
@@ -98,7 +98,7 @@ function StageTile({ stage, rows, now }: { stage: StageState; rows: SessionRow[]
       <div className="min-w-0">
         <p className="flex items-center gap-1.5 text-sm font-semibold text-lime"><Lightbulb className="size-4" />ไฟเวที
           <HelpTip dark label="ความหมายของไฟเวที" href={PATH.faq}>สัปดาห์ (จันทร์–อาทิตย์) ที่ซ้อมอย่างน้อย 1 รอบ ไฟติดเพิ่ม 1 ดวง ถ้าทั้งสัปดาห์ไม่ซ้อม ไฟหรี่ 1 ดวง นับจากความสม่ำเสมอ ไม่ใช่ระดับผล</HelpTip></p>
-        <p className="mt-1 text-5xl font-bold leading-none tabular-nums"><CountUp to={stage.lights} /><span className="text-2xl text-white/50">/{MAX_LIGHTS}</span></p>
+        <p className="mt-1 text-5xl font-bold leading-none tabular-nums">{stage.lights}<span className="text-2xl text-white/50">/{MAX_LIGHTS}</span></p>
         <p className="mt-3 font-semibold">{status.t}</p>
         <p className="mt-0.5 text-sm text-white/65">{status.d}</p>
         <div className="mt-4 flex flex-wrap gap-1.5">
@@ -127,7 +127,7 @@ function CountdownTile({ now }: { now: Date }) {
     {left == null || left < 0
       ? <><p className="mt-2 text-lg font-bold leading-snug">{left == null ? "ยังไม่ได้ตั้งวัน" : "วันพรีเซนต์ผ่านไปแล้ว"}</p>
         <Link to={PATH.newDay} className="mt-auto pt-4 text-xs font-semibold text-brand hover:underline">ตั้งวันเพื่อดูแผนซ้อม<ArrowRight aria-hidden className="ml-1 inline size-3.5 align-[-2px]" /></Link></>
-      : <><p className="mt-2 text-4xl font-bold leading-none">{left > 0 ? <><CountUp to={left} /><span className="ml-1.5 text-base font-semibold text-muted">วัน</span></> : <span className="text-2xl">วันนี้!</span>}</p>
+      : <><p className="mt-2 text-4xl font-bold leading-none">{left > 0 ? <>{left}<span className="ml-1.5 text-base font-semibold text-muted">วัน</span></> : <span className="text-2xl">วันนี้!</span>}</p>
         <Link to={PATH.newDay} className="mt-auto pt-4 text-xs font-semibold text-brand hover:underline">{thDate(day!, { day: "numeric", month: "long" })} · ดูแผนซ้อม<ArrowRight aria-hidden className="ml-1 inline size-3.5 align-[-2px]" /></Link></>}
   </motion.div>;
 }
@@ -147,7 +147,7 @@ function LatestTile({ row, prev }: { row?: SessionRow; prev?: SessionRow }) {
     <div className="relative mt-2 flex items-center gap-4">
       <Radar criteria={criteria} previous={prev?.levels ?? undefined} size={150} showLabels={false} dark className="shrink-0" />
       <div className="min-w-0">
-        <p className="text-5xl font-bold leading-none"><CountUp to={up.length} /></p>
+        <p className="text-5xl font-bold leading-none">{up.length}</p>
         <p className="mt-1 flex items-center gap-1 text-sm text-white/75">เกณฑ์ดีขึ้นจากรอบก่อน<HelpTip dark label="ความหมายของเกณฑ์ดีขึ้นจากรอบก่อน" href={`${PATH.how}#levels`}>{TERM["ดีขึ้นจากรอบก่อน"]}</HelpTip></p>
         <div className="mt-3 flex flex-wrap gap-1.5">{up.map((c) => <Chip key={c} tone="lime"><ArrowUp />{SHORT_NAME[c]}</Chip>)}</div>
       </div>
@@ -162,7 +162,7 @@ function LatestTile({ row, prev }: { row?: SessionRow; prev?: SessionRow }) {
 function StatTile({ i, Icon, label, value, unit, note }: { i: number; Icon: typeof Mic; label: string; value: number; unit: string; note: string }) {
   return <motion.div {...rise(i)} className="card flex flex-col p-5">
     <div className="flex items-center justify-between"><p className="text-sm text-muted">{label}</p><span className="grid size-9 place-items-center rounded-xl bg-brand-50 text-brand"><Icon className="size-5" /></span></div>
-    <p className="mt-2 text-4xl font-bold leading-none"><CountUp to={value} /><span className="ml-1.5 text-base font-semibold text-muted">{unit}</span></p>
+    <p className="mt-2 text-4xl font-bold leading-none">{value}<span className="ml-1.5 text-base font-semibold text-muted">{unit}</span></p>
     <p className="mt-auto pt-4 text-xs text-faint">{note}</p>
   </motion.div>;
 }
@@ -267,8 +267,7 @@ function CalendarHeat({ rows, now }: { rows: SessionRow[]; now: Date }) {
       <div className="flex min-w-max gap-1.5" role="img" aria-label={`ปฏิทินการซ้อม ${weeks} สัปดาห์ล่าสุด: ซ้อม ${days} วัน รวม ${total} รอบ`}>
         {cells.map((col, w) => <div key={w} className="flex flex-col gap-1.5">
           {col.map((d) => { const n = count(d), future = d > now;
-            return <motion.div key={d.toISOString()} title={`${thDate(d.toISOString(), { day: "numeric", month: "short" })}: ${n} รอบ`}
-              initial={{ opacity: 0 }} whileInView={{ opacity: 1 }} viewport={{ once: true }} transition={{ delay: w * 0.02 }}
+            return <div key={d.toISOString()} title={`${thDate(d.toISOString(), { day: "numeric", month: "short" })}: ${n} รอบ`}
               className={cn("size-[18px] rounded-[5px]", future ? "bg-transparent ring-1 ring-inset ring-line" : n === 0 ? "bg-brand-50" : n === 1 ? "bg-brand-300" : "bg-brand")} />; })}
         </div>)}
       </div>
@@ -332,9 +331,9 @@ function HistoryList({ rows }: { rows: SessionRow[] }) {
     <div className="hidden grid-cols-[9rem_minmax(0,1fr)_12rem_1.5rem] gap-4 px-3 pb-2 text-xs text-faint md:grid"><span>วันที่</span><CodeRow /><span>เทียบรอบก่อน</span><span /></div>
     {rows.some((r) => r.status === "done") && <div className="px-3 pb-2 text-xs text-faint md:hidden"><CodeRow /></div>}
     <ul className="divide-y divide-line">
-      {rows.map((r, i) => { const prev = previousRun(rows, r.session_id, r.rubric_version); const n = r.levels && prev?.levels ? countUp(prev, r) : 0;
+      {rows.map((r) => { const prev = previousRun(rows, r.session_id, r.rubric_version); const n = r.levels && prev?.levels ? countUp(prev, r) : 0;
         const to = PATH.round(r.session_id, r.status);
-        return <motion.li key={r.session_id} data-session={r.session_id} data-status={r.status} initial={{ opacity: 0 }} whileInView={{ opacity: 1 }} viewport={{ once: true }} transition={{ delay: Math.min(i, 6) * 0.04 }}>
+        return <li key={r.session_id} data-session={r.session_id} data-status={r.status}>
           <Link to={to} className="group grid grid-cols-1 items-center gap-x-4 gap-y-2 rounded-xl px-3 py-3 transition-colors hover:bg-surface md:grid-cols-[9rem_minmax(0,1fr)_12rem_1.5rem]">
             <div>
               <p className="font-semibold">{thDate(r.created_at, { day: "numeric", month: "short", year: "2-digit" })}</p>
@@ -347,7 +346,7 @@ function HistoryList({ rows }: { rows: SessionRow[] }) {
             <div>{n > 0 && <Chip tone="lime"><ArrowUp />ดีขึ้นจากรอบก่อน {n} เกณฑ์</Chip>}</div>
             <ChevronRight className="hidden size-5 text-faint transition-transform group-hover:translate-x-1 group-hover:text-brand md:block" />
           </Link>
-        </motion.li>; })}
+        </li>; })}
     </ul>
     <p className="mt-3 px-3 text-xs text-faint">"ดีขึ้นจากรอบก่อน" = ระดับที่ระบบวัดได้สูงกว่ารอบก่อน ไม่ใช่หลักฐานว่าทักษะเพิ่มขึ้น</p>
     <p className="mt-1 px-3 text-xs text-faint">{CODES.map((c) => `${c} ${SHORT_NAME[c]}`).join(" · ")}</p>

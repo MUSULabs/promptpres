@@ -101,9 +101,8 @@ test("the time gauge turns to the measured time and names its zones; a card with
   });
   await openResult(page, id);
   const needle = card(page, "T1").locator("[data-angle]");
-  await needle.scrollIntoViewIfNeeded();
   await expect(needle).toHaveAttribute("data-angle", "-75");
-  await expect(needle).toHaveAttribute("data-drawn", "-75", { timeout: 8_000 });   // the needle really moved there
+  await expect(needle).toHaveAttribute("transform", "rotate(-75 100 100)");     // drawn there, without scrolling to it
   await expect(card(page, "T1").locator("[data-gauge-legend]")).toContainText("ระดับ 4 จุดแข็ง");
   await expect(card(page, "T1").locator("[data-card-body]")).toHaveAttribute("data-card-body", "viz");
   // no target: nothing to draw, so the text side takes the whole card

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { roveKeys } from "./states";
-import { animate, motion, useInView, useReducedMotion } from "motion/react";
+import { animate, useReducedMotion } from "motion/react";
 import { ArrowDown, ArrowUp, Check, Equal, Flag, HelpCircle, Trophy, Wrench, type LucideIcon } from "lucide-react";
 import type { Criterion, CriterionCode, Topic } from "@/contract";
 import { COVERAGE_LABEL, fmtClock, fmtDuration } from "@/presentation";
@@ -32,6 +32,10 @@ export function LevelWord({ level, className }: { level: number | null; classNam
 
 /* ---------- Levels ---------- */
 
+/* Data never waits for scrolling (owner, 4 Dec 2026): values, bars, needles and lines are drawn as they are from the
+   first paint. Parts that grew, drew or counted once scrolled into view showed nothing, or 0.0, in a full-page
+   capture, in print and to a screen reader. tests/no-scroll-wait.spec.ts keeps it so. */
+
 /** 4-step level band. Unanalysable is a dashed outline with "?" — never an empty bar that could read as level 1. */
 export function LevelMeter({ level, className, size = "md", dark }: { level: number | null; className?: string; size?: "sm" | "md"; dark?: boolean }) {
   const h = size === "sm" ? "h-1.5" : "h-2.5";
@@ -39,10 +43,8 @@ export function LevelMeter({ level, className, size = "md", dark }: { level: num
     <div className={cn("flex-1 rounded-full border-[1.5px] border-dashed", dark ? "border-white/40" : "border-faint", h)} /><HelpCircle className="size-4" />
   </div>;
   return <div className={cn("flex gap-1", className)} role="img" aria-label={`ระดับ ${level} จาก 4`}>
-    {[1, 2, 3, 4].map((i) => <motion.div key={i} className={cn("flex-1 rounded-full", h)}
-      initial={{ scaleX: 0.3, opacity: 0.4 }} whileInView={{ scaleX: 1, opacity: 1 }} viewport={{ once: true }}
-      transition={{ delay: i * 0.08, duration: 0.5, ease: "easeOut" }}
-      style={{ background: i <= level ? LEVEL_COLOR[level] : dark ? "rgb(255 255 255 / 0.15)" : "var(--color-line)", originX: 0 }} />)}
+    {[1, 2, 3, 4].map((i) => <div key={i} className={cn("flex-1 rounded-full", h)}
+      style={{ background: i <= level ? LEVEL_COLOR[level] : dark ? "rgb(255 255 255 / 0.15)" : "var(--color-line)" }} />)}
   </div>;
 }
 
@@ -93,17 +95,17 @@ export function DeltaTag({ before, now, className }: { before: number | null | u
 
 /* ---------- Numbers ---------- */
 
+/** A number that counts up from 0 as it mounts: only for a showpiece that is on screen the moment it mounts (a recap
+ *  slide, the opening scene). A measured value on a page is a plain number (see the note above LevelMeter). */
 export function CountUp({ to, decimals = 0, duration = 1.2, className, suffix }: { to: number; decimals?: number; duration?: number; className?: string; suffix?: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const inView = useInView(ref, { once: true });
   const still = useReducedMotion();
   const [v, setV] = useState(still ? to : 0);
   useEffect(() => {
-    if (!inView || still) { if (still) setV(to); return; }
+    if (still) { setV(to); return; }
     const c = animate(0, to, { duration, ease: "easeOut", onUpdate: setV });
     return () => c.stop();
-  }, [inView, to, duration, still]);
-  return <span ref={ref} className={cn("tabular-nums", className)}>{v.toFixed(decimals)}{suffix}</span>;
+  }, [to, duration, still]);
+  return <span className={cn("tabular-nums", className)}>{v.toFixed(decimals)}{suffix}</span>;
 }
 
 /* ---------- Radar ---------- */
@@ -116,9 +118,6 @@ export function Radar({ criteria, previous, size = 320, showLabels = true, class
   criteria: Criterion[]; previous?: Partial<Record<CriterionCode, number | null>>; size?: number; showLabels?: boolean;
   className?: string; active?: CriterionCode | null; onPick?: (c: CriterionCode) => void; dark?: boolean;
 }) {
-  const ref = useRef<SVGSVGElement>(null);
-  const inView = useInView(ref, { once: true, margin: "-40px" });
-  const still = useReducedMotion();
   const c = 160, R = 108;
   const pt = (i: number, r: number) => {
     const a = -Math.PI / 2 + (i * 2 * Math.PI) / ORDER.length;
@@ -133,16 +132,14 @@ export function Radar({ criteria, previous, size = 320, showLabels = true, class
   const grid = dark ? "white" : "var(--color-brand)";
   const shape = dark ? "var(--color-lime)" : "var(--color-brand)";
 
-  return <svg ref={ref} viewBox={showLabels ? "-74 -14 468 348" : "36 36 248 248"} width={size} height={showLabels ? size * 348 / 468 : size}
+  return <svg viewBox={showLabels ? "-74 -14 468 348" : "36 36 248 248"} width={size} height={showLabels ? size * 348 / 468 : size}
     className={cn("h-auto max-w-full", className)} role="img"
     aria-label={"กราฟเรดาร์ 8 เกณฑ์: " + ORDER.map((code) => `${SHORT_NAME[code]} ${byCode[code]?.level ?? "วิเคราะห์ไม่ได้"}`).join(", ")}>
     {[1, 2, 3, 4].map((l) => <polygon key={l} points={ORDER.map((_, i) => pt(i, (l / 4) * R).join(",")).join(" ")}
       fill={l === 4 ? (dark ? "rgb(255 255 255 / 0.06)" : "var(--color-brand-50)") : "none"} stroke={grid} strokeOpacity={l === 4 ? 0.25 : 0.12} strokeWidth={1.2} />)}
     {ORDER.map((code, i) => { const [x, y] = pt(i, R); return <line key={code} x1={c} y1={c} x2={x} y2={y} stroke={grid} strokeOpacity={0.12} strokeWidth={1.2} />; })}
     {prev && <polygon points={prev} fill="none" stroke={dark ? "white" : "var(--color-faint)"} strokeOpacity={dark ? 0.55 : 1} strokeWidth={1.8} strokeDasharray="5 5" />}
-    <motion.polygon data-shape="now" points={now} fill={shape} fillOpacity={dark ? 0.3 : 0.16} stroke={shape} strokeWidth={2.5} strokeLinejoin="round"
-      initial={still ? false : { scale: 0, opacity: 0 }} animate={inView ? { scale: 1, opacity: 1 } : undefined}
-      transition={{ type: "spring", stiffness: 110, damping: 18, delay: 0.15 }} style={{ transformOrigin: "160px 160px", transformBox: "view-box" }} />
+    <polygon data-shape="now" points={now} fill={shape} fillOpacity={dark ? 0.3 : 0.16} stroke={shape} strokeWidth={2.5} strokeLinejoin="round" />
     {ORDER.map((code, i) => {
       const cr = byCode[code]; const lv = cr?.level ?? null;
       const [x, y] = lv == null ? pt(i, R + 16) : pt(i, (lv / 4) * R);
@@ -152,11 +149,9 @@ export function Radar({ criteria, previous, size = 320, showLabels = true, class
       const dotFill = lv == null ? (dark ? "transparent" : "white") : LEVEL_COLOR[lv] ?? shape;
       return <g key={code} data-axis={code} data-level={lv ?? "unanalyzable"} className={onPick ? "cursor-pointer" : undefined} onClick={onPick ? () => onPick(code) : undefined}>
         {isActive && <circle cx={x} cy={y} r={15} fill={shape} fillOpacity={0.2} />}
-        <motion.circle cx={x} cy={y} r={isActive ? 8 : 5.5} fill={dotFill}
+        <circle cx={x} cy={y} r={isActive ? 8 : 5.5} fill={dotFill}
           stroke={lv == null ? (dark ? "white" : "var(--color-faint)") : isActive ? (dark ? "white" : "var(--color-navy)") : "white"} strokeWidth={lv == null ? 1.8 : isActive ? 3 : 2}
-          strokeDasharray={lv == null ? "3 3" : undefined}
-          initial={still ? false : { scale: 0 }} animate={inView ? { scale: 1 } : undefined}
-          transition={{ delay: 0.45 + i * 0.06, type: "spring", stiffness: 380, damping: 18 }} style={{ transformBox: "fill-box", transformOrigin: "center" }} />
+          strokeDasharray={lv == null ? "3 3" : undefined} />
         {showLabels && <text x={lx} y={ly} textAnchor={Math.abs(lx - c) < 8 ? "middle" : lx > c ? "start" : "end"} dominantBaseline="middle"
           className={cn("text-[13px] font-semibold", dark ? "fill-white" : "fill-ink", isActive && (dark ? "fill-lime" : "fill-brand"))}>
           {SHORT_NAME[code]}<tspan className={dark ? "fill-white/60 font-normal" : "fill-faint font-normal"}> {lv ?? "?"}</tspan>
@@ -216,27 +211,17 @@ export function TimeGauge({ span, target, bands, className }: { span: number; ta
   const deg = (pct: number) => Math.min(90, (pct / 30) * 90);
   const p = (a: number, r = 80) => [100 + r * Math.sin((a * Math.PI) / 180), 100 - r * Math.cos((a * Math.PI) / 180)] as const;
   const arc = (from: number, to: number) => { const [x1, y1] = p(from), [x2, y2] = p(to); return `M${x1} ${y1} A80 80 0 0 1 ${x2} ${y2}`; };
-  // the needle turns with an SVG rotate around the hub (a CSS rotate on an SVG group pivots on the wrong point)
-  const ref = useRef<SVGSVGElement>(null);
-  const seen = useInView(ref, { once: true });
-  const still = useReducedMotion();
-  const [a, setA] = useState(still ? angle : -90);
-  useEffect(() => {
-    if (still) { setA(angle); return; }
-    if (!seen) return;
-    const c = animate(-90, angle, { type: "spring", stiffness: 60, damping: 12, delay: 0.2, onUpdate: setA });
-    return () => c.stop();
-  }, [seen, still, angle]);
+  // the needle is an SVG rotate around the hub (a CSS rotate on an SVG group pivots on the wrong point)
   const [tx1, ty1] = p(0, 66), [tx2, ty2] = p(0, 93);
   return <div className={cn("relative", className)}>
-    <svg ref={ref} viewBox="0 -8 200 128" className="w-full overflow-visible" role="img"
+    <svg viewBox="0 -8 200 128" className="w-full overflow-visible" role="img"
       aria-label={`เวลานำเสนอจริง ${fmtDuration(span)} เป้าหมาย ${fmtDuration(target)} ${dev >= 0 ? "ยาวกว่า" : "สั้นกว่า"}เป้าหมาย ${Math.abs(dev).toFixed(1)}%`}>
       <path d={arc(-90, 90)} fill="none" stroke="var(--color-brand-50)" strokeWidth={16} />
       {bands && <path d={arc(-deg(bands.l3), deg(bands.l3))} fill="none" stroke="color-mix(in srgb, var(--color-level-3) 32%, white)" strokeWidth={16} data-band="3" />}
       {bands && <path d={arc(-deg(bands.l4), deg(bands.l4))} fill="none" stroke="var(--color-level-4)" strokeWidth={16} data-band="4" />}
       <line x1={tx1} y1={ty1} x2={tx2} y2={ty2} stroke="var(--color-navy)" strokeWidth={2} strokeLinecap="round" />
       <text x={100} y={-1} className="fill-ink text-[10px] font-semibold" textAnchor="middle">เป้าหมาย {fmtDuration(target)}</text>
-      <g transform={`rotate(${a} 100 100)`} data-angle={Math.round(angle)} data-drawn={Math.round(a)}>
+      <g transform={`rotate(${angle} 100 100)`} data-angle={Math.round(angle)}>
         <line x1={100} y1={100} x2={100} y2={36} stroke="var(--color-navy)" strokeWidth={4} strokeLinecap="round" />
       </g>
       <circle cx={100} cy={100} r={7} fill="var(--color-navy)" />
@@ -259,11 +244,10 @@ export function SpeedRuler({ value, band, className }: { value: number; band: [n
   return <div className={cn("pt-8", className)}>
     <div className="relative h-3 rounded-full bg-brand-50">
       <div className="absolute inset-y-0 rounded-full bg-lime" style={{ left: `${pct(band[0])}%`, width: `${pct(band[1]) - pct(band[0])}%` }} />
-      <motion.div className="absolute -top-8 flex -translate-x-1/2 flex-col items-center" initial={{ left: "0%" }} whileInView={{ left: `${pct(value)}%` }}
-        viewport={{ once: true }} transition={{ type: "spring", stiffness: 70, damping: 14 }}>
+      <div className="absolute -top-8 flex -translate-x-1/2 flex-col items-center" style={{ left: `${pct(value)}%` }}>
         <span className="rounded-md bg-navy px-1.5 py-0.5 text-[11px] font-bold text-white tabular-nums">{value.toFixed(1)}</span>
         <span className="h-6 w-0.5 rounded-full bg-navy" />
-      </motion.div>
+      </div>
     </div>
     <div className="mt-1.5 flex justify-between text-[11px] text-faint"><span>ช้า</span><span className="flex items-center gap-1"><span className="h-2 w-4 rounded-full bg-lime" />ช่วงที่ฟังสบาย (พยางค์/วินาที)</span><span>เร็ว</span></div>
   </div>;
@@ -271,7 +255,6 @@ export function SpeedRuler({ value, band, className }: { value: number; band: [n
 
 /** C2: topic coverage donut (clear / brief / not mentioned). */
 export function CoverageDonut({ topics, size = 124, className }: { topics: Topic[]; size?: number; className?: string }) {
-  const still = useReducedMotion();      // MotionConfig "user" skips transforms only, not strokeDashoffset
   const n = topics.length || 1;
   const parts = [
     { k: "clear", label: COVERAGE_LABEL.clear, color: "var(--color-brand)", v: topics.filter((t) => t.coverage === "clear").length },
@@ -285,10 +268,8 @@ export function CoverageDonut({ topics, size = 124, className }: { topics: Topic
       <circle cx={60} cy={60} r={r} fill="none" stroke="var(--color-brand-50)" strokeWidth={14} />
       {parts.map((p) => {
         const len = (p.v / n) * C; const off = acc; acc += len;
-        return <motion.circle key={p.k} cx={60} cy={60} r={r} fill="none" stroke={p.color} strokeWidth={14}
-          strokeDasharray={`${Math.max(0, len - 2)} ${C}`} initial={still ? false : { strokeDashoffset: C }} animate={still ? { strokeDashoffset: -off } : undefined}
-          whileInView={still ? undefined : { strokeDashoffset: -off }} viewport={{ once: true }}
-          transition={{ duration: 0.9, ease: "easeOut" }} />;
+        return <circle key={p.k} cx={60} cy={60} r={r} fill="none" stroke={p.color} strokeWidth={14}
+          strokeDasharray={`${Math.max(0, len - 2)} ${C}`} strokeDashoffset={-off} />;
       })}
     </svg>
     <ul className="space-y-1.5 text-sm">
@@ -304,7 +285,6 @@ export function CoverageDonut({ topics, size = 124, className }: { topics: Topic
  *  a line is marked swapped only when some other compared topic is in the opposite order, so a skipped topic in
  *  between never makes the rest look out of order. */
 export function OrderFlow({ topics, className }: { topics: Topic[]; className?: string }) {
-  const still = useReducedMotion();
   const planned = [...topics].sort((a, b) => a.order - b.order);
   const spoken = planned.filter((t) => t.coverage === "clear" && t.first_mention_s != null).sort((a, b) => a.first_mention_s! - b.first_mention_s!);
   const row = 26, h = planned.length * row + 6;
@@ -318,9 +298,8 @@ export function OrderFlow({ topics, className }: { topics: Topic[]; className?: 
       {planned.map((t, i) => {
         const j = spokenIdx.get(t.id); if (j == null) return null;
         const y1 = i * row + row / 2, y2 = j * row + row / 2, swapped = crosses(t);
-        return <motion.path key={t.id} d={`M2 ${y1} C28 ${y1} 28 ${y2} 54 ${y2}`} fill="none" stroke={swapped ? "var(--color-navy)" : "var(--color-brand-300)"}
-          strokeWidth={swapped ? 3 : 2} strokeDasharray={swapped ? "5 4" : undefined} data-order-line={t.id} data-swapped={swapped || undefined}
-          initial={still ? false : { pathLength: 0 }} whileInView={still ? undefined : { pathLength: 1 }} viewport={{ once: true }} transition={{ duration: 0.7, delay: i * 0.1 }} />;
+        return <path key={t.id} d={`M2 ${y1} C28 ${y1} 28 ${y2} 54 ${y2}`} fill="none" stroke={swapped ? "var(--color-navy)" : "var(--color-brand-300)"}
+          strokeWidth={swapped ? 3 : 2} strokeDasharray={swapped ? "5 4" : undefined} data-order-line={t.id} data-swapped={swapped || undefined} />;
       })}
     </svg>
     <div className="min-w-0"><p className="mb-1 whitespace-nowrap font-semibold text-faint">พูดจริง</p>{spoken.map((t) => <p key={t.id} className="flex min-w-0 items-center" title={t.title} style={{ height: row }} data-spoken={t.order}>
@@ -336,8 +315,7 @@ export function OrderFlow({ topics, className }: { topics: Topic[]; className?: 
 export function ShareBar({ parts, className }: { parts: { label: string; pct: number; color: string }[]; className?: string }) {
   return <div className={className}>
     <div className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-brand-50">
-      {parts.map((p, i) => <motion.div key={p.label} className="first:rounded-l-full last:rounded-r-full" style={{ background: p.color }}
-        initial={{ width: 0 }} whileInView={{ width: `${p.pct}%` }} viewport={{ once: true }} transition={{ duration: 0.8, delay: i * 0.1 }} />)}
+      {parts.map((p) => <div key={p.label} className="first:rounded-l-full last:rounded-r-full" style={{ background: p.color, width: `${p.pct}%` }} />)}
     </div>
     <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
       {parts.map((p) => <li key={p.label} className="flex items-center gap-1.5"><span className="size-2.5 rounded-full" style={{ background: p.color }} /><span className="text-muted">{p.label}</span> <b className="tabular-nums">{Math.round(p.pct)}%</b></li>)}
@@ -357,11 +335,10 @@ export function MomentStrip({ evidence, duration, color = "var(--color-brand)", 
     {evidence.map((e, i) => {
       const w = Math.max(0.9, ((e.end_s - e.start_s) / duration) * 100);
       const style = { left: `${(e.start_s / duration) * 100}%`, width: `${w}%`, background: color, minWidth: 4 };
-      const anim = { initial: { scaleY: 0 }, whileInView: { scaleY: 1 }, viewport: { once: true }, transition: { delay: i * 0.03 } };
       // only clickable when there is a video to jump in; otherwise a plain mark, not a dead button
-      return onSeek ? <motion.button key={i} type="button" data-rove tabIndex={i === focusAt ? 0 : -1} aria-label={`ไปที่ ${fmtClock(e.start_s)}`} onClick={() => { setAt(i); onSeek(e.start_s); }}
-        className="absolute inset-y-1 rounded-sm hover:brightness-125 focus-visible:z-10" style={style} {...anim} />
-        : <motion.span key={i} aria-hidden className="absolute inset-y-1 rounded-sm" style={style} {...anim} />;
+      return onSeek ? <button key={i} type="button" data-rove tabIndex={i === focusAt ? 0 : -1} aria-label={`ไปที่ ${fmtClock(e.start_s)}`} onClick={() => { setAt(i); onSeek(e.start_s); }}
+        className="absolute inset-y-1 rounded-sm hover:brightness-125 focus-visible:z-10" style={style} />
+        : <span key={i} aria-hidden className="absolute inset-y-1 rounded-sm" style={style} />;
     })}
   </div>;
 }

@@ -129,10 +129,11 @@ export async function lineCount(l: Locator) {
 export async function noSideScroll(page: Page, widths = [360, 1440]) {
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
-    // vw-based sizes settle on the next frame after the viewport changes
-    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-    expect(await page.evaluate(() => document.documentElement.scrollWidth), `viewport ${width}px`).toBeLessThanOrEqual(width);
-    expect(await cutOff(page), `content cut off at the edge at ${width}px`).toEqual([]);
+    // A page busy with a video can still have its old width's styles a few frames after the resize (seen at 360 px:
+    // the desktop sidebar padding was still applied two frames on, and gone 0.8 s later, 4 Dec 2026). So wait until
+    // the layout has settled; something really cut off stays cut off and still fails after the wait.
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), { message: `viewport ${width}px`, timeout: 3_000 }).toBeLessThanOrEqual(width);
+    await expect.poll(() => cutOff(page), { message: `content cut off at the edge at ${width}px`, timeout: 3_000 }).toEqual([]);
   }
 }
 

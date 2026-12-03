@@ -2,7 +2,6 @@
    8 criteria are laid out level against level. Only rounds with a comparable rubric are compared (trend.ts). */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { motion } from "motion/react";
 import { ArrowRight, Pause, Play, RotateCcw } from "lucide-react";
 import type { CriterionCode, SessionRow } from "@/contract";
 import { CRITERION_NAME, SKILLS, fmtDuration } from "@/presentation";
@@ -73,7 +72,7 @@ function CompareRuns({ runs, params, setParams }: { runs: SessionRow[]; params: 
             {SKILLS.map((s) => <div key={s.key}>
               <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><SkillIcon skill={s.key} className="size-8 rounded-lg [&_svg]:size-4" />{s.label}<span className="font-normal text-faint">· {SKILL_STYLE[s.key].tagline}</span></p>
               <ul className="divide-y divide-line rounded-2xl bg-surface">
-                {s.codes.map((c, i) => <Row key={c} code={c} a={older.levels?.[c] ?? null} b={newer.levels?.[c] ?? null} i={i} />)}
+                {s.codes.map((c) => <Row key={c} code={c} a={older.levels?.[c] ?? null} b={newer.levels?.[c] ?? null} />)}
               </ul>
             </div>)}
           </div>
@@ -98,13 +97,12 @@ function Picker({ title, value, runs, onChange }: { title: string; value: string
   </label>;
 }
 
-function Row({ code, a, b, i }: { code: CriterionCode; a: number | null; b: number | null; i: number }) {
-  return <motion.li initial={{ opacity: 0, x: -8 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.05 }}
-    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto_9rem]">
+function Row({ code, a, b }: { code: CriterionCode; a: number | null; b: number | null }) {
+  return <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto_9rem]">
     <span className="min-w-0 text-sm"><b className="mr-1.5 text-brand">{code}</b>{CRITERION_NAME[code]}</span>
     <span className="flex items-center gap-2"><LevelCell v={a} className="size-9 rounded-xl text-sm" /><ArrowRight className="size-4 text-faint" /><LevelCell v={b} className="size-9 rounded-xl text-sm" /></span>
     <span className="col-span-2 sm:col-span-1 sm:text-right">{a != null && b != null ? <DeltaTag before={a} now={b} /> : <span className="text-xs text-faint">เทียบไม่ได้ในรอบนี้</span>}</span>
-  </motion.li>;
+  </li>;
 }
 
 /* Both real videos driven together: play, pause and the slider move both to the same second. A round whose
