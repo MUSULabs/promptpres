@@ -23,7 +23,7 @@ import { useSessionResult } from "@/useSessionResult";
 import { Button, SectionTitle, SHORT_NAME, SKILL_STYLE, SkillIcon, cn } from "@/v2/ui";
 import { Shell } from "@/v2/Shell";
 import { PPre } from "@/v2/PPre";
-import { CountUp, CoverageDonut, DeltaTag, LEVEL_TONE, LevelBadge, LevelMeter, LevelWord, MomentStrip, OrderFlow, Radar, ShareBar, SpeedRuler, TimeGauge, levelTone } from "@/v2/viz";
+import { CountUp, CoverageDonut, DeltaTag, LEVEL_TONE, LevelBadge, LevelMeter, LevelTab, LevelWord, MomentStrip, OrderFlow, Radar, ShareBar, SpeedRuler, TimeGauge, levelTone } from "@/v2/viz";
 import { StageLights } from "@/v2/StageLights";
 import { EmptyState, ErrorPanel, HelpTip, Skeleton, SkipButton, roveKeys, useFocusTrap } from "@/v2/states";
 import { PREF, readPref, useMissions, writePref } from "@/v2/prefs";
@@ -823,14 +823,13 @@ function FixWord({ item, level }: { item: BoardItem; level: number | null }) {
     : <LevelWord level={level} />;
 }
 
-/** Focus 2–3: a white card with the level bar on its left edge. */
+/** Focus 2–3: a white card with the level tab on its left edge, beside the badge. */
 function FocusRow({ n, item, result, seek, onOpen }: { n: number; item: BoardItem; result: Result; seek: Seek; onOpen: (c: CriterionCode) => void }) {
   const { meta } = useR();
   const c = item.code ? result.criteria.find((x) => x.code === item.code) : undefined;
   const first = c?.evidence[0];
-  const t = levelTone(c?.level);
-  return <li className="card p-4 sm:p-5" data-board-row={c?.code ?? "coach"} data-level={c?.level ?? "na"} data-focus={n}
-    style={t ? { boxShadow: `inset 4px 0 0 ${t.solid}, var(--shadow-card)` } : undefined}>
+  return <li className="card group/tab relative overflow-hidden p-4 sm:p-5" data-board-row={c?.code ?? "coach"} data-level={c?.level ?? "na"} data-focus={n}>
+    <LevelTab level={c?.level} side="left" className="top-4 h-9 sm:top-5" />
     {c && <div className="flex items-start gap-3">
       <LevelBadge level={c.level} className="size-9 rounded-lg text-base" />
       <div className="min-w-0 flex-1">
@@ -920,7 +919,6 @@ function CriterionCard({ c, result, open, toggle, seek }: { c: Criterion; result
   const scored = new Set(meta?.scored_values ?? []);
   const values = Object.entries(c.values).filter(([, v]) => v != null);
   const na = c.status !== "ok";
-  const tone = levelTone(c.level);
   const keys = (meta?.scored_values ?? []).filter((k) => c.values[k] != null);
   const viz = na ? null : cardViz(c, result, seek, all);
   const advice = c.feedback_id ? fb[c.feedback_id] : undefined;
@@ -931,8 +929,8 @@ function CriterionCard({ c, result, open, toggle, seek }: { c: Criterion; result
         <span className="mt-0.5 block text-sm text-muted" data-reading>{na ? "วิเคราะห์ไม่ได้ในรอบนี้" : reading ? [reading.word, reading.detail].filter(Boolean).join(" · ") : metaStatus === "loading" ? "กำลังโหลดคำอ่าน…" : `ระดับ ${c.level} จาก 4`}</span>
       </span></>;
   return <motion.article id={`card-${c.code}`} layout="position" data-criterion={c.code} data-level={c.level ?? "na"} tabIndex={-1}
-    className={cn("@container scroll-mt-36 overflow-hidden rounded-panel outline-none", na ? "border-[1.5px] border-dashed border-faint bg-white/60" : "bg-white shadow-card", open && "ring-2 ring-brand", open && !na && "md:col-span-2")}>
-    {tone && <div aria-hidden data-stripe className={cn("h-1", c.level === 4 && "bg-level-4-gradient")} style={c.level === 4 ? undefined : { background: tone.solid }} />}
+    className={cn("group/tab @container relative scroll-mt-36 overflow-hidden rounded-panel outline-none", na ? "border-[1.5px] border-dashed border-faint bg-white/60" : "bg-white shadow-card", open && "ring-2 ring-brand", open && !na && "md:col-span-2")}>
+    <LevelTab level={c.level} active={open} className="left-5 w-12" />
     {na ? <div className="flex w-full items-center gap-4 p-5">{head}</div>
       : <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full items-center gap-4 p-5 text-left transition-colors hover:bg-surface/50">
         {head}
