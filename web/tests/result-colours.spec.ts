@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, card, finishedRound, onlyDone, openResult, videoClock } from "./helpers";
+import { test, expect, card, clipped, finishedRound, noSideScroll, onlyDone, openResult, videoClock } from "./helpers";
 
 // Result colours (owner, 30 Nov 2026): 4 จุดแข็ง green · 3 ใช้ได้ blue · 2 ควรปรับ orange · 1 ดูก่อน coral, always with the
 // number and the word; step 3 "ก้าวต่อไป" names what to fix first (the first one as a spotlight); cards are grouped by skill.
@@ -159,6 +159,35 @@ test("the order picture compares only clearly explained topics and marks only li
   await page.reload();
   await expect(lines()).toHaveCount(4);
   expect(await swapped().evaluateAll((els) => els.map((el) => el.getAttribute("data-order-line")).sort())).toHaveLength(2);
+});
+
+test("long real topic titles stay inside the order picture at every width", async ({ page, request }) => {
+  // the fixture's topics are short; a real report has titles like these (owner's screenshot, 4 Dec 2026)
+  const titles = ["ความเป็นมาและความสำคัญของปัญหา", "แนวคิดและหลักการของ PromptPre's", "เกณฑ์การวิเคราะห์ 8 เกณฑ์ใน 4 ด้าน",
+    "สถาปัตยกรรมข้อเสนอแนะ 3 ชั้น", "การออกแบบระบบ PromptPre's", "ขั้นตอนการพัฒนา การทดสอบซอฟต์แวร์ และการประเมินผลระบบ",
+    "ผลการดำเนินงานและการประเมินระบบ", "สรุปผลการดำเนินงาน อภิปรายผล และข้อเสนอแนะ"];
+  const first = [10, 60, 200, null, 150, 300, 500, 600];             // topic 4 brief (not compared); 5 before 3
+  const id = await finishedRound(request);
+  await patchResult(page, id, (r) => {
+    r.topics = titles.map((title, i) => ({ id: `t${i + 1}`, title, order: i + 1, coverage: first[i] == null ? "brief" : "clear",
+      first_mention_s: first[i], evidence_quote: null }));
+  });
+  await openResult(page, id);
+  const c1 = card(page, "C1");
+  await expect(c1.locator("[data-order-line]")).toHaveCount(7);
+  await expect(c1.locator("[data-swapped]")).toHaveCount(2);         // 3 and 5
+  const chip = c1.locator('[data-spoken="5"] span[aria-hidden]');
+  for (const width of [360, 768, 1125, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => clipped(page, "[data-criterion]"), { message: `cards at ${width}px` }).toEqual([]);
+    // a narrow card names the spoken order by number only; a wide one keeps the titles
+    if (width === 360) await expect(chip).toBeVisible();
+    if (width === 1440) await expect(chip).toBeHidden();
+  }
+  await noSideScroll(page, [360, 768, 1125, 1440]);
+  // the opened card spans both columns and still holds everything
+  await c1.locator("button[aria-expanded]").first().click();
+  await expect.poll(() => clipped(page, "[data-criterion]")).toEqual([]);
 });
 
 test("an older round's plan keeps its own ticks and never clears the newest round's", async ({ page, request }) => {

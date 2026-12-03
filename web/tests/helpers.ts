@@ -157,6 +157,31 @@ export function cutOff(page: Page) {
   });
 }
 
+/** Content that runs out of a clipping box inside `scope` (a card with overflow hidden), so part of it is silently
+    cut and the rest can sit over its neighbours. cutOff() misses this: it only looks at the screen edge.
+    Text that a box shortens on purpose ("…" with truncate) stays inside its own box and is fine; so is content
+    inside a scroller and screen-reader-only text. Returns up to 5 "how far · what · inside what" lines. */
+export function clipped(page: Page, scope: string) {
+  return page.locator(scope).evaluateAll((roots) => {
+    const name = (el: Element) => `${el.tagName.toLowerCase()}${el.id ? "#" + el.id : ""} "${(el.textContent ?? "").trim().slice(0, 30)}"`;
+    const out: string[] = [];
+    for (const root of roots) for (const el of [root, ...root.querySelectorAll("*")]) {
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1 || el.closest(".sr-only, [aria-hidden=true]")) continue;
+      for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
+        const x = getComputedStyle(up).overflowX;
+        if (x === "auto" || x === "scroll") break;
+        if (x === "hidden" || x === "clip") {
+          const box = up.getBoundingClientRect(), over = Math.max(r.right - box.right, box.left - r.left);
+          if (over > 1) out.push(`${Math.round(over)}px · ${name(el)} · inside ${name(up)}`);
+          break;
+        }
+      }
+    }
+    return out.slice(0, 5);
+  });
+}
+
 /** Keep the camera tracks reachable from the test, to check they are turned off. */
 export async function keepTracks(page: Page) {
   await page.addInitScript(() => {

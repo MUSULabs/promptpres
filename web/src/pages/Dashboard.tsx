@@ -93,7 +93,7 @@ function StageTile({ stage, rows, now }: { stage: StageState; rows: SessionRow[]
     : { t: `ซ้อมภายใน ${stage.daysLeft} วันเพื่อรักษาไฟ`, d: "ถ้าทั้งสัปดาห์ไม่ได้ซ้อม ไฟจะหรี่ลง 1 ดวง (ไม่ดับหมดทันที)" };
   return <motion.section {...rise(0)} data-tour="stage" className="relative overflow-hidden rounded-panel bg-navy p-5 text-white shadow-lift sm:p-6 lg:col-span-7">
     <div aria-hidden className="absolute -left-20 -top-24 size-72 rounded-full bg-brand/40 blur-3xl" />
-    <div className="relative grid grid-cols-1 items-center gap-5 sm:grid-cols-[1.15fr_1fr]">
+    <div className="relative grid grid-cols-1 items-center gap-5 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       <StageLights lights={stage.lights} atRisk={stage.atRisk} className="bg-navy-950/60 ring-1 ring-inset ring-white/10" />
       <div className="min-w-0">
         <p className="flex items-center gap-1.5 text-sm font-semibold text-lime"><Lightbulb className="size-4" />ไฟเวที
@@ -329,13 +329,13 @@ function HistoryList({ rows }: { rows: SessionRow[] }) {
     <SectionTitle eyebrow="ประวัติการซ้อม" title={`ส่งซ้อมแล้ว ${rows.filter(countsAsPractice).length} รอบ`} className="mb-3">
       <Button asChild size="sm" variant="soft"><Link to={PATH.compare()}><ArrowLeftRight />เทียบ 2 รอบ</Link></Button>
     </SectionTitle>
-    <div className="hidden grid-cols-[9rem_1fr_12rem_1.5rem] gap-4 px-3 pb-2 text-xs text-faint md:grid"><span>วันที่</span><CodeRow /><span>เทียบรอบก่อน</span><span /></div>
+    <div className="hidden grid-cols-[9rem_minmax(0,1fr)_12rem_1.5rem] gap-4 px-3 pb-2 text-xs text-faint md:grid"><span>วันที่</span><CodeRow /><span>เทียบรอบก่อน</span><span /></div>
     {rows.some((r) => r.status === "done") && <div className="px-3 pb-2 text-xs text-faint md:hidden"><CodeRow /></div>}
     <ul className="divide-y divide-line">
       {rows.map((r, i) => { const prev = previousRun(rows, r.session_id, r.rubric_version); const n = r.levels && prev?.levels ? countUp(prev, r) : 0;
         const to = PATH.round(r.session_id, r.status);
         return <motion.li key={r.session_id} data-session={r.session_id} data-status={r.status} initial={{ opacity: 0 }} whileInView={{ opacity: 1 }} viewport={{ once: true }} transition={{ delay: Math.min(i, 6) * 0.04 }}>
-          <Link to={to} className="group grid grid-cols-1 items-center gap-x-4 gap-y-2 rounded-xl px-3 py-3 transition-colors hover:bg-surface md:grid-cols-[9rem_1fr_12rem_1.5rem]">
+          <Link to={to} className="group grid grid-cols-1 items-center gap-x-4 gap-y-2 rounded-xl px-3 py-3 transition-colors hover:bg-surface md:grid-cols-[9rem_minmax(0,1fr)_12rem_1.5rem]">
             <div>
               <p className="font-semibold">{thDate(r.created_at, { day: "numeric", month: "short", year: "2-digit" })}</p>
               <p className="flex items-center gap-1 text-xs text-muted"><Clock3 className="size-3.5" />{r.duration_s ? fmtDuration(r.duration_s) : "ยังไม่มีคลิป"} · {r.topics_count} หัวข้อ</p>

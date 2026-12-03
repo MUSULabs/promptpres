@@ -100,7 +100,7 @@ function Picker({ title, value, runs, onChange }: { title: string; value: string
 
 function Row({ code, a, b, i }: { code: CriterionCode; a: number | null; b: number | null; i: number }) {
   return <motion.li initial={{ opacity: 0, x: -8 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.05 }}
-    className="grid grid-cols-[1fr_auto] items-center gap-3 px-4 py-3 sm:grid-cols-[1fr_auto_9rem]">
+    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto_9rem]">
     <span className="min-w-0 text-sm"><b className="mr-1.5 text-brand">{code}</b>{CRITERION_NAME[code]}</span>
     <span className="flex items-center gap-2"><LevelCell v={a} className="size-9 rounded-xl text-sm" /><ArrowRight className="size-4 text-faint" /><LevelCell v={b} className="size-9 rounded-xl text-sm" /></span>
     <span className="col-span-2 sm:col-span-1 sm:text-right">{a != null && b != null ? <DeltaTag before={a} now={b} /> : <span className="text-xs text-faint">เทียบไม่ได้ในรอบนี้</span>}</span>

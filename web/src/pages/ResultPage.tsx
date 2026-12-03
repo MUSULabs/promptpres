@@ -415,7 +415,7 @@ function Goal({ result }: { result: Result }) {
       <div className="border-t border-line pt-5 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
         <p className="mb-3 flex items-center gap-2 text-sm font-semibold"><Clock3 aria-hidden className="size-4 text-brand" />เวลา</p>
         <dl className="grid grid-cols-3 gap-3 lg:grid-cols-1">
-          {figures.map((f) => <div key={f.key} data-figure={f.key} className="flex flex-col gap-0.5 lg:flex-row lg:items-baseline lg:justify-between">
+          {figures.map((f) => <div key={f.key} data-figure={f.key} className="flex flex-col justify-between gap-0.5 lg:flex-row lg:items-baseline">
             <dt className="flex items-center gap-1.5 text-xs text-muted"><f.Icon aria-hidden className="size-3.5 shrink-0" />{f.label}</dt>
             <dd className={cn("tabular-nums text-ink", f.strong ? "text-2xl font-bold" : "text-xl font-semibold")}>{f.value != null ? fmtDuration(f.value) : "–"}</dd>
           </div>)}
@@ -581,7 +581,7 @@ function EvidenceStudio({ result, player }: { result: Result; player: Player }) 
   return <section className="relative overflow-hidden rounded-panel bg-navy p-5 text-white sm:p-7">
     <div aria-hidden className="absolute -left-32 -top-32 size-96 rounded-full bg-brand/40 blur-3xl" />
     <SectionTitle dark eyebrow="ห้องดูหลักฐาน" title="ทุกระดับมีหลักฐาน กดดูได้ทันที" className="relative" />
-    <div className="relative grid grid-cols-1 gap-5 lg:grid-cols-[1fr_320px]">
+    <div className="relative grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="min-w-0 space-y-4">
         {result.video_url ? <SessionVideo url={result.video_url} player={player} />
           : <div className="grid aspect-video place-items-center rounded-2xl bg-white/[0.06] p-6 text-center ring-1 ring-white/10" data-no-video>
@@ -639,7 +639,7 @@ function Lane({ code, c, seek, pct, show, hide }: {
 }) {
   const [at, setAt] = useState(0);
   const focusAt = Math.min(at, c.evidence.length - 1);
-  return <div className="grid grid-cols-[80px_1fr] items-center gap-2">
+  return <div className="grid grid-cols-[80px_minmax(0,1fr)] items-center gap-2">
     <span className="truncate text-xs font-medium text-white/75">{SHORT_NAME[code]}</span>
     <div className="relative h-6 rounded-md bg-white/[0.07]"
       {...(seek && c.evidence.length ? { role: "toolbar", "aria-label": `${SHORT_NAME[code]} ${c.evidence.length} จุด ใช้ลูกศรซ้ายขวาเลือกจุด`, onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => roveKeys(e, setAt) } : {})}>
@@ -939,7 +939,7 @@ function CriterionCard({ c, result, open, toggle, seek }: { c: Criterion; result
         <ChevronDown aria-hidden className={cn("size-5 shrink-0 text-faint transition-transform", open && "rotate-180 text-brand")} />
       </button>}
     {na ? <div className="mx-5 mb-5 flex gap-3 rounded-xl bg-surface p-3 text-sm text-muted"><Info className="mt-0.5 size-4 shrink-0" /><span>{c.reason ?? "ระบบมีข้อมูลไม่พอจะวัดเกณฑ์นี้ในรอบนี้"}</span></div>
-      : <div className={cn("grid grid-cols-1 gap-5 px-5 pb-5", viz && "@lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @lg:items-center")} data-card-body={viz ? "viz" : "text"}>
+      : <div className={cn("grid grid-cols-1 gap-5 px-5 pb-5", viz && c.code !== "C1" && "@lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @lg:items-center")} data-card-body={viz ? "viz" : "text"}>
         {viz && <div className="min-w-0">{viz}</div>}
         <div className="min-w-0 space-y-3">
           <LevelMeter level={c.level} />

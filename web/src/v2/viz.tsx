@@ -169,7 +169,7 @@ export function TrendLines({ runs, pick }: { runs: TrendRun[]; pick: CriterionCo
     return out.filter((s) => s.length > 0);
   };
   const said = pick ? ` · ${SHORT_NAME[pick]}: ` + runs.map((r) => `${r.label} ${r.levels[pick] == null ? "วิเคราะห์ไม่ได้" : `ระดับ ${r.levels[pick]}`}`).join(", ") : "";
-  return <div role="img" aria-label={`กราฟเส้นระดับรายเกณฑ์ ${n} รอบล่าสุด${said}`} className="grid grid-cols-[1.25rem_1fr] gap-x-2">
+  return <div role="img" aria-label={`กราฟเส้นระดับรายเกณฑ์ ${n} รอบล่าสุด${said}`} className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2">
     <div aria-hidden className="relative h-64 text-[11px] text-faint">
       {[4, 3, 2, 1].map((l) => <span key={l} className="absolute right-0 -translate-y-1/2 tabular-nums" style={{ top: `calc(0.5rem + (100% - 1rem) * ${y(l) / 100})` }}>{l}</span>)}
     </div>
@@ -296,8 +296,10 @@ export function OrderFlow({ topics, className }: { topics: Topic[]; className?: 
   const row = 26, h = planned.length * row + 6;
   const spokenIdx = new Map(spoken.map((t, i) => [t.id, i]));
   const crosses = (t: Topic) => spoken.some((o) => o.id !== t.id && Math.sign(o.order - t.order) !== Math.sign(o.first_mention_s! - t.first_mention_s!));
-  return <div className={className}><div className="grid grid-cols-[1fr_56px_1fr] items-start gap-1 text-[12px]">
-    <div><p className="mb-1 font-semibold text-faint">แผน</p>{planned.map((t) => <p key={t.id} className="truncate" style={{ height: row, lineHeight: `${row}px` }}>{t.order}. {t.title}</p>)}</div>
+  // Columns may shrink below a long title (minmax 0), so a real topic list is cut with "…" instead of pushing the
+  // picture out of the card. On a narrow card the spoken side shows topic numbers only, leaving the width to the plan.
+  return <div className={cn("@container max-w-2xl", className)} data-order-flow><div className="grid grid-cols-[minmax(0,1fr)_56px_auto] items-start gap-1 text-[12px] @md:grid-cols-[minmax(0,1fr)_56px_minmax(0,1fr)]">
+    <div className="min-w-0"><p className="mb-1 font-semibold text-faint">แผน</p>{planned.map((t) => <p key={t.id} className="truncate" title={t.title} style={{ height: row, lineHeight: `${row}px` }}>{t.order}. {t.title}</p>)}</div>
     <svg viewBox={`0 0 56 ${h}`} width={56} height={h} className="mt-[22px] overflow-visible">
       {planned.map((t, i) => {
         const j = spokenIdx.get(t.id); if (j == null) return null;
@@ -307,8 +309,10 @@ export function OrderFlow({ topics, className }: { topics: Topic[]; className?: 
           initial={still ? false : { pathLength: 0 }} whileInView={still ? undefined : { pathLength: 1 }} viewport={{ once: true }} transition={{ duration: 0.7, delay: i * 0.1 }} />;
       })}
     </svg>
-    <div><p className="mb-1 font-semibold text-faint">พูดจริง</p>{spoken.map((t) => <p key={t.id} className="truncate" style={{ height: row, lineHeight: `${row}px` }}>{t.order}. {t.title}</p>)}
-      {planned.length > spoken.length && <p className="truncate text-faint" style={{ height: row, lineHeight: `${row}px` }} data-not-counted>ไม่นับ {planned.length - spoken.length} หัวข้อ</p>}</div>
+    <div className="min-w-0"><p className="mb-1 whitespace-nowrap font-semibold text-faint">พูดจริง</p>{spoken.map((t) => <p key={t.id} className="flex min-w-0 items-center" title={t.title} style={{ height: row }} data-spoken={t.order}>
+        <span aria-hidden className="grid h-5 min-w-5 place-items-center rounded-full bg-brand-50 px-1.5 text-[11px] font-bold text-brand tabular-nums @md:hidden">{t.order}</span>
+        <span className="sr-only @md:not-sr-only @md:block @md:min-w-0 @md:truncate">{t.order}. {t.title}</span></p>)}
+      {planned.length > spoken.length && <p className="whitespace-nowrap text-faint @md:truncate" style={{ height: row, lineHeight: `${row}px` }} data-not-counted>ไม่นับ {planned.length - spoken.length} หัวข้อ</p>}</div>
   </div>
     {planned.length > spoken.length && <p className="mt-2 text-[11px] text-muted">เกณฑ์นี้ดูลำดับเฉพาะหัวข้อที่อธิบายชัดเจน หัวข้อที่พูดสั้น ๆ หรือไม่พูดถึงจึงไม่นับ</p>}
   </div>;
