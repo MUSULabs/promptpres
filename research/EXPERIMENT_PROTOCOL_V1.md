@@ -15,10 +15,11 @@ Tags used below: **[SRC]** supported by a verified source (vault `SOURCE_TABLE.m
 
 ## Field experiment under D-071 (27 November)
 
-The target is 15 new standing speakers, raised to at most 30 (N01–N30) by D-075 on 3 December: recording stops at
-30 speakers or on 10 December, whichever comes first; labels are completed speaker by speaker in recording order, and
-the December analysis uses every speaker fully labelled by 18 December (the rest are added in January with the same
-locked settings, and both sets are reported). The owner selected seven reading takes for capture scenario v2
+The target was 15 new standing speakers, raised to at most 30 (N01–N30) by D-075 on 3 December. D-080 (4 December)
+closed recording at 15 speakers (N01–N15), decided before any main-set label or result existed, so `primary_speakers`
+stays 15 and the blind audit set is N03, N08 and N13. Labels are completed speaker by speaker in recording order;
+the December analysis uses every speaker fully labelled by 18 December (any speaker still open is added in January with
+the same locked settings, and both sets are reported). The owner selected seven reading takes for capture scenario v2
 on 29 November. T0 is a baseline reading. T1 and T2 elicit hand and visual-direction behaviour, and T3 elicits
 speech behaviours while the participant reads. Each cued take is repeated. The SC02 pilot calibrates the
 manual. Selected SC02 material supplements the field experiment. The former 90-item SC02 allocation is historical.
@@ -44,6 +45,17 @@ the pilot clips measures anchoring in the audit only and the runner refuses it a
 report adds (a) the blind-audit agreement of reviewed T0 labels with A2/A3 independent labels on every fifth speaker
 and (b) the primary metrics recomputed on those audit speakers with the A2/A3 consensus as truth. Both are reported
 next to the primary result, and the thesis names `AUTO_REVIEWED` as a limitation.
+
+### Labels under D-081 (4 December)
+
+Proposer v2 is built from the pilot consensus and the T1/T2 cue drafts of N01–N15, without SC02 reviews, as soon as
+`id_map.csv` is filled; it is the only proposer used for T0 drafts and is not refitted. The SV01/PV01 drafts are re-proposed from v2 as well, because
+v1 was built before the speaker links existed and so drafted five SC02 speakers from a model that had seen them under an N code. The owner's SC02 review is
+optional: SV01 clips reviewed by 17 December enter the training supplement as `AUTO_REVIEWED`, and the others leave
+`sc02_runner_v1.csv` at the lock (PV01 keeps the three-annotator consensus). T3 has no cue review, because its result
+fed no analysis; the S3 truth on T3 stays the blind second listener plus the audio audit. Cue review may accept watched
+spans in one click under the same 90% rule as auto review; the record format and the label definitions are unchanged.
+The blind T0 audit, the independent cue-take audits and every audio label stay draft-free.
 
 ## 0. D-069 changes (v1.2, owner-approved 23 Nov 2026; historical SC02 experiment)
 

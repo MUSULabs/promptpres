@@ -124,6 +124,15 @@ def test_t0_goes_to_owner_review_and_audit_speakers_get_two_independent(tmp_path
     assert auto["file"] == f"{speaker}_T0_01_A1_auto_reviewed.jsonl" and auto["manual_version"] == MANUAL
 
 
+def test_t3_has_only_the_blind_listen_and_cued_takes_keep_cue_review(tmp_path):
+    (tmp_path / ".blind-key").write_text("secret", encoding="utf-8")
+    jobs = field_workflow.plan_jobs(tmp_path / "sha", status("N10"))  # N10: two audit slots
+    roles = {take: sorted(j["role"] for j in jobs if j["slot"][0] == take) for take in ("T1", "T2", "T3")}
+    assert "ตรวจป้ายร่าง" not in roles["T3"] and roles["T3"].count("เสียง") == 2
+    assert roles["T1"].count("ตรวจป้ายร่าง") == 2 and roles["T2"].count("ตรวจป้ายร่าง") == 2
+    assert len(jobs) == len({(j["role"], j["reviewer"], j["source"]) for j in jobs})
+
+
 def test_restamp_refuses_once_any_label_came_back(tmp_path):
     packet = tmp_path / "sha"
     packet.mkdir()

@@ -183,6 +183,76 @@ async function checkCueReview(browser) {
   }
 }
 
+async function checkCueBulkAccept(browser) {
+  // D-081: a cue review accepts watched hand and gaze spans in one click, with the record of a one-by-one accept.
+  const clip = "N99_T1_01";
+  const videoPath = path.join(root, clip + ".mp4"), draftPath = path.join(root, "synthetic_t1_cues.jsonl");
+  fs.copyFileSync(path.join(kit, "practice", "PRACTICE-01.mp4"), videoPath);
+  const base = { format: "promptpres-cue-draft-v1", clip_id: clip, layer: "N1_function", scope: "span",
+    tier: "DRAFT_CUE", label_source: "cue_derived", verified: false };
+  const drafts = [
+    { ...base, annotation_id: clip + "-n1001", start_s: 0, end_s: 3, draft_label: "GESTURE", flags: ["holding_notes"] },
+    { ...base, annotation_id: clip + "-n1002", start_s: 3, end_s: 6, draft_label: "REST_OR_HOLD", flags: [] },
+    { ...base, annotation_id: clip + "-n1003", start_s: 6, end_s: 8, draft_label: "GESTURE", flags: [] },
+  ];
+  fs.writeFileSync(draftPath, drafts.map(row => JSON.stringify(row)).join("\n"));
+  const context = await browser.newContext({ offline: true, acceptDownloads: true, viewport: { width: 390, height: 844 } });
+  const errors = [];
+  try {
+    const page = await context.newPage();
+    page.on("pageerror", error => errors.push(error.message));
+    await page.goto(pageUrl);
+    await page.locator("#openCueReview").click();
+    await page.locator("#cueMedia").setInputFiles(videoPath);
+    await page.locator("#cueDrafts").setInputFiles(draftPath);
+    await page.locator("#cueLoad").click();
+    await expect(page.locator("#cueWork")).toBeVisible();
+    await expect(page.locator("#cueNextCheck")).toBeHidden();
+    await expect(page.locator("#cueAcceptWatched")).toHaveText("ยืนยันทุกช่วงที่ดูวิดีโอครบแล้ว");
+    await expect(page.locator("#cueAcceptWatched")).toBeDisabled();
+    await page.locator("#cueReviewer").selectOption("A2");
+    // An added span inside the second cue: the bulk accept must leave that cue for one-by-one review.
+    await page.locator("#cueEntry").selectOption("new");
+    await page.locator("#cueLabel").selectOption("GESTURE");
+    await page.locator("#cueStart").fill("4");
+    await page.locator("#cueEnd").fill("5");
+    await page.locator("#cueReason").fill("ยกมือสั้น ๆ กลางช่วงพัก");
+    await page.locator("#cueApply").click();
+    await page.locator("#cueVideo").evaluate(player => {
+      player.muted = true;
+      player.playbackRate = 4;
+      return player.play();
+    });
+    await page.waitForFunction(() => document.querySelector("#cueVideo").ended, null, { timeout: 15000 });
+    await expect(page.locator("#cueAcceptWatched")).toBeEnabled();
+    await page.locator("#cueAcceptWatched").click();
+    await expect(page.locator("#cueStatus")).toContainText("มีผลตรวจ 3/4 ช่วง");
+    await expect(page.locator("#cueStatus")).toContainText("ยืนยันไม่ได้ 1 ช่วง");
+    await expect(page.locator("#cueExport")).toBeDisabled();
+    await page.locator("#cueEntry").selectOption("1");
+    await page.locator("#cueAction").selectOption("modified");
+    await page.locator("#cueStart").fill("3");
+    await page.locator("#cueEnd").fill("4");
+    await page.locator("#cueReason").fill("พักมือก่อนยกมือ");
+    await page.locator("#cueApply").click();
+    const result = await saveDownload(page, () => page.locator("#cueExport").click(), clip + "_A2_cue_reviewed.jsonl");
+    const rows = fs.readFileSync(result, "utf8").trim().split("\n").map(line => JSON.parse(line));
+    assert.deepEqual(rows.map(row => row.review_action), ["accepted", "modified", "accepted", "added"]);
+    assert.deepEqual(rows.map(row => row.final_flags), [["holding_notes"], [], [], []]);
+    assert.ok(rows.every(row => row.tier === "CUE_REVIEWED" && row.verified && !("ambiguous" in row)));
+    const verify = "import json, sys; from research.model.d071 import _review_spans; "
+      + "rows = [json.loads(l) for l in open(sys.argv[1], encoding='utf-8')]; "
+      + "drafts = [json.loads(l) for l in open(sys.argv[2], encoding='utf-8')]; "
+      + "spans = _review_spans(rows, drafts, sys.argv[3], 8.0, rows[0]['manual_version']); "
+      + "assert [(s['start_s'], s['end_s'], s['final_label']) for s in spans['N1_function']] == "
+      + "[(0, 3, 'GESTURE'), (3, 4, 'REST_OR_HOLD'), (4, 5, 'GESTURE'), (6, 8, 'GESTURE')], spans";
+    execFileSync("python", ["-B", "-c", verify, result, draftPath, clip], { cwd: repo, stdio: "inherit" });
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+}
+
 async function checkAutoReview(browser) {
   const clip = "SV99-01";
   const videoPath = path.join(root, clip + ".mp4"), draftPath = path.join(root, "synthetic_auto.jsonl");
@@ -464,6 +534,7 @@ async function run() {
     await storageFailure.close();
     await checkSupplementalBatch(browser);
     await checkCueReview(browser);
+    await checkCueBulkAccept(browser);
     await checkAutoReview(browser);
     console.log("Offline labeller passed: pilot compatibility, supplemental kit naming, cue review with provenance, and auto-label review.");
   } finally {

@@ -122,13 +122,14 @@ def plan_jobs(packet, state, *, inherit=True):
             raters = [r for r in LABELERS if r != AUTO_REVIEWER] if is_audit_speaker(state["speaker_id"]) else []
             roles = [("ตรวจป้ายร่างอัตโนมัติ", AUTO_REVIEWER), *[("มือและสายตา", r) for r in raters],
                      ("เสียง", primary)]
+        elif take == "T3":
+            # D-081: no cue review on T3, whose cue-review result fed no analysis; the S3 truth is the blind listen.
+            roles = [("เสียง", second)]
+            if slot in audit_slots:
+                roles.append(("ตรวจอิสระเสียง", third))
         else:
             roles = [("ตรวจป้ายร่าง", primary)]
-            if take == "T3":
-                roles.append(("เสียง", second))
-                if slot in audit_slots:
-                    roles.append(("ตรวจอิสระเสียง", third))
-            elif slot in audit_slots:
+            if slot in audit_slots:
                 roles.append(("ตรวจอิสระมือและสายตา", second))
         jobs.extend(make_job(role, reviewer, clip, blind) for role, reviewer in roles)
     return jobs

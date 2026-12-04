@@ -11,8 +11,9 @@ reviews them (manual §8). All files stay in `Data/Research_Private/D071/autolab
 python -m research.sc02_consensus --labels <pilot independent.jsonl> --manifest <pilot_v2.csv> --out <dir>
 python -m research.autolabel build --name v1 --gold <consensus.jsonl> --gold-manifest <pilot_v2.csv> --gold-features <features> --field-root <field_reading> --speaker-map <id_map.csv> --out <dir>/v1/proposer
 python -m research.autolabel propose --proposer <dir>/v1/proposer --sc02-manifest <sc02_set_v1.csv> --sc02-features <features> --speaker-map <id_map.csv> --out <dir>/v1/drafts/SV01_auto_draft.jsonl
-python -m research.autolabel build --name v2 ... (as v1) --reviews <SV01 reviewed.jsonl> --drafts <SV01_auto_draft.jsonl> --review-manifest <sc02_set_v1.csv> --manual <V1.1> --out <dir>/v2/proposer
-python -m research.autolabel propose --proposer <dir>/v2/proposer --field-root <field_reading> --speakers N01 N02 --speaker-map <id_map.csv> --into-packets --out <dir>/v2/drafts/T0_batch.jsonl
+python -m research.autolabel build --name v2 ... (as v1, no --reviews: D-081) --out <dir>/v2/proposer
+python -m research.autolabel propose --proposer <dir>/v2/proposer --field-root <field_reading> --speakers N01 ... N15 --take T0 --speaker-map <id_map.csv> --into-packets --out <dir>/v2/drafts/T0_auto_draft.jsonl
+python -m research.autolabel propose --proposer <dir>/v2/proposer --sc02-manifest <sc02_set_v1.csv> --sc02-features <features> --speaker-map <id_map.csv> --out <dir>/v2/drafts/SV01_auto_draft.jsonl
 python -m research.autolabel audit --reviews <reviewed.jsonl> --drafts <drafts.jsonl> --gold <independent-or-consensus.jsonl> [--gold-manifest <map blind->clip>] --manual <V> --out <audit.md>
 ```
 
@@ -25,7 +26,8 @@ hashes and the speaker-map rows that join two IDs of one person; `propose` refus
 because leave-one-speaker-out depends on it. `build` refuses reviewed clips that are also calibration clips.
 The runner takes reviewed files with `--auto-reviews` and the frozen drafts they checked with `--auto-drafts`.
 For SC02 pass `Data/Research_Private/D071/sc02_final/sc02_runner_v1.csv` (pilot PV01 + SV01, 60 clips): PV01 keeps the
-three-rater consensus (`sc02_manual_version`), SV01 uses the owner's reviews. The owner's PV01 reviews go to
+three-rater consensus (`sc02_manual_version`), SV01 uses the owner's reviews; under D-081 the SV01 review is optional, and
+SV01 clips without a review at the lock are removed from the list before the run. The owner's PV01 reviews go to
 `audit` only; the runner refuses an SC02 clip that has both human labels and a review.
 
 ## Models compared (D-071)

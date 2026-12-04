@@ -14,21 +14,56 @@ from promptpres_shared.json_files import read_json
 from research import field_handoff, field_returns
 from research import field_workflow as workflow
 
+THAI_FONTS = ("Leelawadee UI", "Tahoma")  # Segoe UI, the Tk default on Windows, has no Thai letters
+
+
+def sharp_on_windows():
+    """Ask Windows for real pixels; otherwise a 125% display stretches a 96 dpi bitmap of the window."""
+    if os.name == "nt":
+        try:
+            import ctypes
+
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        except (AttributeError, OSError):
+            pass
+
+
+def readable(root, ttk):
+    from tkinter import font
+
+    family = next((name for name in THAI_FONTS if name in font.families(root)), None)
+    for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont", "TkCaptionFont", "TkTooltipFont"):
+        named = font.nametofont(name, root)
+        named.configure(size=11, **({"family": family} if family else {}))
+    font.nametofont("TkHeadingFont", root).configure(weight="bold")
+    line = font.nametofont("TkDefaultFont", root).metrics("linespace")
+    style = ttk.Style(root)
+    style.configure("Treeview", rowheight=line + 10)
+    style.configure("TButton", padding=(10, 4))
+    style.configure("TNotebook.Tab", padding=(14, 5))
+    return root.winfo_fpixels("1i") / 96  # how much larger than a 96 dpi screen
+
+
+def saved_speakers(private_root: Path) -> dict[str, Path]:
+    return {path.parent.name: path for path in sorted((private_root / "field_reading").glob("*/current.json"))}
+
 
 def run_console(args):
     from tkinter import StringVar, Tk, filedialog, messagebox, simpledialog, ttk
 
+    sharp_on_windows()
     root = Tk()
     root.title("D-071 · รับไฟล์และตรวจคุณภาพ")
-    root.geometry("1030x700")
-    root.minsize(810, 540)
+    scale = readable(root, ttk)
+    root.geometry(f"{round(1100 * scale)}x{round(720 * scale)}")
+    root.minsize(round(860 * scale), round(560 * scale))
     packet, release = None, None
     executor = ThreadPoolExecutor(max_workers=1)
     pending = None
     body = ttk.Frame(root, padding=16)
     body.pack(fill="both", expand=True)
-    status = StringVar(value="เลือก ZIP จากเครื่องอัด หรือเปิดงานที่นำเข้าไว้แล้ว")
-    ttk.Label(body, textvariable=status, wraplength=900).pack(fill="x", pady=(0, 12))
+    status = StringVar(value="เลือกผู้พูดแล้วกด \"เปิด\" หรือนำเข้า ZIP ใหม่จากเครื่องอัด")
+    ttk.Label(body, textvariable=status, wraplength=round(1000 * scale)).pack(fill="x", pady=(0, 12))
     toolbar = ttk.Frame(body)
     toolbar.pack(fill="x", pady=(0, 10))
     actions = []
@@ -109,7 +144,8 @@ def run_console(args):
         job_name = {"received": "รับแล้ว", "waiting": "รอส่ง", "qc": "รอตรวจคุณภาพ"}
         for row in clips:
             note = row["decision"].get("reason") or (row["findings"][0]["message"] if row["findings"] else "")
-            quality.insert("", "end", iid=row["clip_id"], values=(row["clip_id"], qc_name[row["qc_status"]], note))
+            quality.insert("", "end", iid=row["clip_id"], values=(row["clip_id"], qc_name[row["qc_status"]], note),
+                           tags=(row["qc_status"],))
         for job in jobs:
             work.insert("", "end", values=(job["reviewer"], job["role"], job["file"], job_name[job["status"]]))
 
@@ -118,6 +154,16 @@ def run_console(args):
         if file:
             run(lambda: load(field_handoff.build(Path(file), args.private_root, args)), render,
                 "กำลังตรวจภาพ เสียง และเวลาใน ZIP")
+
+    def open_speaker():
+        path = speakers.get(speaker.get())
+        if path is None:
+            return messagebox.showinfo("เปิดงาน", "เลือกผู้พูดจากรายการก่อน")
+        try:
+            path = path.parent / read_json(path)["sha256"] / "status.json"
+        except (ValueError, OSError, KeyError, TypeError):
+            return messagebox.showerror("เปิดงานไม่ได้", "อ่านสถานะ ZIP ล่าสุดไม่ได้")
+        run(lambda: load(path.parent), render, f"กำลังเปิดงานของ {speaker.get()}")
 
     def open_saved():
         file = filedialog.askopenfilename(title="เลือก current.json หรือ status.json ของงาน",
@@ -178,16 +224,26 @@ def run_console(args):
         frame.pack(fill="both", expand=True, padx=4, pady=4)
         view = ttk.Treeview(frame, columns=[c[0] for c in columns], show="headings", selectmode="browse")
         for key, title, width in columns:
-            view.heading(key, text=title)
-            view.column(key, width=width, minwidth=75)
+            view.heading(key, text=title, anchor="w")
+            view.column(key, width=round(width * scale), minwidth=75, anchor="w")
         scrollbar = ttk.Scrollbar(frame, command=view.yview)
         view.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side="right", fill="y")
         view.pack(fill="both", expand=True)
+        view.tag_configure("review", background="#fff4cc")  # waiting for the owner's "ใช้เทก"
+        view.tag_configure("retake", background="#fde2e1")
         return view
 
+    speakers = saved_speakers(args.private_root)
+    ttk.Label(toolbar, text="ผู้พูด").pack(side="left", padx=(0, 5))
+    speaker = StringVar(value=next(iter(speakers), ""))
+    chooser = ttk.Combobox(toolbar, textvariable=speaker, values=list(speakers), state="readonly", width=6)
+    chooser.pack(side="left", padx=(0, 5))
+    chooser.bind("<<ComboboxSelected>>", lambda _event: open_speaker())
+    button(toolbar, "เปิด", open_speaker)
+    ttk.Separator(toolbar, orient="vertical").pack(side="left", fill="y", padx=8)
     button(toolbar, "นำเข้า ZIP จากเครื่องอัด", import_archive)
-    button(toolbar, "เปิดงานที่บันทึกไว้", open_saved)
+    button(toolbar, "เปิดจากไฟล์…", open_saved)
     report = button(toolbar, "เปิดรายงานและจุดตรวจ",
                     lambda: webbrowser.open((packet / "ตรวจคุณภาพ.html").resolve().as_uri()))
     kits = button(toolbar, "เปิดชุดที่พร้อมแจก", lambda: show_folder(release))

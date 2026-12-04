@@ -972,9 +972,11 @@ function crc32(bytes) {
     });
   }
 
+  // Drafts that one click may accept: hand or gaze spans without a flag that were played at least WATCHED.
+  // A "contains" cue only says the event happens inside the step, so its real start and end are typed one by one.
   function pendingCalm() {
-    return rows.filter(row => row.draft && !row.result && !row.draft.check &&
-      watched(row.draft.start_s, row.draft.end_s) >= WATCHED);
+    return rows.filter(row => row.draft && !row.result && !row.draft.check && row.draft.scope === "span" &&
+      row.draft.layer !== "S3_voice" && watched(row.draft.start_s, row.draft.end_s) >= WATCHED);
   }
 
   function updateExport() {
@@ -985,8 +987,8 @@ function crc32(bytes) {
     if (kind === "auto") {
       const open = rows.filter(row => row.draft?.check && !row.result).length;
       text += " · ช่วง ⚑ ที่ยังไม่ตรวจ " + open;
-      el("AcceptWatched").disabled = !pendingCalm().length;
     }
+    el("AcceptWatched").disabled = !pendingCalm().length;
     status(text);
   }
 
@@ -1114,13 +1116,22 @@ function crc32(bytes) {
     }
     const layers = [[HAND, "มือ N1"], [LOOK, "การมอง N2"]];
     options(el("Layer"), kind === "auto" ? layers : [...layers, ["S3_voice", "เสียง S3"]]);
-    el("NextCheck").hidden = el("AcceptWatched").hidden = el("Watched").hidden = kind !== "auto";
-    el("Watched").textContent = "ยืนยันช่วงที่ไม่มี ⚑ ได้เมื่อเล่นวิดีโอช่วงนั้นแล้วอย่างน้อย 90% ส่วนช่วง ⚑ " +
-      "ต้องเลือกและบันทึกทีละช่วง ถ้าตัดสินไม่ได้ให้ติ๊กกำกวม";
+    el("NextCheck").hidden = kind !== "auto";
+    el("AcceptWatched").hidden = el("Watched").hidden = false;
+    // D-081: cue drafts can be accepted in one click too, under the same 90% watched rule as auto drafts.
+    if (kind === "auto") {
+      el("AcceptWatched").textContent = "ยืนยันทุกช่วงที่ไม่มี ⚑ และดูวิดีโอครบแล้ว";
+      el("Watched").textContent = "ยืนยันช่วงที่ไม่มี ⚑ ได้เมื่อเล่นวิดีโอช่วงนั้นแล้วอย่างน้อย 90% ส่วนช่วง ⚑ " +
+        "ต้องเลือกและบันทึกทีละช่วง ถ้าตัดสินไม่ได้ให้ติ๊กกำกวม";
+    } else {
+      el("AcceptWatched").textContent = "ยืนยันทุกช่วงที่ดูวิดีโอครบแล้ว";
+      el("Watched").textContent = "ยืนยันช่วงมือและการมองที่ภาพตรงกับคำสั่งได้ทีเดียว เมื่อเล่นวิดีโอช่วงนั้นแล้วอย่างน้อย 90% " +
+        "ช่วงที่ภาพไม่ตรงให้แก้หรือตัดทีละช่วงก่อนกด และช่วง \"อยู่ในขั้นนี้\" ต้องกรอกเวลาจริงทีละช่วง";
+    }
     el("Work").hidden = false;
     rebuildEntries("0");
   };
-  player.ontimeupdate = () => { if (kind === "auto" && !el("Work").hidden) updateExport(); };
+  player.ontimeupdate = () => { if (!el("Work").hidden) updateExport(); };
   player.onerror = () => {
     el("Work").hidden = true;
     status("เล่นวิดีโอไม่ได้ ให้ตรวจไฟล์หรือใช้ MP4 จาก intake");
@@ -1145,8 +1156,11 @@ function crc32(bytes) {
         skipped++;
         continue;
       }
-      row.result = { layer, review_action: "accepted", reason: "", start_s: start,
-        end_s: end, final_label: row.draft.draft_label, final_flags: [], ambiguous: false };
+      // Same record as accepting the span one by one with the save button.
+      row.result = { layer, review_action: "accepted", reason: "", start_s: start, end_s: end,
+        final_label: row.draft.draft_label,
+        final_flags: layer === HAND && holdsNotes(row.draft.flags) ? ["holding_notes"] : [] };
+      if (kind === "auto") row.result.ambiguous = false;
       accepted++;
     }
     if (accepted) exported = false;
