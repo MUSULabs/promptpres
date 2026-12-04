@@ -87,7 +87,7 @@ function ResultRoute({ id }: { id: string }) {
     else if (data.waited && (status === "done" || status === "failed")) document.title = `${status === "done" ? "ผลออกแล้ว" : "วิเคราะห์ไม่สำเร็จ"} · PromptPre's`;
   }, [status, data.waited]);
   const frame = (title: string, body: ReactNode) => <Shell page="result" title={title}>{body}</Shell>;
-  if (err?.status === 404) return frame("ไม่พบรอบซ้อม", <EmptyState pose="think" title="ไม่พบรอบซ้อมนี้" action={<Button asChild><Link to={PATH.history}>ไปที่ประวัติการซ้อม</Link></Button>}>ลิงก์อาจผิด หรือรอบนี้เป็นของบัญชีอื่น</EmptyState>);
+  if (err?.status === 404) return frame("ไม่พบรอบซ้อม", <EmptyState pose="think" face="worried" title="ไม่พบรอบซ้อมนี้" action={<Button asChild><Link to={PATH.history}>ไปที่ประวัติการซ้อม</Link></Button>}>ลิงก์อาจผิด หรือรอบนี้เป็นของบัญชีอื่น</EmptyState>);
   if (err?.status === 409) return <NotSentView id={id} />;
   if (err) return frame("ผลการซ้อม", <ErrorPanel what="โหลดผลไม่สำเร็จ" why={err.message} todo="ตรวจการเชื่อมต่อแล้วลองใหม่" actions={<Button size="sm" onClick={retry}><RefreshCw />ลองใหม่</Button>} />);
   if (!res) return frame("ผลการซ้อม", <div className="space-y-5" role="status" aria-label="กำลังโหลดผล">
@@ -281,7 +281,7 @@ function Reveal({ result, onDone, onSkip }: { result: Result; onDone: () => void
     <SkipButton onSkip={onSkip} label="ข้ามไปดูผล" />
     <div className="relative flex flex-col items-center text-center">
       <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 180, damping: 16 }}>
-        <PPre pose="celebrate" size={160} color="white" />
+        <PPre pose="cheer" prop="flag" size={160} color="white" />
       </motion.div>
       <motion.h1 className="mt-6 text-4xl font-bold sm:text-5xl" initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.35 }}>
         ซ้อมจบอีก 1 รอบ!
@@ -825,7 +825,7 @@ function Spotlight({ item, result, seek, onOpen }: { item: BoardItem; result: Re
           <Button size="sm" variant="outlineLight" onClick={() => onOpen(c.code)} aria-label={`เปิดการ์ด ${CRITERION_NAME[c.code]}`}>เปิดการ์ด<ChevronDown /></Button>
         </div>}
       </div>
-      <PPre pose="point" size={92} color="white" className="hidden self-end sm:block" />
+      <PPre pose="present" size={92} color="white" className="hidden self-end sm:block" />
     </div>
   </li>;
 }

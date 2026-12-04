@@ -47,7 +47,7 @@ export function WaitingView({ res, now, reconnecting }: { res: Result; now: numb
       <section className="relative overflow-hidden rounded-panel bg-navy p-6 text-white shadow-lift sm:p-8 lg:col-span-7">
         <div aria-hidden className="absolute -right-24 -top-24 size-80 rounded-full bg-brand/50 blur-3xl" />
         <div className="relative flex flex-col items-center text-center sm:flex-row sm:items-center sm:gap-8 sm:text-left">
-          <PPre pose="think" size={140} color="white" className="shrink-0" />
+          <PPre pose="timing" size={140} color="white" className="shrink-0" />
           <div className="mt-4 sm:mt-0">
             {/* only the status is announced (it changes once); the ticking timer stays outside the live region */}
             <div role="status" aria-live="polite">

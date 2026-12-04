@@ -79,7 +79,7 @@ export function Tour({ steps, open, onClose }: { steps: TourStep[]; open: boolea
       <motion.div key={i} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
         className="absolute rounded-panel bg-white p-5 text-ink shadow-lift" style={{ top: cardTop, left: cardLeft, width: cardW }}>
         <div className="flex items-start gap-3">
-          <PPre pose={i === 0 ? "wave" : i === steps.length - 1 ? "celebrate" : "point"} size={54} className="-mt-1 shrink-0" />
+          <PPre pose={i === 0 ? "wave" : i === steps.length - 1 ? "cheer" : "present"} prop="flag" size={54} className="-mt-1 shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold text-brand">{i + 1} / {steps.length}</p>
             <h3 className="font-bold leading-snug">{step.title}</h3>

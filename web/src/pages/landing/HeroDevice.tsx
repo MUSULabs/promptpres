@@ -13,8 +13,8 @@ import { ScreenAnalyse, ScreenRecord, ScreenResult } from "./screens";
 
 const S3 = RESULT.criteria.find((c) => c.code === "S3")!;
 export const STEPS: { key: string; label: string; Icon: typeof Video; said: string; pose: Pose }[] = [
-  { key: "record", label: "อัด", Icon: Video, said: "กำลังอัดคลิปซ้อมจากเบราว์เซอร์ พร้อมตรวจแสง เสียง และมือ", pose: "point" },
-  { key: "analyse", label: "วิเคราะห์", Icon: Loader2, said: "กำลังวิเคราะห์ 8 เกณฑ์ใน 4 ทักษะ", pose: "think" },
+  { key: "record", label: "อัด", Icon: Video, said: "กำลังอัดคลิปซ้อมจากเบราว์เซอร์ พร้อมตรวจแสง เสียง และมือ", pose: "speak" },
+  { key: "analyse", label: "วิเคราะห์", Icon: Loader2, said: "กำลังวิเคราะห์ 8 เกณฑ์ใน 4 ทักษะ", pose: "timing" },
   { key: "result", label: "ผล", Icon: BarChart3, said: `ผล 8 เกณฑ์ เช่น เสียงเติม ระดับ ${S3.level} พร้อมเวลาหลักฐานในวิดีโอ ไม่มีคะแนนรวม`, pose: "celebrate" },
 ];
 

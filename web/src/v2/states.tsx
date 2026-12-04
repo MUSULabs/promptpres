@@ -7,7 +7,7 @@ import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertTriangle, ArrowRight, CheckCircle2, ChevronsRight, CircleHelp, Info, Loader2, X } from "lucide-react";
 import { Button, cn } from "./ui";
-import { PPre, type Pose } from "./PPre";
+import { PPre, type Face, type Pose } from "./PPre";
 
 /* ---------- 1. Status stepper ---------- */
 
@@ -118,9 +118,9 @@ export function DashboardSkeleton({ className }: { className?: string }) {
 
 /* ---------- 2. Empty state ---------- */
 
-export function EmptyState({ title, children, action, pose = "wave", className }: { title: ReactNode; children?: ReactNode; action?: ReactNode; pose?: Pose; className?: string }) {
+export function EmptyState({ title, children, action, pose = "wave", face, className }: { title: ReactNode; children?: ReactNode; action?: ReactNode; pose?: Pose; face?: Face; className?: string }) {
   return <div className={cn("card flex flex-col items-center px-6 py-10 text-center", className)}>
-    <PPre pose={pose} size={104} />
+    <PPre pose={pose} face={face} size={104} />
     <h3 className="mt-4 text-lg font-bold">{title}</h3>
     {children && <p className="mt-1 max-w-md text-sm text-muted">{children}</p>}
     {action && <div className="mt-5 flex flex-wrap justify-center gap-2">{action}</div>}

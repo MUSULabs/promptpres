@@ -38,7 +38,13 @@ function drawPPre(ctx: CanvasRenderingContext2D, x: number, y: number, size: num
   const s = size / 408;
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
   ctx.fillStyle = "#ffffff";
-  for (const d of [PPRE_SHAPES.TORSO, PPRE_SHAPES.FEET, PPRE_SHAPES.LEFT_ARM, PPRE_SHAPES.POINT_ARM]) ctx.fill(new Path2D(d));
+  for (const d of [PPRE_SHAPES.TORSO, PPRE_SHAPES.FEET]) ctx.fill(new Path2D(d));
+  // the resting arms, as on the pages: rounded strokes from the shoulder inside the body, a round hand
+  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = PPRE_SHAPES.THICK; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  for (const a of PPRE_SHAPES.ARMS) {
+    ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(a.ex, a.ey); ctx.lineTo(a.hx, a.hy); ctx.stroke();
+    ctx.beginPath(); ctx.arc(a.hx, a.hy, 18, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.fillStyle = bg;
   ctx.fill(new Path2D(PPRE_SHAPES.FEET_GAP)); ctx.fill(new Path2D(PPRE_SHAPES.SMILE));
   for (const [cx, cy, rx, ry] of PPRE_SHAPES.EYES) { ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); }

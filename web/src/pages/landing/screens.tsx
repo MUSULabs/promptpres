@@ -10,7 +10,7 @@ import { RESULT } from "@/v2/sample";
 export function ScreenRecord() {
   return <div className="relative grid h-[85%] place-items-center overflow-hidden rounded-2xl bg-navy">
     <div className="absolute inset-6 rounded-xl border border-dashed border-white/30" />
-    <PPre pose="point" size={140} color="white" className="translate-y-6" />
+    <PPre pose="speak" size={140} color="white" className="translate-y-6" />
     <span className="absolute left-4 top-3 flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-bold text-white"><motion.span className="size-2 rounded-full bg-lime" animate={{ opacity: [1, 0.2, 1] }} transition={{ duration: 1, repeat: Infinity }} />กำลังอัด 03:12</span>
     <div className="absolute bottom-3 left-4 flex items-end gap-1">{Array.from({ length: 14 }).map((_, i) => <motion.span key={i} className="w-1 rounded-full bg-lime" animate={{ height: [5, 7 + ((i * 7) % 20), 5] }} transition={{ duration: 0.6 + (i % 4) * 0.15, repeat: Infinity }} />)}</div>
     <div className="absolute right-3 top-3 space-y-1 text-[11px] text-white">{["แสงพอ", "ได้ยินเสียง", "เห็นมือ"].map((x) => <p key={x} className="flex items-center gap-1 rounded-full bg-white/10 px-2"><CheckCircle2 className="size-3 text-lime" />{x}</p>)}</div>

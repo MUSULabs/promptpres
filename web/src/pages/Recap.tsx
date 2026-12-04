@@ -100,7 +100,7 @@ function RecapSlides() {
       </div>
     </Center> },
     { bg: "bg-brand-gradient", body: <Center>
-      <PPre pose="celebrate" size={150} color="white" />
+      <PPre pose="cheer" prop="flag" size={150} color="white" />
       <h2 className="mt-6 text-4xl font-bold leading-tight">เดือนหน้า<br />ขึ้นเวทีด้วยกันอีกนะ!</h2>
       <div className="mt-8 flex flex-wrap justify-center gap-3" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
         <Button asChild variant="lime" size="lg"><Link to={PATH.share}><Share2 />ทำการ์ดแชร์</Link></Button>

@@ -56,7 +56,7 @@ export default function Help() {
       {FILM.map(({ Icon, t, d }) => <div key={t} className="flex gap-3 rounded-2xl bg-surface p-4"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand"><Icon className="size-5" /></span><span><b className="block">{t}</b><span className="text-sm">{d}</span></span></div>)}
     </div> },
     { id: "tour", title: "ดูทัวร์แนะนำอีกครั้ง", short: "ทัวร์แนะนำ", icon: Map, body: <div className="flex flex-wrap items-center gap-5">
-      <PPre pose="point" size={84} />
+      <PPre pose="present" size={84} />
       <div className="min-w-0 flex-1"><p>P'Pre จะพาดูหน้าหลักทีละจุด 5 ขั้น ข้ามได้ทุกเมื่อ</p><Button asChild className="mt-3"><Link to={PATH.tour}><Map />เริ่มทัวร์</Link></Button></div>
     </div> },
     { id: "contact", title: "แจ้งปัญหาหรือติดต่อทีม", short: "ติดต่อทีม", icon: LifeBuoy, body: <ContactForm /> },
@@ -107,7 +107,7 @@ ${msg.trim()}
       <Button type="submit" size="lg"><Send />{TEAM_EMAIL ? "เปิดอีเมลพร้อมข้อความ" : "เตรียมข้อความ"}</Button>
       {ready && <Button type="button" variant="soft" onClick={copy}><Copy />คัดลอกข้อความ</Button>}
     </div>
-    {ready && <div role="status" className="flex items-start gap-3 rounded-2xl bg-lime-200 p-4 text-sm"><PPre pose="point" size={56} className="shrink-0" />
+    {ready && <div role="status" className="flex items-start gap-3 rounded-2xl bg-lime-200 p-4 text-sm"><PPre pose="idle" face="grin" size={56} className="shrink-0" />
       <p><b className="block text-ink">ข้อความพร้อมแล้ว</b>{TEAM_EMAIL ? "ถ้าแอปอีเมลไม่เปิด คัดลอกข้อความแล้วส่งเองได้" : "คัดลอกแล้วส่งให้ทีม เว็บนี้ยังไม่ได้ส่งให้"}</p></div>}
   </form>;
 }

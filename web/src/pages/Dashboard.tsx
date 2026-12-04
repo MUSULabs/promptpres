@@ -56,7 +56,7 @@ export default function Dashboard() {
       <StartTile className="lg:col-span-5" />
       {active.length > 0 && <div className="lg:col-span-12"><RunningTile rows={active} /></div>}
       {/* rounds may exist that are still waiting, being analysed or failed: then say "no result yet", not "no round" */}
-      {rows.length === 0 ? <EmptyState className="lg:col-span-12" title="ยังไม่มีรอบซ้อม" action={<Button asChild variant="lime" size="lg"><Link to={PATH.new}>ซ้อมรอบแรก <ArrowRight /></Link></Button>}>
+      {rows.length === 0 ? <EmptyState pose="speak" className="lg:col-span-12" title="ยังไม่มีรอบซ้อม" action={<Button asChild variant="lime" size="lg"><Link to={PATH.new}>ซ้อมรอบแรก <ArrowRight /></Link></Button>}>
         ซ้อมรอบแรกแล้วผล 8 เกณฑ์ แนวโน้ม ปฏิทิน และประวัติจะขึ้นที่นี่ ไม่ต้องกังวลเรื่องผล รอบแรกมีไว้รู้จักตัวเอง
       </EmptyState> : <EmptyState className="lg:col-span-12" title="ยังไม่มีผลที่ออกแล้ว" action={<Button asChild variant="lime" size="lg"><Link to={PATH.new}>ซ้อมรอบใหม่ <ArrowRight /></Link></Button>}>
         เมื่อรอบที่ส่งไปวิเคราะห์เสร็จ ผล 8 เกณฑ์ แนวโน้ม และปฏิทินจะขึ้นที่นี่ ดูสถานะของแต่ละรอบได้ในประวัติด้านล่าง
@@ -176,7 +176,7 @@ function RunningTile({ rows }: { rows: SessionRow[] }) {
   return <motion.div {...rise(4)} className="card flex h-full flex-col p-5" role="region" aria-label="กำลังดำเนินการ" data-running>
     <div className="flex items-center justify-between"><p className="text-sm text-muted">{draft ? "ทำต่อจากที่ค้างไว้" : "กำลังวิเคราะห์"}</p><span className="grid size-9 place-items-center rounded-xl bg-brand-50 text-brand">{draft ? <Upload className="size-5" /> : <Loader2 className={cn("size-5", r && "animate-spin")} />}</span></div>
     {r ? <>
-      <Link to={PATH.result(r.session_id)} className="mt-2 text-sm font-semibold hover:text-brand">{STATUS[r.status]}{r.duration_s ? ` · คลิป ${fmtDuration(r.duration_s)}` : ""} · ดูสถานะ<ArrowRight aria-hidden className="ml-1 inline size-3.5 align-[-2px]" /></Link>
+      <Link to={PATH.result(r.session_id)} className="mt-2 inline-flex min-h-6 items-center text-sm font-semibold hover:text-brand">{STATUS[r.status]}{r.duration_s ? ` · คลิป ${fmtDuration(r.duration_s)}` : ""} · ดูสถานะ<ArrowRight aria-hidden className="ml-1 inline size-3.5 align-[-2px]" /></Link>
       <ol className="mt-auto flex items-center pt-4">
         {steps.map((s, i) => <li key={s} className="flex flex-1 items-center last:flex-none">
           <span className="flex flex-col items-center gap-1 text-[11px] text-muted">

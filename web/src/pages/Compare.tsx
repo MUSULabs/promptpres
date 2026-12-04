@@ -81,7 +81,7 @@ function CompareRuns({ runs, params, setParams }: { runs: SessionRow[]; params: 
         </section>
 
         <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-panel bg-navy p-6 text-white">
-          <div className="flex items-center gap-4"><PPre pose="point" size={64} color="white" /><p><b className="block">อยากรู้ว่าต่างตรงไหน?</b><span className="text-sm text-white/70">เปิดผลรอบล่าสุดแล้วกดเวลาหลักฐานเพื่อดูช่วงนั้นในวิดีโอ</span></p></div>
+          <div className="flex items-center gap-4"><PPre pose="inspect" size={64} color="white" /><p><b className="block">อยากรู้ว่าต่างตรงไหน?</b><span className="text-sm text-white/70">เปิดผลรอบล่าสุดแล้วกดเวลาหลักฐานเพื่อดูช่วงนั้นในวิดีโอ</span></p></div>
           <Button asChild variant="lime"><Link to={PATH.result(newer.session_id)}>ดูผลรอบ {thDate(newer.created_at)} <ArrowRight /></Link></Button>
         </div>
       </>}

@@ -8,9 +8,11 @@ import { test, expect, card, finishedRound, openResult, seenReveal } from "./hel
 test.beforeEach(async ({ page }) => { await page.emulateMedia({ reducedMotion: "no-preference" }); });
 
 /** Size, opacity, stroke and own text of every element in `scope`, so anything still waiting to grow, fade in, draw
- *  or count up shows as a difference. Position is left out: it changes with scrolling. */
+ *  or count up shows as a difference. Position is left out: it changes with scrolling. P'Pre is left out too: it
+ *  moves all the time (a looping wave or sway), whether or not the page was scrolled, and so does a spinning
+ *  "still analysing" icon (another test's round can be mid-analysis: dev-mode tests share one account). */
 const look = (page: Page, scope: string) => page.locator(scope).evaluateAll((roots) => roots.map((root) =>
-  [root, ...root.querySelectorAll("*")].map((el) => {
+  [root, ...root.querySelectorAll("*")].filter((el) => !el.closest("[data-pose], .animate-spin")).map((el) => {
     const r = el.getBoundingClientRect(), s = getComputedStyle(el);
     const text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent?.trim()).join("");
     return `${el.tagName} ${Math.round(r.width)}x${Math.round(r.height)} o${s.opacity} ${s.strokeDasharray}/${s.strokeDashoffset} ${el.getAttribute("transform") ?? ""} ${text}`;

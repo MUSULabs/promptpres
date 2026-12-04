@@ -67,7 +67,7 @@ export function StageLights({ lights, atRisk = false, className, sequence = fals
       {/* foreignObject scales with the viewBox, so P'Pre keeps its place at any card width */}
       {full && <foreignObject x="158" y="108" width="84" height="100">
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
-          <PPre pose="celebrate" size={84} color="white" label="P'Pre ยืนกลางเวที" />
+          <PPre pose="cheer" size={84} color="white" label="P'Pre ยืนกลางเวที" />
         </motion.div>
       </foreignObject>}
     </svg>

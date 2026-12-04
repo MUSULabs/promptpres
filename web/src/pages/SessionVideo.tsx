@@ -95,7 +95,7 @@ function VideoStep({ id }: { id: string }) {
 
   const shell = (body: ReactNode) => <Shell page="new" title="ซ้อมและส่งคลิป" subtitle={info ? `เวลาเป้าหมาย ${fmtDuration(info.target_duration_s)}` : undefined}>{body}</Shell>;
   if (load === "loading") return shell(<div className="space-y-4" role="status" aria-label="กำลังโหลดรอบซ้อม"><Skeleton className="h-14" /><Skeleton className="h-[420px] rounded-panel" /></div>);
-  if (load === "missing") return shell(<EmptyState pose="think" title="ไม่พบรอบซ้อมนี้" action={<Button asChild><Link to={PATH.new}>ซ้อมรอบใหม่</Link></Button>}>ลิงก์อาจผิด หรือรอบนี้เป็นของบัญชีอื่น</EmptyState>);
+  if (load === "missing") return shell(<EmptyState pose="think" face="worried" title="ไม่พบรอบซ้อมนี้" action={<Button asChild><Link to={PATH.new}>ซ้อมรอบใหม่</Link></Button>}>ลิงก์อาจผิด หรือรอบนี้เป็นของบัญชีอื่น</EmptyState>);
   if (load || !info) return shell(<ErrorPanel what="โหลดรอบซ้อมไม่สำเร็จ" why={load || undefined} todo="ตรวจการเชื่อมต่อแล้วลองใหม่" actions={<Button size="sm" onClick={() => setAttempt((n) => n + 1)}><RefreshCw />ลองใหม่</Button>} />);
   if (info.status !== "created") return shell(<ErrorPanel tone="info" what="ส่งวิดีโอของรอบนี้แล้ว" todo="ดูสถานะการวิเคราะห์และผลได้ที่หน้าผล"
     actions={<Button size="sm" asChild><Link to={PATH.result(id)}>ดูสถานะและผล <ArrowRight /></Link></Button>} />);
