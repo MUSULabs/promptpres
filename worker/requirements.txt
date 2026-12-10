@@ -2,7 +2,7 @@
 # Install the pinned lock with --no-deps (requirements-windows.lock / requirements-linux.lock): faster-whisper asks for
 # CPU onnxruntime, which must not sit next to onnxruntime-gpu (both install the same `onnxruntime` package folder).
 # ASR (D-090): VISAI OpenSpeech Flash through VISAI's ONNX engine, onnxruntime-gpu with the CUDA 12.4 / cuDNN 9 pip
-# wheels VISAI tests (no system CUDA toolkit needed). Without a GPU the engine runs on CPU (same package).
+# wheels VISAI tests, cuDNN 9.10 (no system CUDA toolkit needed). Without a GPU the engine runs on CPU (same package).
 speech-inference-server @ https://github.com/visai-ai/visai-openspeech-inference-server/archive/0e972c61dd02bb498faddd049de19e304f999ffe.zip
 onnxruntime-gpu==1.21.1  # also runs Silero VAD on CPU
 sentencepiece           # VISAI tokenizer
@@ -14,7 +14,8 @@ nvidia-nvjitlink-cu12==12.4.127
 nvidia-cublas-cu12==12.4.5.8
 nvidia-cufft-cu12==11.2.1.3
 nvidia-curand-cu12==10.3.5.147
-nvidia-cudnn-cu12==9.1.0.70
+nvidia-cudnn-cu12==9.10.2.21  # = the cudnn64_9.dll that ctranslate2 4.9 (faster-whisper) bundles on Windows: an older
+                              # wheel (9.1) crashes the worker once VAD has imported faster-whisper (cudnnGetLibConfig)
 faster-whisper>=1.2     # only for its bundled Silero VAD (worker/extract/vad.py); ASR no longer uses it
 mediapipe>=0.10.35,<0.11               # brings opencv-contrib-python; do not add opencv-python (D-030)
 pythainlp>=5.0
