@@ -1,6 +1,7 @@
 """Shared paths, config loading and run-folder rules for the ASR benchmark (D-079)."""
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 
@@ -18,8 +19,8 @@ def load_bench(path: Path = HERE / "candidates.yaml") -> dict:
 
 
 def asr_settings(bench: dict) -> dict:
-    """The pipeline's own ASR settings (config/pipeline-v0.yaml asr): every local model is decoded the same way."""
-    return yaml.safe_load((CODE / bench["pipeline_config"]).read_text(encoding="utf-8"))["asr"]
+    """The Whisper decoding settings both runs used (candidates.yaml whisper_settings, the pre-D-090 pipeline asr)."""
+    return copy.deepcopy(bench["whisper_settings"])
 
 
 def condition_settings(bench: dict, condition: str) -> dict:
