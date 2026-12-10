@@ -39,7 +39,18 @@ def _label_at(spans: list[dict], t: float) -> dict | None:
     return None
 
 
-def consensus_for(records: list[dict], blind: str, layer: str, duration: float, created_at: str) -> list[dict]:
+def consensus_for(records: list[dict], blind: str, layer: str, duration: float, created_at: str, *,
+                  reviewer_id: str = ADJUDICATOR, adjudicator_id: str | None = ADJUDICATOR,
+                  rule_note: str = RULE_NOTE, ambiguous_if: str = "two") -> list[dict]:
+    """Consensus pieces of one clip and layer.
+
+    ambiguous_if: "two" (pilot, three raters) marks a piece ambiguous when two supporters say so; "any" (D-082
+    audit pair) when any rater does. With two raters a disagreement has no majority, so it is ambiguous either way.
+    adjudicator_id is written on rule-decided pieces; the schema needs one. D-082 passes "A0", the code for "the
+    rule, not a person" (research.field_audit.RULE_CODE), because the owner is the person being measured.
+    """
+    if ambiguous_if not in ("two", "any"):
+        raise ValueError("ambiguous_if must be 'two' or 'any'")
     by_reviewer = defaultdict(list)
     for rec in records:
         if rec["blind_id"] == blind and rec["layer"] == layer and rec["record_role"] == "independent":
@@ -67,7 +78,8 @@ def consensus_for(records: list[dict], blind: str, layer: str, duration: float, 
         label, count = min(votes.items(), key=lambda kv: (-kv[1], kv[0]))
         supporters = [rec for rec in given.values() if rec["final_label"] == label]
         majority = count * 2 > len(given)
-        ambiguous = not majority or sum(rec["ambiguous"] for rec in supporters) >= 2
+        flagged = given.values() if ambiguous_if == "any" else supporters
+        ambiguous = not majority or sum(rec["ambiguous"] for rec in flagged) >= (1 if ambiguous_if == "any" else 2)
         basis = "agreed" if count == len(given) and len(given) >= 2 else "adjudicated"
         sources = tuple(sorted(rec["annotation_id"] for rec in given.values()))
         pieces.append({"start_s": start, "end_s": end, "label": label, "ambiguous": ambiguous,
@@ -87,12 +99,12 @@ def consensus_for(records: list[dict], blind: str, layer: str, duration: float, 
         agreed = piece["basis"] == "agreed"
         out.append({
             "annotation_id": f"{blind}-C-{layer[:2]}{i:03d}", "blind_id": blind, "tier": "GOLD_MANUAL",
-            "record_role": "consensus", "label_source": "manual", "reviewer_id": ADJUDICATOR,
-            "adjudicator_id": None if agreed else ADJUDICATOR, "consensus_basis": piece["basis"],
+            "record_role": "consensus", "label_source": "manual", "reviewer_id": reviewer_id,
+            "adjudicator_id": None if agreed else adjudicator_id, "consensus_basis": piece["basis"],
             "source_annotation_ids": list(piece["sources"]), "manual_version": records[0]["manual_version"],
             "created_at": created_at, "layer": layer, "start_s": round(piece["start_s"], 3),
             "end_s": round(piece["end_s"], 3), "final_label": piece["label"], "ambiguous": piece["ambiguous"],
-            "evidence_note": None if agreed else RULE_NOTE,
+            "evidence_note": None if agreed else rule_note,
         })
     if out and (out[0]["start_s"] > EDGE_TOL_S or duration - out[-1]["end_s"] > EDGE_TOL_S):
         raise ValueError(f"{blind} {layer}: consensus does not cover the clip")
