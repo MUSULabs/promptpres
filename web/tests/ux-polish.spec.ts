@@ -144,7 +144,7 @@ test.describe("with motion", () => {
     });
     await page.goto(`/sessions/${id}`);
     const reveal = page.getByRole("dialog", { name: "ผลการซ้อมรอบนี้" });
-    await expect(reveal).toBeVisible();
+    await expect(reveal).toBeVisible({ timeout: 15_000 });       // result + two list answers from the shared test API
     expect(lists).toBeGreaterThanOrEqual(2);                     // asked again before the reveal started
     for (let i = 0; i < 4; i++) {
       await page.keyboard.press("Tab");

@@ -44,6 +44,7 @@ test("result cards show their real values, bars and needles without being scroll
 });
 
 test("the radar and the home round list are drawn without being scrolled to", async ({ page, request }) => {
+  test.slow();   // three pages, each looked at twice around a full scroll: over 30 s on a busy CI runner (main, 11 Dec)
   const a = await finishedRound(request), b = await finishedRound(request);
   await seenReveal(page, a, b);
   // Dev-mode tests share one account, so rounds other tests add meanwhile would change the list and the stage
