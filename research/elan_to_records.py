@@ -38,7 +38,7 @@ FLAGS = ["holding_notes", "one_hand_hidden", "repetitive"]
 FLAG_TIERS = {f"N1_flag_{flag}": flag for flag in FLAGS}
 CHILD_KINDS = {"ambiguous": ["ambiguous"], "confidence": ["1", "2", "3"], "note": None}
 FILE_NAME = re.compile(r"^(A[0-9]+)_([A-Z]{2}[0-9]{2}-[0-9]{2})$")
-DEFAULT_MANUAL = "ANNOTATION_MANUAL_N1_N2_V1.0"
+DEFAULT_MANUAL = "ANNOTATION_MANUAL_N1_N2_V1.1"
 XSI = "http://www.w3.org/2001/XMLSchema-instance"
 
 

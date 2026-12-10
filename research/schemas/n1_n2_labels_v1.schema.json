@@ -20,7 +20,7 @@
     "annotation_id": {"type": "string", "minLength": 1},
     "blind_id": {
       "type": "string",
-      "pattern": "^[A-Z]{2}[0-9]{2}-[0-9]{2}$",
+      "pattern": "^(?:[A-Z]{2}[0-9]{2}-[0-9]{2}|D071-[A-F0-9]{12})$",
       "description": "Masked media code shown to annotators, e.g. PV01-03; mapped to the source clip only in the private manifest"
     },
     "clip_id": {

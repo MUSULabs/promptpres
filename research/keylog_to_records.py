@@ -27,11 +27,13 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 from pathlib import Path
 
-from research.elan_to_records import DEFAULT_MANUAL, FILE_NAME
+from research.elan_to_records import DEFAULT_MANUAL
 
 FORMAT = "promptpres-keylog-v1"
+FILE_NAME = re.compile(r"^(A[0-9]+)_((?:[A-Z]{2}[0-9]{2}-[0-9]{2}|D071-[A-F0-9]{12}))$")
 LABELS = {
     "N1_function": ["GESTURE", "REST_OR_HOLD", "ADAPTOR_MANIPULATION", "UNOBSERVABLE"],
     "N2_direction": ["CAMERA_REGION", "NOTES", "OTHER", "UNOBSERVABLE"],

@@ -1,0 +1,45 @@
+# D-071 S3 filled-pause detector experiment. Starting settings for synthetic tests; freeze a private copy
+# before the real run. Nothing here is a level threshold for the S3 card (those stay in config/thresholds-v0.yaml).
+version: s3-experiment-v1
+seed: 71
+
+# Audio front end (numpy only, readable line by line: research/s3/audio.py)
+sample_rate: 16000          # wav files are resampled-free: they must already be 16 kHz mono PCM16 (worker audio.wav)
+frame_s: 0.025
+hop_s: 0.010
+n_mels: 26
+n_mfcc: 13
+pitch_min_hz: 75
+pitch_max_hz: 400
+voicing_threshold: 0.45     # normalised autocorrelation peak; below = unvoiced frame
+steady_mfcc_delta: 1.5      # mean |MFCC step| below this = "steady" frame (held vowel or nasal)
+
+# Candidate windows: every window of window_s seconds, hop window_hop_s, whose level is within
+# speech_rel_db of the clip's median voiced level. Silence never becomes a candidate.
+window_s: 0.3
+window_hop_s: 0.1
+speech_rel_db: -25
+label_overlap: 0.5          # a window is a filler window when > half of it lies inside a human filler event
+
+# From windows to events and scoring against human events (eval/templates/gt_events.csv, criterion S3)
+merge_gap_s: 0.3            # positive windows closer than this are one event (same as thresholds S3 merge_gap_s)
+min_event_s: 0.2            # shorter merged events are dropped
+tolerance_s: 0.5            # one-to-one onset matching (eval.stats.match_events)
+
+# Speaker-disjoint evaluation: outer leave-one-speaker-out, inner GroupKFold by speaker
+inner_folds: 3
+bootstrap_replicates: 2000
+decision_thresholds: [0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
+logistic_c: [0.1, 1.0, 10.0]
+forest_estimators: 200
+forest_min_samples_leaf: [5, 20]
+forest_max_features: [sqrt]
+tree_estimators: 100
+tree_leaves: [7, 15]
+tree_min_child_samples: [20, 50]
+
+# Same order rule as the N1/N2 comparison: the chosen detector must beat the transcript rule (paired 95% CI
+# of the F1 difference above 0) on natural takes and all takes; the simplest statistically tied detector wins.
+selection:
+  cohort: natural
+  simplicity_order: [logistic, random_forest, lightgbm]

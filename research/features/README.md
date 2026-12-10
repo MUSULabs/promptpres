@@ -51,7 +51,7 @@ shoulder width (the speaker's own unlabeled frames; removes sway and camera dist
 | Group | Columns | Notes |
 |---|---|---|
 | Frame | `t_s`, `frame_t_s`, `width`, `height`, `frame_diff`, `dup_frame` | `frame_diff` = mean \|grey diff\| to the previous row on a 64×36 thumbnail |
-| Pose (21 upper-body points) | `pose_ok`, `p_<pt>_{x,y,vis,pres}` for nose, eyes, ears, mouth, shoulders `sh`, elbows `el`, wrists `wr`, pinky/index/thumb, hips | pose on a 960 px wide copy (`pose.task` = pose_landmarker_lite) |
+| Pose (21 upper-body points) | `pose_ok`, `p_<pt>_{x,y,vis,pres}` for nose, eyes, ears, mouth, shoulders `sh`, elbows `el`, wrists `wr`, pinky/index/thumb, hips | pose on a 960 px wide copy (`pose.task` = pose_landmarker_full since D-084, 10 Dec 2026; features extracted before then used lite and are re-extracted with `--overwrite`) |
 | Hands (2 × 21 points) | `{l,r}_hand_ok`, `{l,r}_hand_score`, `h{l,r}_{00..20}_{x,y,z}` | each hand goes to the nearer pose wrist within 1 shoulder width |
 | Face / head | `face_ok`, `yaw`, `pitch`, `roll`, `face_tz`, `face_{x0,y0,x1,y1}`, `face_illum` | face on a crop around the nose; angles from the transformation matrix with the production sign (pitch < 0 = down); `face_illum` = mean grey in the face box |
 | Eyes (raw) | `f_{l,r}_{outer,inner,top,bottom,iris}_{x,y}`, `bs_eye{Blink,LookDown,LookIn,LookOut,LookUp,Squint,Wide}{Left,Right}` | mesh points 263/362/386/374/473 (left) and 33/133/159/145/468 (right) |

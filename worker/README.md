@@ -10,7 +10,7 @@ criteria  C1 C2 S1 S2 S3 N1 N2 T1 — แต่ละตัวอ่าน thres
 result    ประกอบ Result Contract (contracts/result.schema.json) แล้ว validate ก่อนบันทึก
 ```
 
-โมเดลที่มีอยู่แล้วใน `../models/` (ไม่อยู่ใน git, ตรวจ 14 พ.ย. 2569): VISAI OpenSpeech Flash ใน `visai/flash-offline/` (D-090 ตั้งแต่ 10 ธ.ค. 2569 แทน faster-whisper `large-v3`; `python tools/download_models.py` โหลดเฉพาะไฟล์ที่โหมด ctc ใช้ ราว 1.1 GB ตาม revision ใน `config/pipeline-v0.yaml`), MediaPipe `face.task`, `hand.task`, `pose.task` (pose = รุ่น lite; sha256 ใน `download_provenance.json`)
+โมเดลที่มีอยู่แล้วใน `../models/` (ไม่อยู่ใน git, ตรวจ 14 พ.ย. 2569): VISAI OpenSpeech Flash ใน `visai/flash-offline/` (D-090 ตั้งแต่ 10 ธ.ค. 2569 แทน faster-whisper `large-v3`; `python tools/download_models.py` โหลดเฉพาะไฟล์ที่โหมด ctc ใช้ ราว 1.1 GB ตาม revision ใน `config/pipeline-v0.yaml`), MediaPipe `face.task`, `hand.task`, `pose.task` (pose = รุ่น full ตั้งแต่ 10 ธ.ค. 2569 ตาม D-084 เดิมเป็นรุ่น lite; sha256 ใน `download_provenance.json`)
 
 ## โครงไฟล์ (ทั้ง 8 เกณฑ์ทำงานจริง)
 

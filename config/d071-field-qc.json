@@ -1,0 +1,8 @@
+{
+  "cue_ack_ms": 250,
+  "audio_peak_fraction": 0.99,
+  "audio_clipped_sample_fraction": 0.01,
+  "audio_floor_dbfs": -60,
+  "track_min_width": 640,
+  "track_min_height": 360
+}

@@ -3,7 +3,7 @@ doc: research/EXPERIMENT_PROTOCOL_V1
 version: v1.2 (D-069 fast track, 23 Nov 2026; v1.1 = Phase 1.2 + 1.2a corrections within D-067)
 date: 2026-11-23
 status: OWNER_APPROVED / ADVISOR_APPROVED
-decisions: D-067, D-069
+decisions: D-067, D-069, D-089 (pose lite vs full ablation added to §7 on 10 Dec 2026, before the lock)
 implementation: TARGET DESIGN — extractor v2 (`research/features/`, v2.0.0) and its feature tables exist for all 216 SC02 clips (kept outside git); the experiment runner `research/model/` exists but is verified on synthetic data only (gates `synthetic_only`); no GOLD labels or trained models exist yet
 owner_approval: approved 2026-11-22
 advisor_approval: approved 2026-11-22 (project title unchanged)
@@ -13,7 +13,85 @@ advisor_approval: approved 2026-11-22 (project title unchanged)
 
 Tags used below: **[SRC]** supported by a verified source (vault `SOURCE_TABLE.md`) · **[DES]** project design decision · **[PILOT]** value pending the annotation pilot · **[EXPERT]** value pending expert review.
 
-## 0. D-069 changes (v1.2, owner-approved 23 Nov 2026; these override the sections below where they differ)
+## Field experiment under D-071 (27 November)
+
+The target was 15 new standing speakers, raised to at most 30 (N01–N30) by D-075 on 3 December. D-080 (4 December)
+closed recording at 15 speakers (N01–N15), decided before any main-set label or result existed, so `primary_speakers`
+stays 15 and the blind audit set is N03, N08 and N13. Each rater finishes every job in their hand-out folder (D-082; blind sets cannot follow speaker order);
+the December analysis uses every speaker fully labelled by 18 December (any speaker still open is added in January with
+the same locked settings, and both sets are reported). The owner selected seven reading takes for capture scenario v2
+on 29 November. T0 is a baseline reading. T1 and T2 elicit hand and visual-direction behaviour, and T3 elicits
+speech behaviours while the participant reads. Each cued take is repeated. The SC02 pilot calibrates the
+manual. Selected SC02 material supplements the field experiment. The former 90-item SC02 allocation is historical.
+Track main, pilot and practice separately. Preserve independent labels, consensus and human-reviewed cues as
+separate sources. Approximately 20% of prompted takes receive an independent audit. Report actual recruitment,
+speaker coverage per class, cue edits and reliability before adjudication.
+
+The field runner reserves new recordings for primary evaluation and may use screened SC02 in training. At both
+levels of cross-validation, group every recording of one person under the same private key. The person held out
+is absent from fitting and selection, including any earlier SC02 recording. Report baseline reading, cued reading,
+and all reading for scenario v2. Natural rehearsal is the T0 condition of scenario v1. Compare N1/N2/S3 against
+their baselines and measure S1/S2 against human observations. Confirm the updated protocol and consent wording with
+the advisor before running the main study. The final manual,
+eligible clips and model settings are locked by the owner before real evaluation. See [field inputs](model/README.md).
+
+### Labels under D-076 (3 December)
+
+The manual is locked as `ANNOTATION_MANUAL_N1_N2_V1.1`. Visual truth for the field set comes from three routes:
+T1/T2 = human-reviewed scenario cues (`CUE_REVIEWED`); T0 = the owner's complete review of a frozen local proposer's
+drafts (`AUTO_REVIEWED`, `LABEL_PROVENANCE_V1.md`); SC02 supplement (68 clips since D-086, `sc02_final/sc02_runner_v2.csv`) = the 15 pilot clips as three-annotator
+consensus under V1.0 (`config: sc02_manual_version`) plus the 45 SV01 and 8 SV02 clips as `AUTO_REVIEWED`; the owner's review of
+the pilot clips measures anchoring in the audit only and the runner refuses it as truth. The runner records each clip's tier. Because reviewed labels may lean towards the proposals, the
+report adds (a) the blind-audit agreement of reviewed T0 labels with A2/A3 independent labels on every fifth speaker
+and (b) the primary metrics recomputed on those audit speakers with the A2/A3 consensus as truth. Both are reported
+next to the primary result, and the thesis names `AUTO_REVIEWED` as a limitation.
+
+### Labels under D-081 (4 December)
+
+Proposer v2 is built from the pilot consensus and the T1/T2 cue drafts of N01–N15, without SC02 reviews, as soon as
+`id_map.csv` is filled; it is the only proposer used for T0 drafts and is not refitted. The SV01/PV01 drafts are re-proposed from v2 as well, because
+v1 was built before the speaker links existed and so drafted five SC02 speakers from a model that had seen them under an N code. The owner's SC02 review is
+optional: SV01 clips reviewed by 17 December enter the training supplement as `AUTO_REVIEWED`, and the others leave
+the runner list at the lock (PV01 keeps the three-annotator consensus). T3 has no cue review, because its result
+fed no analysis; the S3 truth on T3 stays the blind second listener plus the audio audit. Cue review may accept watched
+spans in one click under the same 90% rule as auto review; the record format and the label definitions are unchanged.
+The blind T0 audit, the independent cue-take audits and every audio label stay draft-free.
+
+### SC02 extra clips under D-086 (10 December)
+
+Most SC02 supplement clips show the same behaviour (holding and reading a paper), so 8 more SC02 clips (SV02, 9.4 min,
+6 speakers, at most 2 per speaker) were chosen *because they differ*, by a rule fixed before any label of them existed:
+frozen proposer v2 drafts (inference only) weighted towards the classes that are rare in the drafts already in use,
+plus wrist motion and head-turn spread, gave a shortlist of 25; the shortlisted clips were then looked at as contact
+sheets and kept only if they were not "reading a held paper and standing still" (`research/sc02_extra.py`). The
+owner reviews SV02 like SV01, after T0 and before SV01. The runner list is `sc02_runner_v2.csv` (v1's 60 rows
+unchanged + SV02). At the lock `python -m research.sc02_extra prune` writes `sc02_runner_v2_locked.csv` with every PV01
+row and only the SV01/SV02 rows that have an owner review, and that file is the one passed to the runner. SV02 is
+training data only and not a random sample, so it is never used to describe how often a behaviour occurs. No extra SC02
+audio clip was added for S3: S05 clips add nothing the T3 takes lack, and no blind listener was free before the lock.
+
+### Audit consensus and hand-out under D-082 (4 December, set before any label returned)
+
+The A2 and A3 labels of the audit speakers' T0 (N03, N08, N13) are stored as GOLD `independent` records (they come in
+through the visual kit like any blind label, not as SILVER `audit`). Their two-rater consensus follows one rule:
+both agree -> that label; they disagree, or either marks the time ambiguous -> ambiguous, excluded from scoring.
+There is no third adjudicator, because the owner (A1) is the person being measured; a disagreement is written as
+"adjudicated by rule" and ambiguous, so no one picks a label. The consensus is reported beside the primary result and
+never used for training. `python -m research.field_audit` builds it (refusing while any audit speaker lacks a
+returned label set) and reports, on 0.5 s bins per layer, overall and per speaker, with ambiguous bins excluded as the
+primary set and all bins beside it: A2 vs A3 (human ceiling), owner-reviewed vs A2 / A3 / consensus, and proposal vs
+consensus / owner-reviewed (anchoring). After the run, `python -m research.model.audit_cohort` re-scores the same
+held-out predictions on those speakers' T0 windows with the consensus as truth, on the windows eligible under both
+truths, next to the reviewed-truth score (item (b) above). Hand-out and returns do not change any label: each rater
+gets one folder (`research/field_handout.py`, every file checked by SHA-256 against the kit), the review and listen
+pages open a whole folder and keep work in progress in the browser, and `field_returns.receive_all` routes each
+returned file to its speaker by job name and applies the same checks as before.
+
+> **Sections 0–10 below are the earlier SC02 design.** Where they conflict with the D-071, D-076, D-081 and D-082
+> sections above, those sections win: GOLD 90 was cancelled by D-071, T0 visual labels are owner-reviewed proposals,
+> and the audit pair is combined by rule with no third adjudicator.
+
+## 0. D-069 changes (v1.2, owner-approved 23 Nov 2026; historical SC02 experiment)
 
 Reason: N1/N2 results must reach the thesis draft by 31 Dec 2026, and labelling time is the bottleneck.
 
@@ -129,7 +207,18 @@ A correctly designed and reported negative answer counts as a research result.
 |---|---|---|---|
 | N1 function | (a) majority class; (b) pre-defined heuristic: `UNOBSERVABLE` if neither hand visible, `ADAPTOR_MANIPULATION` if a wrist is within *d* of the face/other hand while moving, `GESTURE` if wrist speed above *v* and wrist above the waist line, else `REST_OR_HOLD` — *d*, *v* fixed from the inner folds | multinomial logistic regression; gradient-boosted trees (LightGBM) on window features | position-only vs position+dynamics; ± speech features; optional small 1D-CNN/GRU (COULD) |
 | N2 | legacy v0 yaw/pitch rule mapped to the 4 labels (front→`CAMERA_REGION`, down→`NOTES`, side/up→`OTHER`, no face→`UNOBSERVABLE`) | head-only GBT; head+eye GBT | ± per-speaker calibration |
-| Both | — | — | SILVER augmentation (§3.1, separate ablation) · team-speaker data (separate ablation) |
+| Both | — | — | SILVER augmentation (§3.1, separate ablation) · team-speaker data (separate ablation) · pose model lite vs full (D-089, below) |
+
+**Pose model ablation (D-089, declared 10 Dec 2026, before the lock and before any main-set label or result).**
+The primary run uses features from `pose_landmarker_full` (D-084). The same locked config, labels, folds and model
+grid are then run once more on features extracted with `pose_landmarker_lite` (hand and face models unchanged;
+D071 105 clips and the 68 SC02 runner clips exist for both). Pose feeds N1 directly and N2 indirectly: the face
+crop is centred on the pose nose and sized by shoulder width, and a frame without a pose skips the face model.
+Reported: macro-F1 of the chosen model per task under each pose model and the paired difference with its
+speaker-bootstrap interval, plus `pose_pct` / `face_pct`. The lite run is never used to choose a model,
+window or threshold, and a "no difference" result is reported as such. Each run records `inputs.landmark_models`;
+the runner refuses clips from different model files (feature_set_sha256 does not cover them). Stage each set
+with `python -m research.model.stage_features` (see `research/model/README.md`).
 
 - Legacy N1 v0 (hand-still spans) outputs a different kind of value. It is reported only as a historical comparison (e.g. how its still spans overlap GOLD `REST_OR_HOLD`), never as a macro-F1 against the 4-class space.
 - Class imbalance: class weights; no synthetic oversampling.

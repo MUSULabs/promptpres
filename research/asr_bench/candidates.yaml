@@ -1,0 +1,148 @@
+# D-079 ASR benchmark: which Thai speech-to-text model fits PromptPre's best, measured on our own audio.
+# Written BEFORE any result was seen (4 Dec 2026). Change it only with a new decision and say so in the report.
+# Nothing here changes the running system: the pipeline keeps config/pipeline-v0.yaml asr until the owner decides.
+version: asr-bench-v1.2
+# v1.1 (4 Dec 2026, 05:40): added the no-prompt condition and the max_cer gate below. Reason: L4 (Typhoon) repeated
+# one syllable without end when given the pipeline's initial_prompt, and gave normal text without it (45 s probe,
+# same output with int8 and float16 weights, so not a conversion fault). L1-L3 with the prompt had been scored by then;
+# no model had been scored without the prompt. The initial_prompt is itself an unmeasured DUMMY_VALUE in the pipeline.
+# v1.2 (10 Dec 2026): added L7-L9 (VISAI OpenSpeech, released after v1.1; the owner asked for it). Written AFTER the
+# v1.1 results of L1-L5 were known. Gates, rank and tie are NOT changed. VISAI has no initial prompt, so for kind
+# local_server the "prompt" condition is the closest equivalent the model offers: word boost of the same four filler
+# words as the pipeline prompt, at the server's default strength (not tuned on our data); "noprompt" = no boost.
+
+# Decoding settings are copied from config/pipeline-v0.yaml asr at run time (same chunk, batch, beam, VAD, prompt,
+# devices), so every local model is run the way the pipeline would run it. Only `model` changes.
+pipeline_config: config/pipeline-v0.yaml
+filler_spec: config/thresholds-v0.yaml      # criteria.S3 filler_tokens / max_filler_s / merge_gap_s: what S3 counts
+
+candidates:
+  - id: L1
+    name: faster-whisper large-v3 (current)
+    kind: local
+    model: large-v3                       # models/whisper (Systran/faster-whisper-large-v3), already used by the pipeline
+    source: https://huggingface.co/Systran/faster-whisper-large-v3
+    license: MIT
+    why: baseline, the model the system runs today
+  - id: L2
+    name: faster-whisper large-v3-turbo
+    kind: local
+    model: large-v3-turbo                 # faster-whisper alias, CTranslate2 build, ~1.6 GB
+    source: https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo
+    license: MIT
+    why: 4 decoder layers instead of 32, much faster; tests whether speed costs accuracy in Thai
+  - id: L3
+    name: Thonburian Whisper large-v3 (biodatlab)
+    kind: local
+    model: models/whisper-ct2/thonburian-large-v3   # converted with research/asr_bench/prepare_models.py
+    convert_from: biodatlab/whisper-th-large-v3-combined
+    source: https://huggingface.co/biodatlab/whisper-th-large-v3-combined
+    license: Apache-2.0
+    why: Whisper large-v3 fine-tuned on Thai speech
+  - id: L4
+    name: Typhoon Whisper large-v3 (typhoon-ai)
+    kind: local
+    model: models/whisper-ct2/typhoon-whisper-large-v3
+    convert_from: typhoon-ai/typhoon-whisper-large-v3
+    source: https://huggingface.co/typhoon-ai/typhoon-whisper-large-v3
+    license: MIT
+    why: Whisper large-v3 fine-tuned on Thai; low CER reported on Thai benchmarks (arXiv 2601.13044)
+  - id: L5
+    name: Pathumma Whisper th large-v3 (NECTEC)
+    kind: local
+    model: models/whisper-ct2/pathumma-whisper-th-large-v3
+    convert_from: nectec/Pathumma-whisper-th-large-v3
+    source: https://huggingface.co/nectec/Pathumma-whisper-th-large-v3
+    license: Apache-2.0
+    why: Thai Whisper from a Thai public research agency
+  - id: L6
+    name: Typhoon ASR Realtime (FastConformer-Transducer)
+    kind: optional_nemo                   # needs NVIDIA NeMo; tried in WSL for at most half a day, else dropped with the reason
+    source: https://huggingface.co/typhoon-ai/typhoon-asr-realtime
+    license: CC-BY-4.0
+    why: the one non-Whisper design on the list (small, fast); word timestamps must be checked
+  # L7-L9: one VISAI model package served by its own ONNX inference server on 127.0.0.1 (research/asr_bench/run_server.py).
+  # Audio never leaves this computer. Word times: the server's token times (CTC head, 80 ms), see run_server.py.
+  - id: L7
+    name: VISAI OpenSpeech Flash (CTC)
+    kind: local_server
+    mode: ctc
+    model: models/visai/offline           # hf download VISAI-AI/visai-openspeech-offline-flash-preview (ONNX fp32, 3.55 GB)
+    server: models/visai/server           # github.com/visai-ai/visai-openspeech-inference-server (Apache-2.0)
+    source: https://huggingface.co/VISAI-AI/visai-openspeech-offline-flash-preview
+    license: CC-BY-SA-4.0
+    why: not Whisper (FastConformer, 337M, trained from scratch on 71,500 h incl. 28,500 h Thai); rank 1 open-weight on the Thai ASR Leaderboard (Index CER 15.61%, read 10 Dec 2026, arXiv 2611.41102); CTC cannot loop
+  - id: L8
+    name: VISAI OpenSpeech Normal (decoder, greedy)
+    kind: local_server
+    mode: decoder
+    decode: greedy
+    model: models/visai/offline
+    server: models/visai/server
+    source: https://huggingface.co/VISAI-AI/visai-openspeech-offline-flash-preview
+    license: CC-BY-SA-4.0
+    why: the server's default mode
+  - id: L9
+    name: VISAI OpenSpeech Performance (decoder, beam 4)
+    kind: local_server
+    mode: decoder
+    decode: beam
+    model: models/visai/offline
+    server: models/visai/server
+    source: https://huggingface.co/VISAI-AI/visai-openspeech-offline-flash-preview
+    license: CC-BY-SA-4.0
+    why: the setup behind the leaderboard's 15.61% (model card)
+  - id: A1
+    name: ElevenLabs Scribe
+    kind: api
+    api: elevenlabs
+    model: scribe_v2                      # API reference examples use scribe_v2 (read 4 Dec 2026); check again on the run day
+    price_usd_per_hour: 0.20              # elevenlabs.io/pricing/api, Scribe v2/v3 batch, read 4 Dec 2026, billed per second
+    source: https://elevenlabs.io/docs/api-reference/speech-to-text/convert
+    why: word timestamps, audio-event tags, offers verbatim output
+  - id: A2
+    name: Google Cloud Speech-to-Text Chirp 3
+    kind: api
+    api: google_chirp3                    # adapter added once a Google Cloud project and key exist
+    source: https://docs.cloud.google.com/speech-to-text/v2/docs/chirp_3-model
+    why: th-TH supported with word-level timestamps (Recognize / BatchRecognize, V2 regional endpoint); strong Thai in a third-party test (koedesk STT Bench, July 2026); price not yet read
+
+not_tested:                               # listed in the thesis table with the reason, never run
+  - {name: Azure AI Speech, reason: "strong Thai in vendor and KMUTT tests; dropped to keep two APIs; same data-leaves-the-system problem as A1/A2"}
+  - {name: OpenAI gpt-4o-transcribe, reason: "provider announced shutdown on 26 Feb 2027"}
+  - {name: Whisper small / medium, reason: "smaller than the large models on the list; small vs large-v3 already gave 0 fillers on one clip (D-071)"}
+  - {name: wav2vec2 XLSR Thai (airesearch), reason: "no word timestamps out of the box and no punctuation; older than the Thai Whisper fine-tunes"}
+
+# Decoding conditions: every local model is run under both, each (model, condition) pair is one entry in the rule.
+conditions:
+  prompt: {folder_suffix: "", initial_prompt: pipeline}    # the pipeline as it runs today ("เอ่อ อ่า อืม เอิ่ม")
+  # kind local_server (v1.2): prompt = word_boost of the words in the pipeline prompt, default strength; noprompt = none
+  noprompt: {folder_suffix: "-noprompt", initial_prompt: none}   # same settings, initial_prompt left out
+
+# Data sets
+set_a:                                    # D-071 read-aloud takes: participants' audio, never leaves this computer
+  root: Data/Research_Private/D071/field_reading   # vault-relative; <speaker>/<hash>/audio/*.wav + sessions/<speaker>/steps.csv
+  takes: [T0, T3]                         # T0 = normal reading of a long script; T3 = voice cues incl. scripted fillers
+  # T1/T2 left out (data check 4 Dec 2026, before any model was compared): during hand and gaze cues the speakers
+  # talked freely instead of reading the on-screen line, so the script is not a reference for what was said.
+  window_pad_s: 0.5                       # a word belongs to a cue step if its midpoint is inside [onset - pad, offset + pad]
+  filler_steps: {code: FILLER}            # T3 cue steps whose script has 2 filled pauses (er = เอ่อ, aa = อ่า)
+  kept_um_steps: {code: CONFUSER, variant: um_ack}   # script has อืม meaning "yes": reported apart, not in recall
+set_b:                                    # G09 team clips with a verbatim transcript typed by the team (fillers written as heard)
+  manifest: data/eval/inputs/asr_set_b/manifest.csv  # clip_id,wav,transcript,cloud_ok
+  api_budget_usd: 5.0                     # the API runner stops before a call that would pass this total
+
+# Selection rule (fixed before results)
+gates:                                    # a candidate failing any gate can be reported but not chosen
+  word_timestamps: true                   # S1 S2 S3 need a start/end time for every word
+  max_gpu_mb: 4096                        # local: must run on the GTX 1650 4 GB dev laptop
+  max_rtf_gtx1650: 1.0                    # local: transcribe time / audio time on the GTX 1650
+  max_cer: 0.5                            # v1.1: output is text, not a repeated syllable (L1-L3 were 0.18-0.24)
+  participant_data_stays_local: true      # D-062: an API may be compared on team clips but cannot process participants' uploads
+rank:                                     # applied to local candidates that pass every gate, on set A
+  - filler_recall                         # share of scripted filled pauses that S3 would count (higher is better)
+  - cer                                   # character error rate on the scripted text (lower is better)
+tie: {filler_recall_within: 0.05, cer_within: 0.01, then: lower_rtf}   # a near tie goes to the faster model
+set_b_check: >
+  Set B confirms the winner on unscripted speech and shows how far the APIs are from it. If another local model
+  beats the winner on set B filler recall by more than 0.10, the report says so and the owner decides.

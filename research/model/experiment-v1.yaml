@@ -1,5 +1,5 @@
 # Starting settings for synthetic tests. Freeze a private copy after the pilot.
-protocol_version: D069-v1.2
+protocol_version: D069-v1.2  # D-071 model set added; bump when EXPERIMENT_PROTOCOL §7 is updated to match
 manual_version: null
 seed: 69
 window_s: [1.0, 2.0, 3.0]
@@ -37,6 +37,19 @@ logistic_c: [0.1, 1.0, 10.0]
 tree_leaves: [7, 15]
 tree_min_child_samples: [20, 50]
 tree_estimators: 80
+# D-071 extra families. Random forest and RBF SVM get class weights like the others; grids stay small.
+forest_estimators: 200
+forest_min_samples_leaf: [5, 20]
+forest_max_features: [sqrt]
+svm_c: [0.1, 1.0, 10.0]
+
+# D-071 "why chosen / why not chosen". Fixed before any real result: the chosen model must beat the
+# rule baseline (paired 95% interval of the macro-F1 difference above 0) on natural takes and on all takes;
+# among those, the highest natural macro-F1 wins, but a simpler model replaces it when the paired interval of
+# (best - simpler) on natural takes includes 0. Simpler = earlier in this list, then fewer feature groups.
+selection:
+  cohort: natural
+  simplicity_order: [logistic, random_forest, svm, lightgbm]
 
 # Agreed before the GOLD evaluation. Null keeps a gate status pending even if window results are available.
 # Optional minimum coverage for an inner-fold abstention search. Null evaluates argmax only.

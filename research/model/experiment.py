@@ -1,33 +1,58 @@
 """Model selection and evaluation with whole speakers held out."""
 from __future__ import annotations
 
+import pickle
+import time
 from hashlib import sha256
 from itertools import product
-import pickle
 
 import numpy as np
 import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import f1_score
 from sklearn.model_selection import GroupKFold
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
 
 from .windows import build_windows, feature_names, label_classes
 
+# D-071: every learned family next to the baselines. The last name in each tuple is the primary model,
+# whose inner folds choose the window width that every variant then shares.
 VARIANTS = {
-    "N1_function": ("heuristic", "majority", "logistic", "lightgbm_position", "lightgbm"),
-    "N2_direction": ("heuristic", "lightgbm_head", "lightgbm_head_eye"),
+    "N1_function": ("heuristic", "majority", "logistic", "random_forest", "svm", "lightgbm_position", "lightgbm"),
+    "N2_direction": ("heuristic", "logistic_head", "logistic_head_eye", "random_forest_head",
+                     "random_forest_head_eye", "lightgbm_head", "lightgbm_head_eye"),
 }
+BASELINES = ("heuristic", "majority")
+FAMILIES = ("logistic", "random_forest", "svm", "lightgbm")
+# Suffixes that keep only the first feature group (N1 hand position, N2 head pose).
+REDUCED = ("_position", "_head")
+
+
+def family(name: str) -> str:
+    """'random_forest_head_eye' -> 'random_forest'; baselines return their own name."""
+    return next((item for item in FAMILIES if name == item or name.startswith(item + "_")), name)
+
+
+def uses_all_features(name: str) -> bool:
+    return not name.endswith(REDUCED)
 
 
 def grid(name: str, layer: str, cfg: dict) -> list[dict]:
-    if name == "logistic":
+    kind = family(name)
+    if kind == "logistic":
         return [{"C": value} for value in cfg["logistic_c"]]
-    if name.startswith("lightgbm"):
+    if kind == "lightgbm":
         return [{"num_leaves": leaves, "min_child_samples": samples}
                 for leaves, samples in product(cfg["tree_leaves"], cfg["tree_min_child_samples"])]
+    if kind == "random_forest":
+        return [{"min_samples_leaf": leaf, "max_features": features}
+                for leaf, features in product(cfg["forest_min_samples_leaf"], cfg["forest_max_features"])]
+    if kind == "svm":
+        return [{"C": value} for value in cfg["svm_c"]]
     if name == "heuristic" and layer == "N1_function":
         limits = cfg["n1_heuristic"]
         return [{"speed": speed, "near": near} for speed, near in product(limits["gesture_speed"], limits["near_distance"])]
@@ -47,28 +72,60 @@ def _labels_for_rule(name: str, layer: str, params: dict, train: pd.DataFrame, t
     return np.array([mapping.get(label, label) for label in labels])
 
 
+def make_estimator(name: str, params: dict, cfg: dict):
+    """One unfitted estimator per family; class weights are refitted on each training split."""
+    kind, seed = family(name), cfg["seed"]
+    impute = SimpleImputer(strategy="median", keep_empty_features=True)
+    if kind == "logistic":
+        return make_pipeline(impute, StandardScaler(),
+                             LogisticRegression(**params, class_weight="balanced", max_iter=500, random_state=seed))
+    if kind == "svm":
+        # RBF kernel; decision scores become probabilities through a softmax (see _scores).
+        return make_pipeline(impute, StandardScaler(),
+                             SVC(**params, kernel="rbf", gamma="scale", class_weight="balanced", random_state=seed))
+    if kind == "random_forest":
+        return make_pipeline(impute, RandomForestClassifier(**params, n_estimators=cfg["forest_estimators"],
+                                                            class_weight="balanced", random_state=seed, n_jobs=1))
+    if kind != "lightgbm":
+        raise ValueError(f"Unknown model {name}")
+    from lightgbm import LGBMClassifier
+
+    return LGBMClassifier(**params, class_weight="balanced", random_state=seed, n_jobs=1,
+                          n_estimators=cfg["tree_estimators"], verbosity=-1, deterministic=True, force_col_wise=True)
+
+
+def _scores(model, data: pd.DataFrame) -> np.ndarray:
+    if hasattr(model, "predict_proba"):
+        return model.predict_proba(data)
+    raw = model.decision_function(data)
+    raw = np.column_stack([-raw, raw]) if raw.ndim == 1 else raw
+    raw = np.exp(raw - raw.max(axis=1, keepdims=True))
+    return raw / raw.sum(axis=1, keepdims=True)
+
+
 def fit_predict(name: str, layer: str, params: dict, train: pd.DataFrame, test: pd.DataFrame,
-                classes: list[str], cfg: dict) -> tuple[np.ndarray, object | None]:
-    """Return probabilities ordered like classes and the fitted estimator, if any."""
-    if name in {"heuristic", "majority"}:
+                classes: list[str], cfg: dict, timing: dict | None = None) -> tuple[np.ndarray, object | None]:
+    """Return probabilities ordered like classes and the fitted estimator, if any.
+
+    When `timing` is a dict it receives the fit and prediction seconds (every model uses one CPU thread).
+    """
+    started = time.perf_counter()
+    if name in BASELINES:
         labels = _labels_for_rule(name, layer, params, train, test, cfg)
+        if timing is not None:
+            timing.update(fit_s=0.0, predict_s=time.perf_counter() - started)
         return (labels[:, None] == classes).astype(float), None
 
-    full = name not in {"lightgbm_head", "lightgbm_position"}
-    features = feature_names(layer, cfg, full=full)
-    if name == "logistic":
-        model = make_pipeline(SimpleImputer(strategy="median", keep_empty_features=True), StandardScaler(),
-                              LogisticRegression(**params, class_weight="balanced", max_iter=500, random_state=cfg["seed"]))
-    else:
-        from lightgbm import LGBMClassifier
-
-        model = LGBMClassifier(**params, class_weight="balanced", random_state=cfg["seed"], n_jobs=1,
-                               n_estimators=cfg["tree_estimators"], verbosity=-1, deterministic=True, force_col_wise=True)
+    features = feature_names(layer, cfg, full=uses_all_features(name))
+    model = make_estimator(name, params, cfg)
     train_x, test_x = train[features], test[features]
     # Explicit feature selection keeps labels, participant IDs, scenarios and timestamps out of the estimator.
     model.fit(train_x, train["label"])
+    fitted = time.perf_counter()
     columns = [list(model.classes_).index(label) for label in classes]
-    probability = model.predict_proba(test_x)[:, columns]
+    probability = _scores(model, test_x)[:, columns]
+    if timing is not None:
+        timing.update(fit_s=fitted - started, predict_s=time.perf_counter() - fitted)
     return probability, model
 
 
@@ -148,29 +205,35 @@ def _outer_fold(tables: dict[float, pd.DataFrame], speaker: str, layer: str,
     width = max(candidates, key=lambda value: (candidates[value][0], -value))
     table = tables[width]
     test = table[table["speaker"] == speaker]
+    if (table["collection"] == "D071").any():
+        test = test[test["collection"] == "D071"]
     data = train[width]
     rows, fits = [], []
     for name in variants:
         score, params, oof = candidates[width] if name == primary else _tune(name, layer, data, classes, cfg)
-        probability, model = fit_predict(name, layer, params, data, test, classes, cfg)
+        timing = {}
+        probability, model = fit_predict(name, layer, params, data, test, classes, cfg, timing)
         confidence, threshold = probability.max(axis=1), None
-        if name.startswith("lightgbm") or name == "logistic":
+        if name not in BASELINES:
             confidence, threshold = _selective(data, oof, probability, classes, cfg)
-        columns = ["clip", "speaker", "natural", "start_s", "end_s", "label", "state"]
+        columns = ["clip", "speaker", "natural", "speech_mode", "start_s", "end_s", "label", "state", "label_source", "collection"]
         result = test[columns].assign(layer=layer, model=name, prediction=labels_from(probability, classes),
                                       confidence=confidence, abstained=confidence < threshold if threshold is not None else False)
         rows.append(result)
+        blob = pickle.dumps(model, protocol=5) if model is not None else b""
         fits.append({"layer": layer, "speaker": speaker, "model": name, "width_s": width, "params": params,
                      "inner_macro_f1": score, "training_speakers": sorted(data["speaker"].unique()),
-                     "model_sha256": sha256(pickle.dumps(model, protocol=5)).hexdigest() if model is not None else None,
-                     "abstention_threshold": threshold})
+                     "model_sha256": sha256(blob).hexdigest() if model is not None else None,
+                     "model_bytes": len(blob), "fit_s": timing["fit_s"], "predict_s": timing["predict_s"],
+                     "test_windows": len(test), "abstention_threshold": threshold})
     return rows, fits
 
 
 def run_layer(clips, layer: str, cfg: dict) -> tuple[pd.DataFrame, list[dict]]:
     classes = label_classes(layer, cfg)
     tables = {width: build_windows(clips, layer, width, cfg) for width in cfg["window_s"]}
-    speakers = sorted({clip.speaker for clip in clips})
+    primary = [clip for clip in clips if clip.collection == "D071"]
+    speakers = sorted({clip.speaker for clip in primary or clips if clip.spans.get(layer)})
     rows, fits = [], []
     for speaker in speakers:
         fold_rows, fold_fits = _outer_fold(tables, speaker, layer, classes, cfg)
