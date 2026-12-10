@@ -47,6 +47,7 @@ export function useRecorder({ onRecorded, onRecordingStart }: {
   const [checked, setChecked] = useState<boolean[]>(CHECKLIST.map(() => false));
   const touched = useRef<boolean[]>(CHECKLIST.map(() => false));   // rows the user set by hand: never auto-ticked
   const [recording, setRecording] = useState(false);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
   const [opening, setOpening] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -70,6 +71,7 @@ export function useRecorder({ onRecorded, onRecordingStart }: {
       if (countTimer.current !== null) clearInterval(countTimer.current);
       const rec = recorder.current;
       if (rec) {
+        rec.onstart = null;
         rec.onstop = null;
         rec.ondataavailable = null;
         if (rec.state !== "inactive") rec.stop();
@@ -79,11 +81,10 @@ export function useRecorder({ onRecorded, onRecordingStart }: {
     };
   }, []);
   useEffect(() => {
-    if (!recording) return;
-    const t0 = Date.now();
-    const id = setInterval(() => setElapsed((Date.now() - t0) / 1000), 500);
+    if (startedAt === null) return;
+    const id = setInterval(() => setElapsed((performance.now() - startedAt) / 1000), 250);
     return () => clearInterval(id);
-  }, [recording]);
+  }, [startedAt]);
   useEffect(() => {
     if (!stream) return;
     const tracks = stream.getTracks();
@@ -163,6 +164,7 @@ export function useRecorder({ onRecorded, onRecordingStart }: {
       return;
     }
     const recorded = stream;          // the stream this recording uses (state may change later)
+    rec.onstart = () => setStartedAt(performance.now());
     rec.ondataavailable = (e) => e.data.size && chunks.current.push(e.data);
     rec.onstop = () => {
       const b = new Blob(chunks.current, { type: mime.split(";")[0] });
@@ -172,6 +174,7 @@ export function useRecorder({ onRecorded, onRecordingStart }: {
       closeCamera(recorded);
       setStream(null);
       setRecording(false);
+      setStartedAt(null);
       setFinishing(false);
       if (b.size) {
         setBlob(b);
@@ -218,8 +221,7 @@ export function useRecorder({ onRecorded, onRecordingStart }: {
     if (!rec || rec.state === "inactive") return;
     rec.stop();
     setFinishing(true);
-    // stop() queues the final data event; the devices can be released now.
-    closeCamera(stream);
+    // Keep the tracks live until the encoder delivers its final chunk. onstop then releases both devices.
   }
 
   function closeCamera(recorded: MediaStream | null) {
@@ -241,6 +243,6 @@ export function useRecorder({ onRecorded, onRecordingStart }: {
   const ready = checked.every(Boolean);
   const live = !!stream && !recording && count === null;
 
-  return { preview, stream, checked, recording, opening, finishing, elapsed, blob, err, countdownS, setCountdownS,
+  return { preview, stream, checked, recording, starting: recording && startedAt === null, opening, finishing, elapsed, blob, err, countdownS, setCountdownS,
            count, mime, blobUrl, checks, openCamera, begin, stopCountdown, stop, toggle, tickAll, ready, live };
 }

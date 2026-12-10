@@ -175,7 +175,7 @@ function StageRecorder(props: {
   target: number; disabled: boolean;
   onRecorded: (blob: Blob, filename: string) => void; onRecordingStart: () => void; onActivityChange: (active: boolean) => void;
 }) {
-  const { preview, stream, checked, recording, opening, finishing, elapsed, blob, err, countdownS, setCountdownS,
+  const { preview, stream, checked, recording, starting, opening, finishing, elapsed, blob, err, countdownS, setCountdownS,
     count, mime, blobUrl, checks, openCamera, begin, stopCountdown, stop, toggle, tickAll, ready, live } = useRecorder(props);
   const [guide, setGuide] = useState(true);
   const [replace, setReplace] = useState(false);
@@ -186,7 +186,7 @@ function StageRecorder(props: {
   const { onActivityChange, target } = props;
   const active = recording || count !== null;
   const reviewing = !!blobUrl && !stream;
-  const clock = fmtDuration(elapsed);
+  const clock = fmtDuration(Math.floor(elapsed));
   useEffect(() => { onActivityChange(active); }, [active, onActivityChange]);
   useEffect(() => {
     if (document.activeElement !== document.body) return;
@@ -222,7 +222,7 @@ function StageRecorder(props: {
                 className="absolute inset-0 grid place-items-center bg-navy-950/50 text-[7rem] font-bold leading-none text-lime sm:text-[9rem]">{count}</motion.div>}
             </AnimatePresence>
             {recording && <div className="absolute left-3 top-3 flex items-center gap-2">
-              <span className="flex items-center gap-2 rounded-full bg-navy-950/75 px-3 py-1.5 text-xs font-semibold backdrop-blur" role="status"><span className="size-2.5 animate-pulse rounded-full bg-lime" />กำลังอัด</span>
+              <span className="flex items-center gap-2 rounded-full bg-navy-950/75 px-3 py-1.5 text-xs font-semibold backdrop-blur" role="status"><span className="size-2.5 animate-pulse rounded-full bg-lime" />{starting ? "กำลังเริ่มอัด…" : "กำลังอัด"}</span>
               <time className="rounded-full bg-navy-950/75 px-3 py-1.5 text-xs font-bold tabular-nums backdrop-blur" dateTime={`PT${Math.floor(elapsed)}S`} aria-label={`เวลาที่อัด ${clock}`}>{clock}</time>
             </div>}
             {reviewing && blob && <span className="absolute right-3 top-3 rounded-full bg-navy-950/75 px-3 py-1 text-xs font-semibold">{(blob.size / 1e6).toFixed(1)} MB</span>}
