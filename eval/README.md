@@ -11,6 +11,9 @@
 | `python -m eval.measurement_eval` | คนในทีมนับเสียงเติมและคำติดปาก / ช่วงหยุด ฯลฯ เสร็จ (ม.ค.) | บทที่ 4: ความแม่นยำของการวัด |
 | `python -m eval.agreement_and_sus levels` | อาจารย์ 3 ท่านให้ระดับคลิปเสร็จ (15 ม.ค.) | บทที่ 4: ความสอดคล้องของระดับ |
 | `python -m eval.agreement_and_sus sus` | แบบสอบถาม SUS ปิดรับ (20 ม.ค.) | บทที่ 4: ความพึงพอใจในการใช้งาน |
+| `python -m eval.llm_compare_prep inputs` | ก่อนเทียบ LLM (D-091) · ในเครื่อง ไม่เรียก LLM | โฟลเดอร์ข้อมูลเข้าของ 8 คลิปประเมิน และ `data/eval/inputs/llm_compare_clips.txt` |
+| `python -m eval.llm_compare_prep consensus A.csv B.csv --out gt_topics_eval8.csv` | ผู้กรอก 2 คนกรอกเฉลย C2 แยกกันเสร็จ (หลัง 17 ธ.ค.) | เฉลย C2 ที่ตรงกัน ข้อที่ไม่ตรงเว้นว่างให้คุยกัน และค่า kappa |
+| `python -m eval.llm_compare` | เฉลย C2 ครบ ใบยินยอมฉบับใหม่เข้า vault และเลือกรุ่นบนสุด 3 ค่ายแล้ว (D-091) · `--dry-run` ก่อนเสมอ ส่งจริงด้วย `--allow-openrouter --c2-answers` | MODEL_SELECTION §5 และบทที่ 4: เทียบ LLM 5 รุ่นด้วยงาน C2 และโค้ช ตามกฎที่ประกาศในหัวไฟล์ |
 
 ติดตั้ง (ถ้ายังไม่มี): `pip install -r eval/requirements.txt`
 
