@@ -106,6 +106,19 @@ def read_features(source: str, features: Path) -> tuple[pd.DataFrame, dict]:
     return pd.read_parquet(features / f"{source}.parquet"), meta
 
 
+def landmark_models(meta: dict) -> str:
+    """Name and hash of each landmark model file that produced a clip's features.
+
+    feature_set_sha256 covers the extractor code, parameters and columns but not the model files, so
+    pose lite and pose full give the same hash (D-084, D-089). This key tells them apart.
+    """
+    models = meta.get("models") or []
+    if not models or not all(m.get("file") and m.get("sha256") for m in models):
+        raise ValueError("Feature metadata does not record the landmark model files")
+    return " ".join(f"{m['file']}={(m.get('url') or m['file']).rsplit('/', 1)[-1].removesuffix('.task')}"
+                    f"@{m['sha256'][:12]}" for m in sorted(models, key=lambda m: m["file"]))
+
+
 def _feature_clip(blind_id: str, row: dict, features: Path, consensus: dict, reviewers: dict) -> tuple[Clip, str]:
     duration = row["masked_media_duration_s"]
     spans = gold_spans(blind_id, duration, consensus, reviewers)

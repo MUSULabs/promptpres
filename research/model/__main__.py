@@ -93,7 +93,9 @@ def main(argv=None) -> int:
             args.d071_manifest, args.labels, args.features, config, register_path=args.register,
             reviews=args.cue_reviews + args.auto_reviews, mapping=mapping, sc02_manifest=args.sc02_manifest,
             sc02_features=args.sc02_features, auto_drafts=args.auto_drafts)
-        inputs = {"feature_set_sha256": feature_hash, "manifest_sha256": sha256_file(args.d071_manifest),
+        landmarks = cue_summary.pop("landmark_models")
+        inputs = {"feature_set_sha256": feature_hash, "landmark_models": landmarks,
+                  "manifest_sha256": sha256_file(args.d071_manifest),
                   "visual_cue_review": cue_summary,
                   "register_sha256": sha256_file(args.register), "speaker_map_sha256": sha256_file(args.speaker_map),
                   "label_files_sha256": [sha256_file(p) for p in args.labels],

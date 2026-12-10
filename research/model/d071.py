@@ -17,6 +17,7 @@ from .windows import (
     Clip,
     _validated_consensus,
     gold_spans,
+    landmark_models,
     read_features,
     read_manifest,
 )
@@ -164,7 +165,7 @@ def load_d071(manifest_path: Path, labels, features: Path, config, *, register_p
         raise ValueError(f"{', '.join(both)}: SC02 clips with human labels take no auto-label review here (audit only)")
     versions = {blind: manual if blind in main else config.get("sc02_manual_version") or manual for blind in gold_manifest}
     consensus, reviewers = _validated_consensus(labels, gold_manifest, versions) if gold_manifest else ({}, {})
-    drafts, clips, hashes = {}, [], set()
+    drafts, clips, hashes, models = {}, [], set(), defaultdict(list)
     for blind, (row, mode, key) in joined.items():
         source, speaker = row["source_clip_id"], row["participant_id"]
         duration = row["masked_media_duration_s"]
@@ -172,6 +173,7 @@ def load_d071(manifest_path: Path, labels, features: Path, config, *, register_p
         if blind in main and (not register[source].get("mp4_sha256")
                               or meta.get("source", {}).get("sha256") != register[source]["mp4_sha256"]):
             raise ValueError(f"{source}: extracted media differs from the registered MP4")
+        models[landmark_models(meta)].append(source)
         if source in cue_ids:
             if speaker not in drafts:
                 drafts[speaker] = load_records([register_path.parent / "drafts" / f"{speaker}_cue_draft.jsonl"])
@@ -190,6 +192,10 @@ def load_d071(manifest_path: Path, labels, features: Path, config, *, register_p
         hashes.add(meta["feature_set_sha256"])
     if len(hashes) != 1 or not all(hashes):
         raise ValueError("Use one extractor feature-set version for all D071 and SC02 clips")
+    if len(models) != 1:  # D-089: e.g. pose lite and pose full mixed in one run
+        sets = "; ".join(f"{key} ({len(ids)} clips, e.g. {ids[0]})" for key, ids in sorted(models.items()))
+        raise ValueError(f"Use one set of landmark model files for all clips: {sets}")
     summary = _action_summary(by_kind["cue"])
+    summary["landmark_models"] = next(iter(models))
     summary["auto_label_review"] = _action_summary(by_kind["auto"])
     return clips, hashes.pop(), summary

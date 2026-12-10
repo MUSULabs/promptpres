@@ -17,6 +17,12 @@ from research.model.windows import build_windows
 from research.s3.data import load_clips
 
 MANUAL = "ANNOTATION_MANUAL_N1_N2_V1.1"
+URL = "https://storage.googleapis.com/mediapipe-models/{0}_landmarker/{0}_landmarker{1}/float16/1/{0}_landmarker{1}.task"
+
+
+def landmark_models(pose="_full"):
+    return [{"file": f"{name}.task", "sha256": f"{name}{variant}".ljust(64, "0"), "url": URL.format(name, variant)}
+            for name, variant in (("pose", pose), ("hand", ""), ("face", ""))]
 
 
 def save_csv(path, rows):
@@ -43,7 +49,8 @@ def field(tmp_path):
         speaker = "N01" if i < 2 else "P02"
         row = {"blind_id": blind, "source_clip_id": source, "participant_id": speaker, "is_team_member": "false",
                    "source_offset_s": 0, "source_end_s": 16, "masked_media_duration_s": 16}
-        meta = {"feature_set_sha256": "invented-set", "source": {"sha256": "invented-media"}}
+        meta = {"feature_set_sha256": "invented-set", "source": {"sha256": "invented-media"},
+                "models": landmark_models()}
         clip = examples(cfg)[1]
         clip.frames.to_parquet(tmp_path / f"{source}.parquet")
         (tmp_path / f"{source}.meta.json").write_text(json.dumps(meta))
@@ -121,6 +128,8 @@ def test_join_real_export_shapes_and_cli(tmp_path, field):
     assert main([value for k, file in args.items() for value in (k, str(tmp_path / file))]) == 0
     report = json.loads((tmp_path / "out/report.json").read_text())
     assert report["dataset"] == "d071"
+    assert "pose.task=pose_landmarker_full@" in report["inputs"]["landmark_models"]
+    assert "landmark_models" not in report["inputs"]["visual_cue_review"]
     assert report["inputs"]["visual_cue_review"]["changed_or_rejected_fraction"] == 0
     assert report["layers"]["N1_function"]["status"] == "descriptive_only"
 
@@ -203,6 +212,17 @@ def test_visual_reader_accepts_added_audio_in_same_export(tmp_path, field):
                       "reason": "heard in the recording", "final_label": "FILLER"}
     save_records(tmp_path / "review.jsonl", [review, sound])
     assert len(load(tmp_path, cfg)[1].spans["N1_function"]) == 1
+
+
+@pytest.mark.parametrize("models", [landmark_models("_lite"), None])
+def test_pose_lite_and_full_never_mix(tmp_path, field, models):
+    # D-089: lite and full share feature_set_sha256, so the model files must be checked on their own.
+    cfg, _, _ = field
+    path = tmp_path / "N01_T1_01.meta.json"
+    meta = json.loads(path.read_text())
+    path.write_text(json.dumps(meta | {"models": models} if models else {k: v for k, v in meta.items() if k != "models"}))
+    with pytest.raises(ValueError, match="pose_landmarker_lite.*N01_T1_01" if models else "landmark model files"):
+        load(tmp_path, cfg)
 
 
 def test_extractor_must_read_the_registered_recording(tmp_path, field):

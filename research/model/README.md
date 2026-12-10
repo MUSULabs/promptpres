@@ -81,6 +81,28 @@ the separate audio-model experiment scores human-timed filled pauses.
 
 Every learned model uses class weights and the same nested leave-one-speaker-out split: the outer fold holds one whole speaker out, inner GroupKFold by speaker tunes the grid in `experiment-v1.yaml`. Every model is timed on one CPU thread and its pickled size is stored per fold (`folds.json`: `fit_s`, `predict_s`, `test_windows`, `model_bytes`). SVM scores come from `decision_function` through a softmax; the inner-fold calibration then treats them like the other models.
 
+### Pose lite vs full (D-089)
+
+`--features` and `--sc02-features` read one flat folder each. Stage both pose sets into new private folders;
+the stager refuses a set that mixes model files (lite and full share `feature_set_sha256`):
+
+```text
+python -m research.model.stage_features --src <D071>/field_reading --out <private>/staged/d071_full --expect 105
+python -m research.model.stage_features --src <D071>/superseded_20261210_features_pose_lite --out <private>/staged/d071_lite --expect 105
+python -m research.model.stage_features --src data/research_features/v2.0.0 --manifest <sc02_runner_v2_locked.csv> --out <private>/staged/sc02_full
+python -m research.model.stage_features --src data/research_features/v2.0.0_pose_lite_sc02runner_20261210 --manifest <sc02_runner_v2_locked.csv> --out <private>/staged/sc02_lite
+```
+
+Run the command above first with the `full` pair (primary result), then again with the `lite` pair and a new
+`--out`. Everything else stays identical. `report.json` `inputs.landmark_models` names the pose model of each run.
+Then pair the two runs (the full run's chosen model, windows eligible in both, paired speaker bootstrap):
+
+```text
+python -m research.model.pose_ablation --full <out-full> --lite <out-lite> --config <private-locked.yaml> --out <private>/pose_ablation
+```
+
+It refuses runs whose config or inputs differ in anything but the landmark model files.
+
 ### Why chosen / why not chosen
 
 `comparison.md` (and `comparison.json`) has one table per task: macro-F1 with the speaker-cluster 95% interval for natural takes, scripted takes and all takes, the paired interval against the rule, per-class F1, confusion matrices, prediction time per 1000 windows and median model size. The rule that picks the model is fixed in `selection` before any real result:

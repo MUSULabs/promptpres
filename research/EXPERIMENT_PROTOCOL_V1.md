@@ -3,7 +3,7 @@ doc: research/EXPERIMENT_PROTOCOL_V1
 version: v1.2 (D-069 fast track, 23 Nov 2026; v1.1 = Phase 1.2 + 1.2a corrections within D-067)
 date: 2026-11-23
 status: OWNER_APPROVED / ADVISOR_APPROVED
-decisions: D-067, D-069
+decisions: D-067, D-069, D-089 (pose lite vs full ablation added to §7 on 10 Dec 2026, before the lock)
 implementation: TARGET DESIGN — extractor v2 (`research/features/`, v2.0.0) and its feature tables exist for all 216 SC02 clips (kept outside git); the experiment runner `research/model/` exists but is verified on synthetic data only (gates `synthetic_only`); no GOLD labels or trained models exist yet
 owner_approval: approved 2026-11-22
 advisor_approval: approved 2026-11-22 (project title unchanged)
@@ -207,7 +207,18 @@ A correctly designed and reported negative answer counts as a research result.
 |---|---|---|---|
 | N1 function | (a) majority class; (b) pre-defined heuristic: `UNOBSERVABLE` if neither hand visible, `ADAPTOR_MANIPULATION` if a wrist is within *d* of the face/other hand while moving, `GESTURE` if wrist speed above *v* and wrist above the waist line, else `REST_OR_HOLD` — *d*, *v* fixed from the inner folds | multinomial logistic regression; gradient-boosted trees (LightGBM) on window features | position-only vs position+dynamics; ± speech features; optional small 1D-CNN/GRU (COULD) |
 | N2 | legacy v0 yaw/pitch rule mapped to the 4 labels (front→`CAMERA_REGION`, down→`NOTES`, side/up→`OTHER`, no face→`UNOBSERVABLE`) | head-only GBT; head+eye GBT | ± per-speaker calibration |
-| Both | — | — | SILVER augmentation (§3.1, separate ablation) · team-speaker data (separate ablation) |
+| Both | — | — | SILVER augmentation (§3.1, separate ablation) · team-speaker data (separate ablation) · pose model lite vs full (D-089, below) |
+
+**Pose model ablation (D-089, declared 10 Dec 2026, before the lock and before any main-set label or result).**
+The primary run uses features from `pose_landmarker_full` (D-084). The same locked config, labels, folds and model
+grid are then run once more on features extracted with `pose_landmarker_lite` (hand and face models unchanged;
+D071 105 clips and the 68 SC02 runner clips exist for both). Pose feeds N1 directly and N2 indirectly: the face
+crop is centred on the pose nose and sized by shoulder width, and a frame without a pose skips the face model.
+Reported: macro-F1 of the chosen model per task under each pose model and the paired difference with its
+speaker-bootstrap interval, plus `pose_pct` / `face_pct`. The lite run is never used to choose a model,
+window or threshold, and a "no difference" result is reported as such. Each run records `inputs.landmark_models`;
+the runner refuses clips from different model files (feature_set_sha256 does not cover them). Stage each set
+with `python -m research.model.stage_features` (see `research/model/README.md`).
 
 - Legacy N1 v0 (hand-still spans) outputs a different kind of value. It is reported only as a historical comparison (e.g. how its still spans overlap GOLD `REST_OR_HOLD`), never as a macro-F1 against the 4-class space.
 - Class imbalance: class weights; no synthetic oversampling.
