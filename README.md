@@ -45,7 +45,7 @@ worker หยิบรอบที่รอนานที่สุดด้ว�
 
 - สเปกและกติกา: [CLAUDE.md](CLAUDE.md) · worker: [worker/README.md](worker/README.md) · สถิติบทที่ 3–4 (IOC, ปรับเทียบ, ความแม่นยำ, ความสอดคล้อง, SUS): [eval/README.md](eval/README.md)
 - Contract: [contracts/result.schema.json](contracts/result.schema.json), ตัวอย่าง [contracts/mocks/](contracts/mocks/)
-- ทดสอบ: `cd api && python -m pytest -q` · `python -m pytest worker/tests -q` · `python -m pytest eval/tests -q` · `cd web && npx tsc -b --noEmit && npm run build`
+- ทดสอบ: `python -m pytest api/tests worker/tests eval/tests -rs` (จากราก repository เหมือน CI) · `cd web && npx tsc -b --noEmit && npm run build`
 
 
 ## Pilot แบบเชิญ

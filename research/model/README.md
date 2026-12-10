@@ -25,9 +25,10 @@ measures, so its numbers are slightly optimistic; the thesis reports the audit a
 hashes and the speaker-map rows that join two IDs of one person; `propose` refuses a map that joins IDs differently,
 because leave-one-speaker-out depends on it. `build` refuses reviewed clips that are also calibration clips.
 The runner takes reviewed files with `--auto-reviews` and the frozen drafts they checked with `--auto-drafts`.
-For SC02 pass `Data/Research_Private/D071/sc02_final/sc02_runner_v1.csv` (pilot PV01 + SV01, 60 clips): PV01 keeps the
-three-rater consensus (`sc02_manual_version`), SV01 uses the owner's reviews; under D-081 the SV01 review is optional, and
-SV01 clips without a review at the lock are removed from the list before the run. The owner's PV01 reviews go to
+For SC02 pass `Data/Research_Private/D071/sc02_final/sc02_runner_v2_locked.csv`, written at the lock by
+`python -m research.sc02_extra prune` from `sc02_runner_v2.csv` (PV01 15 + SV01 45 + SV02 8, D-086): PV01 keeps the
+three-rater consensus (`sc02_manual_version`), SV01/SV02 use the owner's reviews (pass both draft files to
+`--auto-drafts`); under D-081 the review is optional, and `prune` keeps only the SV01/SV02 rows that have a review. The owner's PV01 reviews go to
 `audit` only; the runner refuses an SC02 clip that has both human labels and a review.
 
 ## Models compared (D-071)
@@ -119,6 +120,13 @@ The N1/N2 smoke takes about half a minute and the S3 smoke under a minute on the
 python -m research.pilot_intake A1_pilot_N1N2.zip A2_pilot_N1N2.zip A3_pilot_N1N2.zip --manifest <private-pilot.csv> --out data/research/pilot
 python -m research.agreement_report <independent-A.jsonl> <independent-B.jsonl> --manifest <private-gold.csv> --stage gold --out data/research/gold-agreement
 python -m research.model --manifest <private-gold.csv> --labels <independent-A.jsonl> <independent-B.jsonl> <consensus.jsonl> --features data/research_features/v2.0.0 --config <private-locked.yaml> --speaker-map <private-speaker-map.csv> --out data/research/model-gold-v1
+```
+
+D-082 audit (D-071 field set): after returns, build the A2/A3 consensus of the audit speakers' T0 and its report, then, after the run, re-score the same predictions with that consensus as truth. Both refuse an incomplete audit (`--allow-partial` gives a practice report marked incomplete).
+
+```powershell
+python -m research.field_audit --field-root <D071/field_reading> --out <D071/audit/v1>
+python -m research.model.audit_cohort --predictions <run>/predictions.csv --audit <D071/audit/v1> --config <private-locked.yaml>
 ```
 
 A real run with the RBF SVM is the slowest part (many inner fits on about ten thousand windows); run it in the background.

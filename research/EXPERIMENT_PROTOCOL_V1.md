@@ -17,7 +17,7 @@ Tags used below: **[SRC]** supported by a verified source (vault `SOURCE_TABLE.m
 
 The target was 15 new standing speakers, raised to at most 30 (N01–N30) by D-075 on 3 December. D-080 (4 December)
 closed recording at 15 speakers (N01–N15), decided before any main-set label or result existed, so `primary_speakers`
-stays 15 and the blind audit set is N03, N08 and N13. Labels are completed speaker by speaker in recording order;
+stays 15 and the blind audit set is N03, N08 and N13. Each rater finishes every job in their hand-out folder (D-082; blind sets cannot follow speaker order);
 the December analysis uses every speaker fully labelled by 18 December (any speaker still open is added in January with
 the same locked settings, and both sets are reported). The owner selected seven reading takes for capture scenario v2
 on 29 November. T0 is a baseline reading. T1 and T2 elicit hand and visual-direction behaviour, and T3 elicits
@@ -39,8 +39,8 @@ eligible clips and model settings are locked by the owner before real evaluation
 
 The manual is locked as `ANNOTATION_MANUAL_N1_N2_V1.1`. Visual truth for the field set comes from three routes:
 T1/T2 = human-reviewed scenario cues (`CUE_REVIEWED`); T0 = the owner's complete review of a frozen local proposer's
-drafts (`AUTO_REVIEWED`, `LABEL_PROVENANCE_V1.md`); SC02 supplement (60 clips, `sc02_final/sc02_runner_v1.csv`) = the 15 pilot clips as three-annotator
-consensus under V1.0 (`config: sc02_manual_version`) plus the 45 SV01 clips as `AUTO_REVIEWED`; the owner's review of
+drafts (`AUTO_REVIEWED`, `LABEL_PROVENANCE_V1.md`); SC02 supplement (68 clips since D-086, `sc02_final/sc02_runner_v2.csv`) = the 15 pilot clips as three-annotator
+consensus under V1.0 (`config: sc02_manual_version`) plus the 45 SV01 and 8 SV02 clips as `AUTO_REVIEWED`; the owner's review of
 the pilot clips measures anchoring in the audit only and the runner refuses it as truth. The runner records each clip's tier. Because reviewed labels may lean towards the proposals, the
 report adds (a) the blind-audit agreement of reviewed T0 labels with A2/A3 independent labels on every fifth speaker
 and (b) the primary metrics recomputed on those audit speakers with the A2/A3 consensus as truth. Both are reported
@@ -52,10 +52,44 @@ Proposer v2 is built from the pilot consensus and the T1/T2 cue drafts of N01–
 `id_map.csv` is filled; it is the only proposer used for T0 drafts and is not refitted. The SV01/PV01 drafts are re-proposed from v2 as well, because
 v1 was built before the speaker links existed and so drafted five SC02 speakers from a model that had seen them under an N code. The owner's SC02 review is
 optional: SV01 clips reviewed by 17 December enter the training supplement as `AUTO_REVIEWED`, and the others leave
-`sc02_runner_v1.csv` at the lock (PV01 keeps the three-annotator consensus). T3 has no cue review, because its result
+the runner list at the lock (PV01 keeps the three-annotator consensus). T3 has no cue review, because its result
 fed no analysis; the S3 truth on T3 stays the blind second listener plus the audio audit. Cue review may accept watched
 spans in one click under the same 90% rule as auto review; the record format and the label definitions are unchanged.
 The blind T0 audit, the independent cue-take audits and every audio label stay draft-free.
+
+### SC02 extra clips under D-086 (10 December)
+
+Most SC02 supplement clips show the same behaviour (holding and reading a paper), so 8 more SC02 clips (SV02, 9.4 min,
+6 speakers, at most 2 per speaker) were chosen *because they differ*, by a rule fixed before any label of them existed:
+frozen proposer v2 drafts (inference only) weighted towards the classes that are rare in the drafts already in use,
+plus wrist motion and head-turn spread, gave a shortlist of 25; the shortlisted clips were then looked at as contact
+sheets and kept only if they were not "reading a held paper and standing still" (`research/sc02_extra.py`). The
+owner reviews SV02 like SV01, after T0 and before SV01. The runner list is `sc02_runner_v2.csv` (v1's 60 rows
+unchanged + SV02). At the lock `python -m research.sc02_extra prune` writes `sc02_runner_v2_locked.csv` with every PV01
+row and only the SV01/SV02 rows that have an owner review, and that file is the one passed to the runner. SV02 is
+training data only and not a random sample, so it is never used to describe how often a behaviour occurs. No extra SC02
+audio clip was added for S3: S05 clips add nothing the T3 takes lack, and no blind listener was free before the lock.
+
+### Audit consensus and hand-out under D-082 (4 December, set before any label returned)
+
+The A2 and A3 labels of the audit speakers' T0 (N03, N08, N13) are stored as GOLD `independent` records (they come in
+through the visual kit like any blind label, not as SILVER `audit`). Their two-rater consensus follows one rule:
+both agree -> that label; they disagree, or either marks the time ambiguous -> ambiguous, excluded from scoring.
+There is no third adjudicator, because the owner (A1) is the person being measured; a disagreement is written as
+"adjudicated by rule" and ambiguous, so no one picks a label. The consensus is reported beside the primary result and
+never used for training. `python -m research.field_audit` builds it (refusing while any audit speaker lacks a
+returned label set) and reports, on 0.5 s bins per layer, overall and per speaker, with ambiguous bins excluded as the
+primary set and all bins beside it: A2 vs A3 (human ceiling), owner-reviewed vs A2 / A3 / consensus, and proposal vs
+consensus / owner-reviewed (anchoring). After the run, `python -m research.model.audit_cohort` re-scores the same
+held-out predictions on those speakers' T0 windows with the consensus as truth, on the windows eligible under both
+truths, next to the reviewed-truth score (item (b) above). Hand-out and returns do not change any label: each rater
+gets one folder (`research/field_handout.py`, every file checked by SHA-256 against the kit), the review and listen
+pages open a whole folder and keep work in progress in the browser, and `field_returns.receive_all` routes each
+returned file to its speaker by job name and applies the same checks as before.
+
+> **Sections 0–10 below are the earlier SC02 design.** Where they conflict with the D-071, D-076, D-081 and D-082
+> sections above, those sections win: GOLD 90 was cancelled by D-071, T0 visual labels are owner-reviewed proposals,
+> and the audit pair is combined by rule with no third adjudicator.
 
 ## 0. D-069 changes (v1.2, owner-approved 23 Nov 2026; historical SC02 experiment)
 
