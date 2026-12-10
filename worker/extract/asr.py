@@ -2,7 +2,7 @@
 
 Chosen by the D-079 benchmark (10 Dec 2026, 45 read-aloud takes of 15 speakers) and approved as D-090: it kept
 93/120 scripted fillers against 61/120 for faster-whisper large-v3 + initial prompt, at about the same CER
-(14.6% vs 15.6%) and RTF 0.06 on the GTX 1650. Model: VISAI-AI/visai-openspeech-offline-flash-preview [95]
+(14.6% vs 15.6%) and RTF 0.06 on the GTX 1650. Model: VISAI-AI/visai-openspeech-offline-flash-preview [86]
 (CC BY-SA 4.0), run with VISAI's own ONNX engine (github.com/visai-ai/visai-openspeech-inference-server,
 Apache-2.0) inside this process: the audio never leaves the computer.
 

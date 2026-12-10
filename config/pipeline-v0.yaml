@@ -23,7 +23,7 @@ landmarks:                          # MediaPipe pose / hand / face -> landmarks.
   head_crop_min_half_px: 80         # face runs on a square around the nose, half side = shoulder width, at least this
   hand_match_max_sw: 1.0            # DUMMY_VALUE: a detected hand belongs to a pose wrist if within this many shoulder widths
 
-asr:                                # D-090: VISAI OpenSpeech Flash [95], chosen by the D-079 benchmark (Knowledge/02_Research/MODEL_SELECTION.md)
+asr:                                # D-090: VISAI OpenSpeech Flash [86], chosen by the D-079 benchmark (Knowledge/02_Research/MODEL_SELECTION.md)
   engine: visai-openspeech          # VISAI's ONNX engine in-process (speech-inference-server, commit 0e972c6, Apache-2.0)
   hf_repo: VISAI-AI/visai-openspeech-offline-flash-preview   # model CC BY-SA 4.0; "preview" name -> revision pinned below
   revision: 3305a4c99d3a6d33aa0a28a1faa88b3fd78959f5        # the files the D-079 bench ran on (10 Dec 2026)
