@@ -185,3 +185,36 @@ def test_s1_values_are_the_ones_from_before_the_contextual_rules():
     out = s1.run(session([(0, 60)], pieces(S1_WORDS)), load_thresholds()["criteria"]["S1"], S3)
     assert out["status"] == "ok" and out["values"] == S1_BEFORE
     assert len(fillers.text_fillers(pieces(S1_WORDS), S3, ctx())) == 3      # S3 sees the verbal tics too
+
+
+# D-090: VISAI CTC times are 80 ms points, so the hesitation pause is the silence VAD found, not the gap between pieces.
+VISAI_KHUE_ER = [("รายงาน", 27.84, 27.92), ("คือ", 28.24, 28.32), ("เอ่อ", 29.17, 29.25)]   # G07_P05_S05_T01, after
+
+
+def test_point_times_with_no_vad_silence_keep_the_tic():
+    speech = [{"start_s": 20.0, "end_s": 35.0}]                     # said in one breath
+    found = fillers.text_fillers(pieces(VISAI_KHUE_ER), S3, ctx(), speech)
+    assert [(e["kind"], e["text"]) for e in found] == [("contextual", "คือ"), ("nonlexical", "เอ่อ")]
+    # without VAD the old plain gap (0.85 s > 0.5 s) drops the tic: the D-090 regression this fixes
+    assert [e["kind"] for e in fillers.text_fillers(pieces(VISAI_KHUE_ER), S3, ctx())] == ["nonlexical"]
+
+
+@pytest.mark.parametrize("silence, expected", [(0.45, 2), (0.55, 1)])
+def test_real_silence_between_tic_and_sound_still_blocks_it(silence, expected):
+    gap_end = 28.32 + silence                                       # VAD silence right after "คือ"
+    speech = [{"start_s": 20.0, "end_s": 28.32}, {"start_s": gap_end, "end_s": 35.0}]
+    assert len(fillers.text_fillers(pieces(VISAI_KHUE_ER), S3, ctx(), speech)) == expected
+
+
+def test_point_time_repeat_counts_when_vad_has_no_pause_between():
+    w = pieces([("คือ", 1.0, 1.08), ("คือ", 1.9, 1.98), ("ระบบ", 2.3, 2.38)])
+    assert fillers.text_fillers(w, S3, ctx()) == []                 # plain gap 0.82 s
+    found = fillers.text_fillers(w, S3, ctx(), [{"start_s": 0.5, "end_s": 3.0}])
+    assert len(found) == 1 and found[0]["text"] == "คือคือ"
+
+
+def test_pause_s_counts_only_time_vad_did_not_mark_as_speech():
+    w = pieces([("ก", 0.0, 1.0), ("ข", 3.0, 3.1)])
+    assert fillers.pause_s(w, 0, 1) == pytest.approx(2.0)
+    assert fillers.pause_s(w, 0, 1, [{"start_s": 0.0, "end_s": 1.5}, {"start_s": 2.5, "end_s": 4.0}]) == pytest.approx(1.0)
+    assert fillers.pause_s(w, 0, 1, [{"start_s": 0.0, "end_s": 4.0}]) == 0.0

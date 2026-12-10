@@ -30,7 +30,9 @@ def compute(session, spec: dict) -> dict:
     if not words:
         raise Unanalyzable("ถอดข้อความจากเสียงไม่ได้")
 
-    found = session.fillers or {"text": text_fillers(words, spec, session.extra.get("contextual_fillers", pipeline_config().get("fillers"))), "acoustic": []}
+    contextual = session.extra.get("contextual_fillers", pipeline_config().get("fillers"))
+    found = session.fillers or {"text": text_fillers(words, spec, contextual, (session.vad or {}).get("segments")),
+                                "acoustic": []}
     text, acoustic = found["text"], found.get("acoustic", [])
     counted = text + (acoustic if spec["acoustic"]["count_acoustic"] else [])
     counted = sorted(counted, key=lambda e: e["start_s"])

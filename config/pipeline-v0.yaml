@@ -94,5 +94,7 @@ fillers:
   phrases: [แบบว่า, ก็แบบ, ก็แบบว่า, คือแบบ, คือแบบว่า, แบบคือ, อะไรอย่างนี้, อะไรแบบนี้]
   hesitation_words: [แบบ, ก็คือ, คือ]
   adjacent_sounds: [เอ่อ, อ่า, อืม, เอิ่ม, uh, um]
-  hesitation_gap_s: 0.5
+  hesitation_gap_s: 0.5            # pause allowed between a tic and its repeat / filler sound. Since D-090 the pause is the silence
+                                    # Silero VAD found between the two words (fillers.pause_s), not the gap between ASR piece times
+                                    # (VISAI CTC times are 80 ms points); no VAD -> plain gap as before
   protected_words: [ออกแบบ, แบบประเมิน, แบบจำลอง, กล่าวคือ]
