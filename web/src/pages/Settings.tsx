@@ -93,10 +93,15 @@ function AccountCard() {
   // A backend with the account routes (30 Nov 2026) always sends `avatar` (null = none picked). The dev preview
   // shares the live backend, which may not have them yet: then the forms stay hidden instead of failing on save.
   const canEdit = !!user && "avatar" in user;
-  const close = (back: "profile" | "password") => {
-    setOpen(null);
-    requestAnimationFrame(() => (back === "profile" ? editBtn : passBtn).current?.focus());
-  };
+  // Focus goes back to the button that opened the form once React has drawn it again. Saving closes the form
+  // after an await, so a requestAnimationFrame could run before that render on a slow machine and find no button.
+  const back = useRef<"profile" | "password" | null>(null);
+  const close = (from: "profile" | "password") => { back.current = from; setOpen(null); };
+  useEffect(() => {
+    if (open !== null || !back.current) return;
+    (back.current === "profile" ? editBtn : passBtn).current?.focus();
+    back.current = null;
+  }, [open]);
   return <>
     <div className="flex flex-wrap items-center gap-4">
       <Avatar name={name} avatar={avatar} size={56} rounded="2xl" />
