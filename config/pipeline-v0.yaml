@@ -23,19 +23,26 @@ landmarks:                          # MediaPipe pose / hand / face -> landmarks.
   head_crop_min_half_px: 80         # face runs on a square around the nose, half side = shoulder width, at least this
   hand_match_max_sw: 1.0            # DUMMY_VALUE: a detected hand belongs to a pose wrist if within this many shoulder widths
 
-asr:                                # faster-whisper
-  model: large-v3                   # files in models/whisper (Systran/faster-whisper-large-v3)
+asr:                                # D-090: VISAI OpenSpeech Flash [95], chosen by the D-079 benchmark (Knowledge/02_Research/MODEL_SELECTION.md)
+  engine: visai-openspeech          # VISAI's ONNX engine in-process (speech-inference-server, commit 0e972c6, Apache-2.0)
+  hf_repo: VISAI-AI/visai-openspeech-offline-flash-preview   # model CC BY-SA 4.0; "preview" name -> revision pinned below
+  revision: 3305a4c99d3a6d33aa0a28a1faa88b3fd78959f5        # the files the D-079 bench ran on (10 Dec 2026)
+  model_dir: visai/flash-offline    # under models/; tools/download_models.py fetches only the files Flash mode needs
+  mode: ctc                         # Flash = encoder + CTC head, greedy: no decoder, so no repetition loops
   language: th
-  chunk_length: 10                  # SOURCE: default 30 s cut the end of every chunk in the prototype
-  batch_size: 2                     # prototype used 4; 2 keeps large-v3 inside the 4 GB GTX 1650 (dev laptop)
-  vad_min_silence_ms: 300           # SOURCE
-  vad_speech_pad_ms: 200            # SOURCE
-  beam_size: 5
-  initial_prompt: "เอ่อ อ่า อืม เอิ่ม"   # DUMMY_VALUE: try to keep filler sounds; recall not measured yet
+  max_seconds: 30                   # SOURCE: engine default used in the bench (long audio cut at pauses into <= 30 s windows)
+  min_seconds: 20                   # SOURCE: engine default used in the bench (earliest cut point in a window)
+  cut: energy                       # SOURCE: engine default used in the bench (cut at low-energy points)
+  batch_size: 16                    # DUMMY_VALUE: windows per encoder batch (a 3-min clip = about 7 windows)
+  gpu_mem_limit_mb: 3000            # ONNX Runtime arena budget. Uncapped, the pool fills the 4 GB GTX 1650 and spills into
+                                    # shared RAM; with this cap the 45 bench takes peak at 1,649 MB dedicated + 84 MB shared,
+                                    # RTF 0.006 (10 Dec 2026). The cap changes a few CTC choices (35/45 takes identical text);
+                                    # the capped run scores the same: fillers 93/120, CER 14.56% vs 14.59% (D-090)
+  # No initial prompt (the model has none) and no word boost: the fillers are single tokens, which boost does not
+  # change (same text on all 135 bench files with and without boost, MODEL_SELECTION.md).
   devices:                          # tried in order; first that loads AND decodes wins
-    - [cuda, int8_float16]          # int8 weights: large-v3 fits a 4 GB GPU (float16 needs ~5 GB with batching)
-    - [cuda, int8]
-    - [cpu, int8]
+    - [cuda, fp32]                  # the released package ships fp32 graphs only
+    - [cpu, fp32]
   cpu_threads: 8                    # CPU fallback only (Ryzen 5500U/5700U: 6-8 cores)
 
 llm:                                # OpenRouter (D-037): used by topics (PDF -> topic list), C2 coverage and the coach (D-046)

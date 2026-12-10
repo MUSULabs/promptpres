@@ -145,8 +145,7 @@ def summary_row(clip: Clip, result: dict, timing: dict) -> tuple[dict, list[dict
 
 def run_batch(clips: list[Clip]) -> None:
     # Heavy imports only after the explicit data-use decision in main().
-    import ctranslate2
-
+    from worker.extract import asr
     from worker.pipeline import run_session
 
     settings = analysis_settings()
@@ -156,7 +155,7 @@ def run_batch(clips: list[Clip]) -> None:
         raise ValueError("ต้องใช้ thresholds และ pipeline v0.9 ที่เปิดกติกาคำติดปาก")
     if not llm_enabled() or not llm["api_key"] or llm["model"] != MODEL:
         raise ValueError(f"ต้องเปิด OpenRouter และตั้งรุ่น {MODEL} ใน .env")
-    if ctranslate2.get_cuda_device_count() < 1:
+    if asr.cuda_problem():
         raise ValueError("ไม่พบ CUDA GPU สำหรับรอบประเมิน")
     if not all((MODELS_DIR / name).is_file() for name in ("pose.task", "face.task", "hand.task")):
         raise ValueError("ไม่พบไฟล์ MediaPipe ทั้งสามโมเดล")

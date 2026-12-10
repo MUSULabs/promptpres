@@ -24,7 +24,7 @@ python dev.py
 | web | `npm run dev` (พอร์ต 5173) | หน้าเว็บ |
 | worker | `python -m worker.runner` | หยิบรอบซ้อมที่รอคิวมาวิเคราะห์ทีละรอบ (คลิป 1 นาที ≈ 2 นาทีบน GTX 1650) |
 
-ต้องมี: FFmpeg, โมเดลใน `models/` (Whisper large-v3, MediaPipe face/hand/pose), และ `.env` ที่ตั้ง `OPENROUTER_API_KEY` กับ `OPENROUTER_MODEL` (ดู `.env.example`) — ถ้าไม่มี key ระบบยังวิเคราะห์ได้ 6 เกณฑ์ ส่วน C1 C2 จะ "วิเคราะห์ไม่ได้" พร้อมเหตุผล
+ต้องมี: FFmpeg, โมเดลใน `models/` (VISAI OpenSpeech Flash, MediaPipe face/hand/pose: `python tools/download_models.py`), และ `.env` ที่ตั้ง `OPENROUTER_API_KEY` กับ `OPENROUTER_MODEL` (ดู `.env.example`) — ถ้าไม่มี key ระบบยังวิเคราะห์ได้ 6 เกณฑ์ ส่วน C1 C2 จะ "วิเคราะห์ไม่ได้" พร้อมเหตุผล
 `python dev.py --no-worker` = เปิดแค่ API + เว็บ (เครื่องที่ไม่มีโมเดล)
 
 ข้อมูลอยู่ที่ (ไม่อยู่ใน git): ฐานข้อมูล `data/promptpres.db` (SQLite), ไฟล์ที่อัปโหลด `data/uploads/<session>/`, ผลวิเคราะห์ `data/runs/<session>/`

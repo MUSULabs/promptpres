@@ -64,10 +64,18 @@ def test_worker_lock_matches_the_thesis_versions():
         text = (ROOT / name).read_text(encoding="utf-8")
         return {k.lower(): v for k, v in re.findall(r"^([A-Za-z0-9_.-]+)==(\S+)", text, re.M)}
     windows, linux = pins("worker/requirements-windows.lock"), pins("worker/requirements-linux.lock")
-    for package in ("faster-whisper", "ctranslate2", "mediapipe", "onnxruntime", "numpy", "pythainlp",
-                    "opencv-contrib-python", "av", "tokenizers", "nvidia-cublas-cu12", "nvidia-cudnn-cu12"):
+    for package in ("faster-whisper", "ctranslate2", "mediapipe", "onnxruntime-gpu", "numpy", "pythainlp",
+                    "opencv-contrib-python", "av", "tokenizers", "sentencepiece", "nvidia-cublas-cu12",
+                    "nvidia-cudnn-cu12"):
         assert linux[package] == windows[package], package
     assert {k for k in linux if k in windows and linux[k] != windows[k]} == set()
+    # D-090: CPU onnxruntime must not be installed next to onnxruntime-gpu (same package folder), and the VISAI
+    # engine is pinned to one commit on both platforms
+    assert "onnxruntime" not in linux and "onnxruntime" not in windows
+    visai = re.compile(r"^speech-inference-server @ (\S+/archive/[0-9a-f]{40}\.zip)$", re.M)
+    pinned = [visai.findall((ROOT / name).read_text(encoding="utf-8"))
+              for name in ("worker/requirements-linux.lock", "worker/requirements-windows.lock")]
+    assert pinned[0] == pinned[1] and len(pinned[0]) == 1
 
 
 def test_compose_and_dockerfile_stay_single_machine():
