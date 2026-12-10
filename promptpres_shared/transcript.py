@@ -1,7 +1,7 @@
 """Interactive transcript for the result page (D-046 layer 2): Whisper pieces -> short timed phrases.
 
 Inputs are files the worker already wrote (nothing is re-analysed):
-- transcript.json words: Whisper pieces, often single Thai characters, each with start_s / end_s
+- transcript.json words: ASR pieces (VISAI CTC tokens since D-090; Whisper pieces before), each with start_s / end_s
 - fillers.json text events: the piece indices of each counted filler (S3), shown highlighted
 - vad.json segments: speech spans; a gap >= S2 pause_min_s is a long pause (same rule as worker/criteria/s2.py)
 

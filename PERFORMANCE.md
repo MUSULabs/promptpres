@@ -61,3 +61,14 @@ Source `92b3977` (no pipeline change since `d73fca0`; both pre-D-061 history, no
 "other" = total minus the listed stages (input hash, prep, VAD, fillers, criteria, and time not assigned to a stage). Landmarks and ASR are 95 % of the batch. On 4 clips the coach reply was rejected by the evidence guard (`coach: null`), so no coach time is recorded; the cards were unaffected. A first attempt of the same batch was discarded because the C2 LLM call failed on G01_P02_S01_T01 (`LLMError` after the client's retries); the rerun above is the kept result. Short clips run slower per second of video (1.40–1.48) because fixed costs such as the per-clip ASR model load weigh more.
 
 Limits: one run per clip on the development laptop, no peak RAM/VRAM sampling, no cloud GPU timing and still no real 15–20 minute recording. LLM stage times include network latency.
+
+## ASR switch to VISAI OpenSpeech Flash (D-090), 10 December 2026
+
+Same laptop (Windows 11, GTX 1650 4 GiB), Python 3.13 venv built from `worker/requirements-windows.lock` (`--no-deps`), LLM off (Pilot mode). `python -m worker.dev_run` on the 29 SC02 development clips (61–306 s, 51 min of audio in total), first with the old pipeline (faster-whisper large-v3 CUDA int8_float16, initial prompt), then with this branch reusing the same landmarks.
+
+| | large-v3 + prompt | VISAI Flash (ctc, fp32) |
+|---|---|---|
+| ASR time, 29 clips (s, incl. model load per clip) | 1,720 | 30 |
+| ASR peak GPU memory (45 D-079 bench takes) | 2,655 MB | 1,649 MB dedicated + 84 MB shared (`gpu_mem_limit_mb` 3000) |
+
+Without the arena cap the ONNX Runtime pool fills the 4 GB card and spills into shared system RAM (D-079 bench session, `L7/speed.json`); with the cap the engine's RTF is 0.006 on the bench takes. One queued session through `python -m worker.runner --once` (68 s G09 clip, landmarks recomputed): 47 s in total.
