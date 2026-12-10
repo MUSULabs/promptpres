@@ -171,7 +171,7 @@ def _extract_signals(session, cfg, thresholds, artifacts, timing):
                               lambda dest: vad.detect_speech(wav, dest / "vad.json", cfg["vad"]), "vad.json")
         if not prepared["flags"]:
             session.transcript = attempt(
-                "asr", [prep_key, cfg["asr"], model_revision((MODELS_DIR / "whisper").rglob("*"))],
+                "asr", [prep_key, cfg["asr"], model_revision(asr.model_dir(cfg["asr"]).rglob("*"))],
                 lambda dest: asr.transcribe(wav, dest / "transcript.json", cfg["asr"]), "transcript.json")
             if session.transcript:
                 spec = thresholds["criteria"]["S3"]

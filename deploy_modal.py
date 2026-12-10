@@ -49,7 +49,7 @@ web_image = with_code(modal.Image.debian_slim(python_version="3.12")
                       .env(ENV))
 gpu_image = with_code(modal.Image.from_registry("nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04", add_python="3.12")
                       .apt_install("ffmpeg", "libegl1", "libgl1", "libgles2", "libglib2.0-0", "libice6", "libsm6")
-                      .pip_install_from_requirements(str(ROOT / "worker/requirements-linux.lock"))
+                      .pip_install_from_requirements(str(ROOT / "worker/requirements-linux.lock"), extra_options="--no-deps")
                       .env(ENV)).add_local_file(ROOT / "tools/download_models.py",
                                                 remote_path="/repo/tools/download_models.py")
 
@@ -169,7 +169,8 @@ class Analyser:
     def ready(self):
         require_postgres()
         self.current = None
-        if not (Path("/models") / "whisper").is_dir():
+        from promptpres_shared.settings import pipeline_config
+        if not (Path("/models") / pipeline_config()["asr"]["model_dir"] / "spec.json").is_file():
             raise RuntimeError("Models missing: run `modal run deploy_modal.py::download_models` once")
 
     @modal.method()

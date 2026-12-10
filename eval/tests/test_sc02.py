@@ -27,7 +27,7 @@ def test_templates_match_selected_clips():
 
 def test_summary_does_not_replace_missing_count_with_zero(tmp_path):
     result = read_json(CONFIG.parent / "contracts" / "mocks" / "result_ok.json")
-    result["versions"].update(rubric="v0.9", asr="faster-whisper large-v3 cuda/int8_float16")
+    result["versions"].update(rubric="v0.9", asr="visai-openspeech flash-offline-1811-p10 @3305a4c ctc cuda/fp32 ort1.21.1")
     clip = run_sc02.Clip(result["session_id"], tmp_path / "sample.mp4", 90, 60, [], "unused", False)
     cards = {c["code"]: c for c in result["criteria"]}
     cards["S2"]["values"]["long_pauses"] = 0
@@ -39,7 +39,7 @@ def test_summary_does_not_replace_missing_count_with_zero(tmp_path):
     assert reasons == [{"clip_id": clip.session_id, "criterion": "S3", "reason": "เสียงขาด"}]
     with pytest.raises(ValueError, match="ผลไม่ครบ"):
         run_sc02.summary_row(replace(clip, session_id="other"), result, {"total": 51.6})
-    result["versions"]["asr"] = "faster-whisper large-v3 cpu/int8"
+    result["versions"]["asr"] = "visai-openspeech flash-offline-1811-p10 @3305a4c ctc cpu/fp32 ort1.21.1"
     with pytest.raises(ValueError, match="CUDA"):
         run_sc02.summary_row(clip, result, {"total": 51.6})
 

@@ -18,7 +18,7 @@ modal volume create promptpres-media --version 2
 & ./tools/set_modal_secret.ps1 -Origin "https://www.promptpres.app,https://promptpres.app,https://promptpres.vercel.app,https://dev.promptpres.app" -Replace
 $env:PYTHONUTF8 = '1'
 modal deploy deploy_modal.py
-modal run deploy_modal.py::download_models
+modal run deploy_modal.py::download_models   # MediaPipe + VISAI OpenSpeech Flash (D-090, revision pinned in config/pipeline-v0.yaml)
 ```
 
 นำ URL ของฟังก์ชัน `web` จากผล `modal deploy` (รูป `https://<workspace>--promptpres-web.us-east.modal.run`) ไปใส่ใน `web/vercel.json` (rewrite `/api/:path*`) และตั้งเป็น direct origin แล้ว deploy Modal ใหม่ หน้าเว็บขึ้นเองเมื่อ push ขึ้น `main` (Vercel deploy จาก GitHub, ดูหัวข้อถัดไป):

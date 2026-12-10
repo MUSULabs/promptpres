@@ -29,8 +29,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libegl1 
 COPY --from=ghcr.io/astral-sh/uv:0.5.11 /uv /usr/local/bin/uv
 ENV UV_PYTHON_INSTALL_DIR=/opt/python VIRTUAL_ENV=/opt/venv PATH=/opt/venv/bin:$PATH
 RUN uv venv --python 3.12 /opt/venv
-COPY worker/requirements.txt /tmp/worker-requirements.txt
-RUN uv pip install --no-cache -r /tmp/worker-requirements.txt "psycopg[binary]"
+# The full pinned lock with --no-deps, like Modal: faster-whisper (kept only for Silero VAD) asks for CPU onnxruntime,
+# which must not be installed next to onnxruntime-gpu (D-090).
+COPY worker/requirements-linux.lock /tmp/worker.lock
+RUN uv pip install --no-cache --no-deps -r /tmp/worker.lock
 COPY worker/ worker/
 COPY promptpres_shared/ promptpres_shared/
 COPY contracts/ contracts/

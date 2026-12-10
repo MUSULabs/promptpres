@@ -10,7 +10,7 @@ criteria  C1 C2 S1 S2 S3 N1 N2 T1 — แต่ละตัวอ่าน thres
 result    ประกอบ Result Contract (contracts/result.schema.json) แล้ว validate ก่อนบันทึก
 ```
 
-โมเดลที่มีอยู่แล้วใน `../models/` (ไม่อยู่ใน git, ตรวจ 14 พ.ย. 2569): faster-whisper `large-v3` (ไม่มี `medium` — ดาวน์โหลดเพิ่มเฉพาะถ้าผลทดลอง ASR เลือกรุ่นนี้), MediaPipe `face.task`, `hand.task`, `pose.task` (pose = รุ่น lite; sha256 ใน `download_provenance.json`)
+โมเดลที่มีอยู่แล้วใน `../models/` (ไม่อยู่ใน git, ตรวจ 14 พ.ย. 2569): VISAI OpenSpeech Flash ใน `visai/flash-offline/` (D-090 ตั้งแต่ 10 ธ.ค. 2569 แทน faster-whisper `large-v3`; `python tools/download_models.py` โหลดเฉพาะไฟล์ที่โหมด ctc ใช้ ราว 1.1 GB ตาม revision ใน `config/pipeline-v0.yaml`), MediaPipe `face.task`, `hand.task`, `pose.task` (pose = รุ่น lite; sha256 ใน `download_provenance.json`)
 
 ## โครงไฟล์ (ทั้ง 8 เกณฑ์ทำงานจริง)
 
@@ -22,7 +22,7 @@ session.py       ข้อมูลของรอบวิเคราะห์
 settings.py      ตัวชี้ไป promptpres_shared/settings.py (path, config/pipeline-v0.yaml, ffmpeg/ffprobe, .env)
 artifacts/       บันทึกผลแต่ละขั้นผ่าน manifest (เขียนไม่ครบ = ไม่ใช้เป็น cache)
 prep.py          ffprobe + ffmpeg -> media.mp4, audio.wav (16 kHz mono), prep.json (flags: ไม่มีเสียง/เบา/สั้น)
-extract/         vad.py (Silero ที่มากับ faster-whisper) -> vad.json · asr.py (large-v3 batched) -> transcript.json
+extract/         vad.py (Silero ที่มากับ faster-whisper) -> vad.json · asr.py (VISAI OpenSpeech Flash, CTC) -> transcript.json
                  landmarks.py (pose/hand/face 10 fps) -> landmarks.parquet · fillers.py -> fillers.json
 criteria/        base.py · c1 c2 s1 s2 s3 n1 n2 t1
 llm/             client.py, topics.py = ตัวชี้ไป promptpres_shared/llm_client.py (OpenRouter: temperature 0, JSON, รุ่นต้องล็อก, retry) และ topics.py (PDF -> ร่างหัวข้อ)
@@ -32,9 +32,9 @@ dev_coverage.py  รัน C2/C1 ใหม่ด้วย prompt อื่นบ
 tests/           pytest — ไม่ต้องใช้โมเดล (ข้ามเทสต์ ffmpeg/VAD อัตโนมัติถ้าไม่มี)
 ```
 
-ASR บนการ์ดจอ 4 GB (GTX 1650): `pip install nvidia-cublas-cu12 "nvidia-cudnn-cu12>=9,<10"` แล้ว `asr.py` จะเพิ่มโฟลเดอร์ `site-packages/nvidia/*/bin` เองบน Windows · ลำดับอุปกรณ์ใน `config/pipeline-v0.yaml`: cuda int8_float16 → cuda int8 → cpu int8 (8 threads), batch 2 · ถ้าไม่มี cuBLAS/cuDNN จะข้าม CUDA ไป CPU ทันที (เคยค้าง 16 นาทีเมื่อลอง CUDA ซ้ำหลังล้มเหลว)
+ASR บนการ์ดจอ 4 GB (GTX 1650): ติดตั้งจาก lock ด้วย `pip install --no-deps -r worker/requirements-windows.lock` (onnxruntime-gpu 1.21.1 กับ wheel CUDA 12.4 / cuDNN 9 ของ NVIDIA; ห้ามมี `onnxruntime` ตัว CPU ติดตั้งคู่กัน) · ลำดับอุปกรณ์ใน `config/pipeline-v0.yaml`: cuda fp32 → cpu fp32 (8 threads) · engine ของ VISAI ไม่ยอมตกไป CPU เงียบ ๆ และหลัง CUDA ล้มครั้งหนึ่ง รอบต่อไปใน process เดียวกันไป CPU ทันที
 
-ทิศของมุม (ตรวจกับ SC02 S09 14 พ.ย.): pitch < 0 = ก้ม, pitch > 0 = เงย, |yaw| = หันข้าง (`landmarks.PITCH_SIGN`) · เสียงเติม: Whisper ถอดออกมาแต่แยกเป็นชิ้น 1-3 ตัวอักษร ต้องต่อก่อนเทียบ (เฟส 1 จึงนับได้ 0)
+ทิศของมุม (ตรวจกับ SC02 S09 14 พ.ย.): pitch < 0 = ก้ม, pitch > 0 = เงย, |yaw| = หันข้าง (`landmarks.PITCH_SIGN`) · เสียงเติม: ตัวถอดเสียงให้ชิ้นสั้น (Whisper 1-3 ตัวอักษร, VISAI หนึ่ง token ต่อชิ้น) ต้องต่อก่อนเทียบ (เฟส 1 จึงนับได้ 0)
 
 LLM: key/รุ่นอยู่ใน `.env` (`OPENROUTER_API_KEY`, `OPENROUTER_MODEL`; ถ้ารุ่นว่างใช้ `llm.model` ใน config) ·
 รุ่นต้องเป็น `vendor/name` ที่ล็อกแล้ว (ห้าม `:free`, preview, latest, `openrouter/auto`) และบันทึกใน `versions.llm` ·

@@ -1,98 +1,58 @@
-"""ASR: faster-whisper large-v3 -> transcript.json (words with start/end seconds).
+"""ASR: VISAI OpenSpeech Flash (CTC head) -> transcript.json (timed pieces with start/end seconds).
 
-ค่าตั้งที่ผ่านในต้นแบบเดิม (ต.ค. 2569, 1 คลิป, ไม่ได้วัด WER): BatchedInferencePipeline,
-chunk_length=10, VAD min_silence 300 ms, speech_pad 200 ms, batch 4, word_timestamps=True, language th
-- chunk 30 s (ค่า default) ตัดท้ายทุกก้อน — ห้ามใช้
-- Whisper มักลบเสียงเติม (S3 ได้ 0 ในต้นแบบ) — ลอง initial_prompt ที่มีเสียงเติม (ยังไม่ได้วัด recall)
-- ช่องว่างคำ > 2.5 s มักเป็น ASR ตกหล่น ไม่ใช่การหยุดจริง (S2 ใช้ VAD ไม่ใช้ช่องว่างคำ)
-Device: tries config `asr.devices` in order (cuda int8_float16 -> cuda int8 -> cpu int8, 8 threads).
-On Windows the cuBLAS/cuDNN pip wheels are found in site-packages/nvidia/*/bin (add_nvidia_dll_dirs).
-Idea from the earlier prototype's transcriber (removed in D-060); rewritten here.
+Chosen by the D-079 benchmark (10 Dec 2026, 45 read-aloud takes of 15 speakers) and approved as D-090: it kept
+93/120 scripted fillers against 61/120 for faster-whisper large-v3 + initial prompt, at about the same CER
+(14.6% vs 15.6%) and RTF 0.06 on the GTX 1650. Model: VISAI-AI/visai-openspeech-offline-flash-preview [95]
+(CC BY-SA 4.0), run with VISAI's own ONNX engine (github.com/visai-ai/visai-openspeech-inference-server,
+Apache-2.0) inside this process: the audio never leaves the computer.
+
+Flash mode = encoder + CTC head, greedy: no decoder, so no repetition loops. No initial prompt (the model has none)
+and no word boost (the fillers are single tokens, which boost does not change: same text on every bench file).
+
+Word times: the CTC head gives one time per token (80 ms frames), not per word. Every token becomes one "piece" in
+`words`, the same shape as Whisper's pieces; the S3 counter (worker.extract.fillers) glues pieces into text and cuts
+words with PyThaiNLP, so the bench scored exactly this representation. A Thai character is often split into several
+byte tokens (<0xE0><0xB8><0x81>): those are joined back into one piece whose time runs from the first byte token to
+the last. Pieces with no time borrow the time of the piece before (or after) them; transcript.json counts them.
+On the bench, piece starts lag voice onset by a median 0.08 s (78% within 0.2 s; large-v3: 96%).
+
+Device: tries config `asr.devices` in order (cuda fp32 -> cpu fp32). The engine refuses a silent fallback from CUDA
+to CPU, and after one CUDA failure later sessions in the same process (worker.runner) go straight to CPU.
 """
 from __future__ import annotations
 
-import ctypes
 import gc
 import json
-import os
-import sys
-import sysconfig
+import re
 import time
 from pathlib import Path
 
 import numpy as np
-from faster_whisper import BatchedInferencePipeline, WhisperModel
 
 from worker.prep import load_wav
 from worker.settings import MODELS_DIR
 
+BYTE = re.compile(r"^<0x([0-9A-Fa-f]{2})>$")
+SPECIAL = re.compile(r"^<\|[^|]*\|>$")       # control tokens such as <|eot|>: not speech, dropped
 
-# set once a CUDA load/decode fails; later sessions in the same process (worker.runner) go straight
-# to CPU instead of retrying CUDA (a retry hung for 16 min on the dev laptop)
+# set once a CUDA load/decode fails; later sessions in the same process go straight to CPU
 _cuda_failed: str | None = None
 
-CUDA_LIBS = {"win32": ("cublas64_12.dll", "cudnn_ops64_9.dll"),
-             "linux": ("libcublas.so.12", "libcudnn_ops.so.9")}
+
+def model_dir(cfg: dict) -> Path:
+    """Folder of the model package (tools/download_models.py puts it there)."""
+    return MODELS_DIR / cfg["model_dir"]
 
 
-_dll_dirs_added: list[str] = []
+def engine_class():
+    """VISAI's Engine (imported late: the API process and the tests never need onnxruntime-gpu)."""
+    from speech_server.runtime import Engine
+    return Engine
 
 
-def add_nvidia_dll_dirs() -> list[str]:
-    """Windows: make cuBLAS/cuDNN from the pip wheels (nvidia-cublas-cu12, nvidia-cudnn-cu12) loadable.
-
-    The wheels put DLLs in site-packages/nvidia/<lib>/bin, which Windows does not search. CTranslate2
-    loads cublas64_12.dll itself at the first decode, so the folders go both into add_dll_directory
-    and in front of PATH. Runs once per process; returns the folders added.
-    """
-    if sys.platform != "win32" or _dll_dirs_added:
-        return _dll_dirs_added
-    roots = {Path(sysconfig.get_paths()["purelib"]), Path(sysconfig.get_paths()["platlib"])}
-    for root in roots:
-        for bin_dir in sorted((root / "nvidia").glob("*/bin")):
-            os.add_dll_directory(str(bin_dir))
-            os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
-            _dll_dirs_added.append(str(bin_dir))
-    return _dll_dirs_added
-
-
-def cuda_problem() -> str | None:
-    """Why CUDA can't be used, or None. Checked BEFORE loading a CUDA model: when cuBLAS/cuDNN are
-    missing, CTranslate2 loads fine, fails at the first decode, and a second CUDA attempt in the same
-    process hung for 16 min on the dev laptop (14 Nov 2026)."""
-    import ctranslate2
-    add_nvidia_dll_dirs()
-    if ctranslate2.get_cuda_device_count() == 0:
-        return "no CUDA device"
-    for lib in CUDA_LIBS.get(sys.platform, ()):
-        try:
-            ctypes.CDLL(lib)
-        except OSError:
-            return f"{lib} not found"
-    return None
-
-
-def load_model(cfg: dict) -> tuple[WhisperModel, str, str, list[str]]:
-    """First (device, compute_type) that loads AND decodes 1 s of silence; returns the errors seen."""
-    global _cuda_failed
-    errors = []
-    no_cuda = _cuda_failed or cuda_problem()
-    for device, compute in cfg["devices"]:
-        if device == "cuda" and no_cuda:
-            errors.append(f"cuda/{compute}: skipped ({no_cuda})")
-            continue
-        try:
-            extra = {"cpu_threads": cfg["cpu_threads"]} if device == "cpu" else {}
-            model = WhisperModel(cfg["model"], device=device, compute_type=compute,
-                                 download_root=str(MODELS_DIR / "whisper"), local_files_only=True, **extra)
-            segs, _ = model.transcribe(np.zeros(16000, dtype=np.float32), language=cfg["language"])
-            list(segs)                       # CUDA library problems only show up when decoding
-            return model, device, compute, errors
-        except Exception as e:  # noqa: BLE001 — fall through to the next device
-            errors.append(f"{device}/{compute}: {type(e).__name__}: {str(e)[:160]}")
-            if device == "cuda":
-                no_cuda = _cuda_failed = "an earlier CUDA attempt failed"   # never retry CUDA in this process
-    raise RuntimeError("โหลดโมเดลถอดเสียงไม่ได้: " + " | ".join(errors))
+def ort_version() -> str:
+    import onnxruntime
+    return onnxruntime.__version__
 
 
 def gpu_used_mb() -> int | None:
@@ -106,43 +66,128 @@ def gpu_used_mb() -> int | None:
         return None
 
 
+def cuda_problem() -> str | None:
+    """Why CUDA can't be used, or None. Checked before loading, so a machine without a GPU never tries it."""
+    import onnxruntime
+    if "CUDAExecutionProvider" not in onnxruntime.get_available_providers():
+        return "onnxruntime has no CUDA provider (needs onnxruntime-gpu)"
+    if gpu_used_mb() is None:
+        return "no NVIDIA GPU (nvidia-smi)"
+    return None
+
+
+def load_model(cfg: dict):
+    """First (device, precision) whose engine loads AND decodes 1 s of silence; returns (engine, device, precision,
+    errors seen)."""
+    global _cuda_failed
+    errors = []
+    no_cuda = _cuda_failed or cuda_problem()
+    Engine = engine_class()
+    for device, precision in cfg["devices"]:
+        if device == "cuda" and no_cuda:
+            errors.append(f"cuda/{precision}: skipped ({no_cuda})")
+            continue
+        try:
+            extra = {"threads": cfg["cpu_threads"]} if device == "cpu" else {"gpu_mem_limit_mb": cfg["gpu_mem_limit_mb"]}
+            engine = Engine(str(model_dir(cfg)), device=device, precision=precision, mode=cfg["mode"],
+                            lang=cfg["language"], batch_size=cfg["batch_size"], max_seconds=cfg["max_seconds"],
+                            min_seconds=cfg["min_seconds"], cut=cfg["cut"], timestamps="token",
+                            word_boost=False, align=False, **extra)
+            engine.transcribe([np.zeros(16000, dtype=np.float32)])
+            return engine, device, precision, errors
+        except Exception as e:  # noqa: BLE001 — fall through to the next device
+            errors.append(f"{device}/{precision}: {type(e).__name__}: {str(e)[:160]}")
+            if device == "cuda":
+                no_cuda = _cuda_failed = "an earlier CUDA attempt failed"   # never retry CUDA in this process
+    raise RuntimeError("โหลดโมเดลถอดเสียงไม่ได้: " + " | ".join(errors))
+
+
+def join_bytes(tokens: list[dict]) -> list[tuple[str, list[dict]]]:
+    """(text, tokens) per piece. SentencePiece marks a word start with "▁" (made a space here; the S3 counter and CER
+    do not use spaces). Byte tokens are collected until they decode as UTF-8, then become one piece."""
+    raw, pending, span = [], b"", []
+    for tok in tokens:
+        if SPECIAL.match(tok.get("text") or ""):
+            continue
+        m = BYTE.match(tok.get("text") or "")
+        if m:
+            pending += bytes([int(m.group(1), 16)])
+            span.append(tok)
+            try:
+                text = pending.decode("utf-8")
+            except UnicodeDecodeError:
+                continue                          # a Thai character needs 3 bytes: wait for the rest
+            raw.append((text, span))
+            pending, span = b"", []
+            continue
+        if pending:                               # broken byte run: keep what decodes, never invent characters
+            raw.append((pending.decode("utf-8", errors="ignore"), span))
+            pending, span = b"", []
+        raw.append(((tok.get("text") or "").replace("▁", " "), [tok]))
+    if pending:
+        raw.append((pending.decode("utf-8", errors="ignore"), span))
+    return raw
+
+
+def token_pieces(tokens: list[dict]) -> tuple[list[dict], int]:
+    """Engine tokens [{text, start, end}] -> pieces [{word, start_s, end_s, probability}] and how many got a borrowed
+    time. The CTC head gives no probability per token: `probability` is null (nothing reads it)."""
+    pieces, borrowed = [], 0
+    for text, group in join_bytes(tokens):
+        if not text.strip():
+            continue
+        starts = [t["start"] for t in group if t.get("start") is not None]
+        ends = [t["end"] for t in group if t.get("end") is not None]
+        pieces.append({"word": text.strip(), "start_s": min(starts) if starts else None,
+                       "end_s": max(ends) if ends else None, "probability": None})
+    # Fill missing times from the piece before, or from the piece after at the very start.
+    for i, p in enumerate(pieces):
+        if p["start_s"] is None or p["end_s"] is None:
+            borrowed += 1
+            before = next((q for q in reversed(pieces[:i]) if q["end_s"] is not None), None)
+            after = next((q for q in pieces[i + 1:] if q["start_s"] is not None), None)
+            t = before["end_s"] if before else (after["start_s"] if after else 0.0)
+            p["start_s"] = p["start_s"] if p["start_s"] is not None else t
+            p["end_s"] = p["end_s"] if p["end_s"] is not None else p["start_s"]
+    for p in pieces:
+        p["start_s"], p["end_s"] = round(p["start_s"], 3), round(max(p["end_s"], p["start_s"]), 3)
+    return pieces, borrowed
+
+
+def model_name(cfg: dict) -> str:
+    """The package's own name from spec.json (e.g. flash-offline-1811-p10)."""
+    return json.loads((model_dir(cfg) / "spec.json").read_text(encoding="utf-8"))["name"]
+
+
 def version_string(t: dict) -> str:
-    """What goes into result.versions.asr."""
-    return (f"faster-whisper {t['model']} {t['device']}/{t['compute_type']} batched "
-            f"chunk{t['params']['chunk_length']} prompt={'yes' if t['params']['initial_prompt'] else 'no'}")
+    """What goes into result.versions.asr (CLAUDE.md rule 8)."""
+    return (f"visai-openspeech {t['model']} @{str(t.get('revision') or '?')[:7]} {t['params']['mode']} "
+            f"{t['device']}/{t['compute_type']} ort{t.get('onnxruntime', '?')}")
 
 
 def transcribe(audio_wav: Path, out_json: Path, cfg: dict) -> dict:
-    """Write transcript.json: {model, device, compute_type, text, words: [{word, start_s, end_s, probability}]}."""
+    """Write transcript.json: {model, revision, device, compute_type, text, words: [{word, start_s, end_s, probability}]}."""
     t0 = time.perf_counter()
-    model, device, compute, errors = load_model(cfg)
+    engine, device, precision, errors = load_model(cfg)
     load_s = time.perf_counter() - t0
-    samples, _ = load_wav(audio_wav)
-    pipe = BatchedInferencePipeline(model=model)
     try:
-        segments, info = pipe.transcribe(
-            samples, language=cfg["language"], word_timestamps=True, beam_size=cfg["beam_size"],
-            chunk_length=cfg["chunk_length"], batch_size=cfg["batch_size"],
-            initial_prompt=cfg["initial_prompt"] or None,
-            vad_filter=True, vad_parameters={"min_silence_duration_ms": cfg["vad_min_silence_ms"],
-                                             "speech_pad_ms": cfg["vad_speech_pad_ms"]})
-        words, texts = [], []
-        for seg in segments:
-            texts.append(seg.text.strip())
-            for w in seg.words or []:
-                words.append({"word": w.word.strip(), "start_s": round(w.start, 3),
-                              "end_s": round(w.end, 3), "probability": round(w.probability, 4)})
+        samples, rate = load_wav(audio_wav)
+        if rate != 16000:
+            raise ValueError(f"audio.wav ต้องเป็น 16 kHz (ได้ {rate} Hz)")
+        res = engine.transcribe([samples], options={"lang": cfg["language"], "timestamps": "token"})[0]
+        words, borrowed = token_pieces(res.get("token_times") or [])
         gpu_mb = gpu_used_mb() if device == "cuda" else None
     finally:
-        # free the model (and its VRAM) here, not whenever Python gets to it: the runner analyses
+        # free the engine (and its VRAM) here, not whenever Python gets to it: the runner analyses
         # several clips in one process on a 4 GB GPU
-        del pipe, model
+        del engine
         gc.collect()
-    out = {"model": cfg["model"], "device": device, "compute_type": compute, "device_errors": errors,
-           "gpu_used_mb_after": gpu_mb,
-           "params": {k: cfg[k] for k in ("language", "chunk_length", "batch_size", "beam_size",
-                                          "vad_min_silence_ms", "vad_speech_pad_ms", "initial_prompt")},
+    out = {"model": model_name(cfg), "engine": "visai-openspeech", "hf_repo": cfg["hf_repo"],
+           "revision": cfg["revision"], "onnxruntime": ort_version(), "device": device, "compute_type": precision,
+           "device_errors": errors, "gpu_used_mb_after": gpu_mb,
+           "params": {k: cfg[k] for k in ("mode", "language", "max_seconds", "min_seconds", "cut", "batch_size")},
+           "word_times": "CTC token times (80 ms frames)", "pieces_borrowed_time": borrowed,
            "load_s": round(load_s, 1), "transcribe_s": round(time.perf_counter() - t0 - load_s, 1),
-           "text": " ".join(t for t in texts if t), "words": [w for w in words if w["word"]]}
+           "text": res.get("text", ""), "words": [w for w in words if w["word"]]}
     Path(out_json).write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     return out

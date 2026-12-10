@@ -36,8 +36,8 @@ def fakes(monkeypatch):
         return v
 
     def transcribe(wav, out_json, cfg):
-        t = {"model": "fake", "device": "cpu", "compute_type": "int8",
-             "params": {"chunk_length": 10, "initial_prompt": ""},
+        t = {"model": "fake", "revision": "0123456789", "device": "cpu", "compute_type": "fp32",
+             "onnxruntime": "1.21.1", "params": {"mode": "ctc"},
              "words": [word(OPENINGS[0] + "การ" * 70, 2.0, 15.0), word(OPENINGS[1] + "การ" * 70, 15.5, 30.0),
                        word(OPENINGS[2] + "การ" * 70, 33.0, 48.0), word(OPENINGS[3] + "การ" * 70, 48.5, 64.0)]}
         dump(out_json, t)
@@ -85,7 +85,7 @@ def test_done_result_has_8_real_cards(tmp_path, fakes):
     assert by["N1"]["values"]["max_still_s"] > 60 and by["N2"]["values"]["front_pct"] == 100.0
     assert by["S3"]["values"]["fillers"] == 0 and (tmp_path / "s1" / "fillers.json").exists()
     assert by["S2"]["values"]["long_pauses"] == 1                   # 3 s gap at 30-33 s
-    assert res["versions"]["asr"].startswith("faster-whisper fake")
+    assert res["versions"]["asr"].startswith("visai-openspeech fake @0123456 ctc")
     assert (tmp_path / "s1" / "result.json").exists() and (tmp_path / "s1" / "timing.json").exists()
 
 
