@@ -101,7 +101,7 @@ def score_set_a(takes, transcripts: dict[str, list[dict]], spec: dict, pad: floa
             pairs_t0.append(pair)
     edits, chars = cer(pairs_all)
     edits0, chars0 = cer(pairs_t0)
-    return {"takes": len(takes), "cer": edits / chars if chars else None,
+    return {"takes": len(takes), "edits": edits, "chars": chars, "cer": edits / chars if chars else None,
             "cer_t0": edits0 / chars0 if chars0 else None,
             "filler_ref": ref_fill, "filler_hit": hit_fill,
             "filler_recall": hit_fill / ref_fill if ref_fill else None,

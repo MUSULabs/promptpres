@@ -26,6 +26,7 @@ from .sets import read_set_a, read_set_b
 COLUMNS = ["id", "name", "kind", "condition", "a_takes", "cer", "cer_t0", "filler_recall", "filler_hit", "filler_ref",
            "false_fillers_per_min", "um_ack_kept", "rtf", "peak_gpu_mb", "word_timestamps",
            "b_clips", "b_cer", "b_filler_recall", "b_filler_precision", "gate"]
+LOCAL = {"local", "local_server"}   # models that run on this computer: the selection rule applies to them
 
 
 def timing(folder: Path) -> tuple[float | None, bool]:
@@ -60,6 +61,10 @@ def score_one(row: dict, a: Path, b: Path, takes, spec, bench: dict, clips_b) ->
         row["rtf"], row["word_timestamps"] = timing(a)
         info = json.loads((a / "run.json").read_text(encoding="utf-8")) if (a / "run.json").exists() else {}
         row["peak_gpu_mb"] = info.get("peak_gpu_mb")
+        speed = a.parent / "speed.json"       # server model re-timed alone (speed.py): replaces the shared-server timing
+        if speed.exists():
+            sp = json.loads(speed.read_text(encoding="utf-8"))
+            row["rtf"], row["peak_gpu_mb"] = sp["rtf"], sp["peak_gpu_mb"]
     if b.is_dir():
         clips_b = clips_b if clips_b is not None else read_set_b(set_b_manifest(bench))
         done = read_transcripts(b)
@@ -83,10 +88,10 @@ def score_run(run: Path, bench: dict) -> tuple[list[dict], str | None]:
             clips_b = score_one(row, a, b, takes, spec, bench, clips_b)
             if a.is_dir() or b.is_dir():
                 rows.append(row)
-    local = [r for r in rows if r["kind"] == "local" and "a_takes" in r and "gate" not in r]
+    local = [r for r in rows if r["kind"] in LOCAL and "a_takes" in r and "gate" not in r]
     winner, _ = choose(local, bench)
     for r in rows:
-        r.setdefault("gate", "not a local set A candidate" if r["kind"] != "local" else "not run")
+        r.setdefault("gate", "not a local set A candidate" if r["kind"] not in LOCAL else "not run")
     return rows, winner
 
 
@@ -107,8 +112,8 @@ def write(run: Path, bench: dict, rows: list[dict], winner: str | None) -> None:
             "id", "name", "condition", "a_takes", "cer", "cer_t0", "filler_recall", "false_fillers_per_min", "um_ack_kept",
             "rtf", "peak_gpu_mb", "b_cer", "b_filler_recall", "gate")) + " |")
     local_all = [f"{c['id']}{'' if cond == 'prompt' else '-' + cond}" for c in bench["candidates"]
-                 if c["kind"] == "local" for cond in bench["conditions"]]
-    local_done = [r["id"] for r in rows if r["kind"] == "local" and r.get("a_takes") and
+                 if c["kind"] in LOCAL for cond in bench["conditions"]]
+    local_done = [r["id"] for r in rows if r["kind"] in LOCAL and r.get("a_takes") and
                   not str(r.get("gate", "")).startswith("set A incomplete")]
     if len(local_done) < len(local_all):
         missing = [i for i in local_all if i not in local_done]

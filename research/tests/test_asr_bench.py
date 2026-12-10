@@ -135,3 +135,106 @@ def test_resume_with_every_clip_done_and_no_run_json(tmp_path):
     (tmp_path / "N01_T0_01.json").write_text('{"words": [], "audio_s": 1, "transcribe_s": 1}', encoding="utf-8")
     info = run_local.run_candidate({"id": "L1", "model": "large-v3"}, [("N01_T0_01", Path("x.wav"))], tmp_path, {})
     assert info["candidate"] == "L1" and "note" in info
+
+
+def test_server_tokens_become_timed_pieces_and_byte_runs_join():
+    from research.asr_bench.run_server import token_pieces
+
+    tokens = [
+        {"text": "▁", "start": 0.0, "end": 0.08},
+        {"text": "<0xE0>", "start": 0.08, "end": 0.16},     # ก = E0 B8 81: three byte tokens, one character
+        {"text": "<0xB8>", "start": 0.16, "end": 0.24},
+        {"text": "<0x81>", "start": 0.24, "end": 0.32},
+        {"text": "▁YouTube", "start": 0.40, "end": 0.80},
+        {"text": "<|eot|>", "start": 0.80, "end": 0.80, "aligned": False},   # decoder end of window: dropped
+        {"text": "เอ่อ", "start": None, "end": None},        # not placed by the CTC head: borrows the time before
+    ]
+    pieces, borrowed = token_pieces(tokens)
+    assert [p["word"] for p in pieces] == ["ก", "YouTube", "เอ่อ"]
+    assert (pieces[0]["start_s"], pieces[0]["end_s"]) == (0.08, 0.32)
+    assert (pieces[2]["start_s"], pieces[2]["end_s"]) == (0.8, 0.8)
+    assert borrowed == 1
+
+
+def test_server_pieces_feed_the_s3_counter_like_whisper_pieces():
+    from research.asr_bench.run_server import token_pieces
+    from worker.extract.fillers import nonlexical_fillers
+
+    tokens = [{"text": t, "start": i * 0.2, "end": i * 0.2 + 0.2} for i, t in enumerate(["▁สวัสดี", "▁เอ่อ", "ครับ"])]
+    pieces, _ = token_pieces(tokens)
+    spec = {"filler_tokens": ["เอ่อ", "อ่า"], "max_filler_s": 1.5, "merge_gap_s": 0.3}
+    events = nonlexical_fillers(pieces, spec)
+    assert [e["text"] for e in events] == ["เอ่อ"] and events[0]["start_s"] == 0.2
+
+
+def test_boost_condition_uses_the_pipeline_prompt_words_and_noprompt_none():
+    from research.asr_bench.run_server import boost_words, params_for
+
+    bench = common.load_bench()
+    words = boost_words(bench, "prompt")
+    assert words == common.asr_settings(bench)["initial_prompt"].split() and "เอ่อ" in words
+    assert boost_words(bench, "noprompt") == []
+    l9 = common.candidate(bench, "L9")
+    assert params_for(l9, []) == {"mode": "decoder", "lang": "th", "timestamps": "token", "decode": "beam"}
+
+
+def test_scorer_treats_server_models_as_local():
+    from research.asr_bench import score
+
+    assert {"local", "local_server"} <= score.LOCAL
+    bench = common.load_bench()
+    assert {c["id"] for c in bench["candidates"] if c["kind"] == "local_server"} == {"L7", "L8", "L9"}
+
+
+def test_onsets_need_a_long_enough_silence_and_take_the_first_word_after_it():
+    from research.asr_bench import onsets
+
+    segments = [(0.0, 1.0), (1.2, 2.0), (3.0, 4.0)]          # 0.2 s gap (too short), then a 1.0 s pause
+    points = onsets.onsets(segments)
+    assert points == [(2.0, 3.0)]
+    # Words at 2.5 (inside the silence, a model that starts early) and 3.1: the first one after the silence began wins.
+    assert onsets.match([0.1, 1.3, 2.5, 3.1], points) == [pytest.approx(-0.5)]
+    assert onsets.match([0.1, 1.3, 3.08, 3.1], points) == [pytest.approx(0.08)]
+    assert onsets.match([0.1, 1.3, 5.0], points) == [None]       # later than MAX_LAG_S: missed
+    s = onsets.summary([0.08, -0.5, None])
+    assert (s["matched"], s["missed"], s["within_0_2_s"]) == (2, 1, 0.5)
+
+
+def test_speed_counts_only_gpu_memory_of_processes_that_started_with_the_server():
+    from research.asr_bench import speed
+
+    mb = 2**20
+    samples = [("t1", 10, "dedicated", 500 * mb), ("t1", 20, "dedicated", 3000 * mb), ("t1", 20, "shared", 100 * mb),
+               ("t1", 21, "dedicated", 200 * mb), ("t2", 20, "dedicated", 3500 * mb), ("t2", 21, "shared", 50 * mb)]
+    assert speed.server_peaks(samples, before={10}) == (3500, 100)    # pid 10 was there before; 20+21 summed per time
+
+
+def test_scorer_uses_the_isolated_timing_of_a_server_model(tmp_path):
+    import json
+
+    from research.asr_bench import score
+
+    folder = tmp_path / "L7" / "a"
+    folder.mkdir(parents=True)
+    (folder / "N01_T0_01.json").write_text(json.dumps({"words": [], "audio_s": 100.0, "transcribe_s": 9.0}))
+    (folder / "run.json").write_text(json.dumps({"peak_gpu_mb": 3900}))
+    (tmp_path / "L7" / "speed.json").write_text(json.dumps({"rtf": 0.03, "peak_gpu_mb": 1800}))
+    row: dict = {}
+    score.score_one(row, folder, tmp_path / "none", [], {}, common.load_bench(), None)
+    assert (row["rtf"], row["peak_gpu_mb"]) == (0.03, 1800)
+
+
+def test_bootstrap_extra_pair_is_paired_and_counts_speakers_each_way():
+    from research.asr_bench.bootstrap import run_bootstrap
+
+    def spk(hit):
+        return {"edits": 1, "chars": 10, "filler_hit": hit, "filler_ref": 4}
+    models = {"L1": {"a": spk(1), "b": spk(1), "c": spk(1)},
+              "L7": {"a": spk(3), "b": spk(3), "c": spk(2)},
+              "L8": {"a": spk(4), "b": spk(3), "c": spk(1)}}
+    _, pairs = run_bootstrap(models, rounds=200, seed=1, also=[("L7", "L8")])
+    assert [(p["id"], p["vs"]) for p in pairs] == [("L7", "L1"), ("L8", "L1"), ("L7", "L8")]
+    extra = pairs[-1]
+    assert abs(extra["d_recall"] - (8 / 12 - 8 / 12)) < 1e-12
+    assert extra["speakers_recall_higher"] == "1/3" and extra["speakers_recall_lower"] == "1/3"
+    assert extra["d_recall_lo"] <= extra["d_recall"] <= extra["d_recall_hi"]
