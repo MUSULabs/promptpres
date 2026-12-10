@@ -27,6 +27,9 @@
   button.primary { background:#235344; color:#fff; }
   button:disabled { opacity:.55; cursor:default; }
   :focus-visible { outline:2px solid #1762b6; outline-offset:2px; }
+  .bigpick { font-size:1.1rem; padding:12px 22px; }
+  #pickHelp { margin:10px 0 12px; padding-left:1.4em; line-height:1.55; }
+  #pickHelp li { margin:4px 0; }
   .table-wrap { overflow:auto; }
   table { width:100%; border-collapse:collapse; text-align:left; }
   th,td { border-bottom:1px solid #d7ded9; padding:6px; }
@@ -37,10 +40,22 @@
 <body>
 <main>
   <h1>ติดป้ายเสียงเติม S3</h1>
-  <p>เปิดไฟล์บนเครื่องนี้ ฟังคลิปทีละคลิป และระบุเวลาเริ่มกับเวลาจบของเสียงเติมที่ได้ยิน</p>
+  <p>ฟังทีละคลิป และระบุเวลาเริ่มกับเวลาจบของเสียงเติมที่ได้ยิน
+    งานที่ทำค้างจะบันทึกในเครื่องเอง ปิดหน้าแล้วเปิดใหม่จะได้งานคืน</p>
   <section aria-label="ไฟล์และรหัส">
+    <ol id="pickHelp"></ol>
     <div class="row">
+      <button class="primary bigpick" id="pick" type="button">เลือกโฟลเดอร์งาน</button>
+      <input id="folder" type="file" webkitdirectory multiple hidden>
+      <label id="listLabel" hidden>คลิป <select id="clipList"></select></label>
+      <button id="nextClip" type="button" hidden>คลิปถัดไปที่ยังไม่เสร็จ</button>
+    </div>
+    <p id="pickNote" role="alert" style="color:#8a2f25" hidden></p>
+    <details id="single">
+      <summary>เปิดไฟล์ทีละไฟล์ (ทางสำรอง)</summary>
       <label class="file">คลิปเสียงหรือวิดีโอ <input id="media" type="file" accept="audio/*,video/*,.wav,.m4a,.mp4,.webm"></label>
+    </details>
+    <div class="row">
       <label>รหัสคลิป <input id="clip" type="text" maxlength="80" autocomplete="off" placeholder="N91_T3_01"></label>
       <label>ผู้ติดป้าย <select id="reviewer"><option value="">เลือก</option><option>A1</option><option>A2</option><option>A3</option></select></label>
     </div>
@@ -85,6 +100,56 @@ const player = $("player"), events = [];
 const validId = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
 let objectUrl = "", filename = "", ready = false, editing = null, exported = true;
 let identity = null;
+let storeKey = "", saveFailed = false, folder = [], current = -1, restoredNote = "";
+const MEDIA = /\.(wav|m4a|mp3|mp4|webm)$/i;
+
+// Work in progress is kept in this browser per rater and clip file name (an audit clip can go to two raters).
+const keyFor = (name, reviewer) => "promptpres-listen:" + reviewer + ":" + name.replace(/\.[^.]+$/, "");
+// The saved work for a file: the locked rater's, or (no lock) the only rater who has work on it.
+function savedFor(name) {
+  const fixed = $("reviewer").dataset.fixed;
+  if (fixed) return readSaved(keyFor(name, fixed));
+  const found = ["A1", "A2", "A3"].map(code => readSaved(keyFor(name, code))).filter(Boolean);
+  return found.length === 1 ? found[0] : null;
+}
+function readSaved(key) {
+  try { return JSON.parse(localStorage.getItem(key) ?? "null"); } catch { return null; }
+}
+function save() {
+  if (!storeKey || !identity) return;
+  try {
+    localStorage.setItem(storeKey, JSON.stringify({ clip: identity.clip, reviewer: identity.reviewer, events,
+      complete: $("complete").checked, exported }));
+    saveFailed = false;
+  } catch {
+    saveFailed = true;
+    status("บันทึกงานค้างในเครื่องไม่ได้ ให้ดาวน์โหลดผลก่อนปิดหน้า");
+  }
+  refreshList();
+}
+function fileState(file) {
+  const saved = savedFor(file.name);
+  if (!saved) return "ยังไม่เริ่ม";
+  if (saved.exported && saved.complete) return "ดาวน์โหลดแล้ว";
+  return "ค้าง " + (saved.events?.length ?? 0) + " เหตุการณ์";
+}
+function refreshList() {
+  if (!folder.length) return;
+  $("clipList").replaceChildren(...folder.map((file, i) =>
+    new Option(file.name.replace(/\.[^.]+$/, "") + " · " + fileState(file), String(i))));
+  $("clipList").value = String(current);
+}
+// Rater code from the folder path (handout "2_ฟังเสียง_A2" or kit "A2/audio"); null if absent or mixed.
+function folderReviewer(files) {
+  const found = new Set();
+  for (const file of files) {
+    for (const part of (file.webkitRelativePath || "").split("/").slice(0, -1)) {
+      const match = part.match(/(?:^|_)(A[1-3])$/);
+      if (match) found.add(match[1]);
+    }
+  }
+  return found.size === 1 ? [...found][0] : null;
+}
 
 function status(text) { $("status").textContent = text; }
 function updateButtons() {
@@ -98,6 +163,7 @@ function bindIdentity() {
   identity ??= { clip: $("clip").value.trim(), reviewer: $("reviewer").value };
   $("clip").readOnly = true;
   $("reviewer").disabled = true;
+  storeKey ||= keyFor(filename, identity.reviewer);
 }
 
 function clearEditor() {
@@ -134,6 +200,7 @@ function changed() {
   $("complete").checked = false;
   clearEditor();
   render();
+  save();
   status("บันทึกเสียงเติม " + events.length + " เหตุการณ์");
 }
 
@@ -155,29 +222,121 @@ function remove(index) {
   changed();
 }
 
-$("media").onchange = () => {
-  const file = $("media").files[0];
-  if (!file) return;
-  if (!exported && !confirm("มีป้ายที่ยังไม่ได้ดาวน์โหลด ให้เปิดคลิปใหม่และทิ้งป้ายเดิมหรือไม่")) {
-    $("media").value = "";
-    return;
-  }
+function openFile(file) {
   if (objectUrl) URL.revokeObjectURL(objectUrl);
-  $("media").value = "";
   filename = file.name;
   events.length = 0;
   ready = $("complete").checked = false;
   exported = true;
   identity = null;
-  $("reviewer").disabled = false;
+  storeKey = "";
+  const fixed = $("reviewer").dataset.fixed;
+  $("reviewer").disabled = Boolean(fixed);
+  if (fixed) $("reviewer").value = fixed;
   const stem = file.name.replace(/\.[^.]+$/, "");
   $("clip").value = /^(?:N\d{2}_T[0-3]_\d{2}|[A-Z]{2}\d{2}-\d{2}|D071-[A-F0-9]{12}|(?:sc02_)?G\d{2}_P\d{2}_S\d{2}_T\d{2})$/i.test(stem) ? stem : "";
   $("clip").readOnly = Boolean($("clip").value);
+  restoredNote = "";
+  const saved = savedFor(file.name);
+  if (saved && Array.isArray(saved.events)) {
+    if (fixed && saved.reviewer !== fixed) {
+      restoredNote = " · งานที่บันทึกไว้ของคลิปนี้เป็นของผู้ติดป้าย " + saved.reviewer + " จึงไม่นำมาใช้";
+    } else {
+      for (const event of saved.events) {
+        if (Number.isFinite(event?.start) && Number.isFinite(event?.end) && typeof event.word === "string") events.push(event);
+      }
+      $("clip").value = saved.clip;
+      $("reviewer").value = saved.reviewer;
+      identity = { clip: saved.clip, reviewer: saved.reviewer };
+      $("clip").readOnly = true;
+      $("reviewer").disabled = true;
+      storeKey = keyFor(file.name, saved.reviewer);
+      $("complete").checked = saved.complete === true;
+      exported = saved.exported === true;
+      restoredNote = " · กู้งานที่ทำค้างไว้แล้ว (" + events.length + " เหตุการณ์)";
+    }
+  }
   clearEditor();
   render();
-  status("กำลังเปิดคลิป " + filename);
+  status("กำลังเปิดคลิป " + filename + restoredNote);
   objectUrl = URL.createObjectURL(file);
   player.src = objectUrl;
+}
+// Fallback: one file chosen by hand. The rater stays locked if a work folder was opened; otherwise it is chosen in the list.
+$("media").onchange = () => {
+  const file = $("media").files[0];
+  if (!file) return;
+  $("media").value = "";
+  save();
+  openFile(file);
+};
+function openIndex(index) {
+  current = index;
+  refreshList();
+  openFile(folder[index]);
+}
+// Where this page sits in a hand-out: A2/2_ฟังเสียง_A2/ฟังเสียง.html, so the steps can name the real folders.
+const HERE = (() => {
+  const parts = decodeURIComponent(location.pathname).split("/");
+  const dir = parts.at(-2) || "", rater = parts.at(-3) || "";
+  const inHandout = /^[123]_.+_A[1-3]$/.test(dir);
+  return { dir: inHandout ? dir : "", rater: inHandout && /^A[1-3]$/.test(rater) ? rater : "" };
+})();
+const STEP = "2_ฟังเสียง";
+const ownFolder = () => HERE.rater || "A1, A2 หรือ A3";
+const escapeHtml = text => String(text).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+$("pickHelp").innerHTML = "<li>กดปุ่ม <b>เลือกโฟลเดอร์งาน</b> คลิกโฟลเดอร์ "
+  + (HERE.rater ? "<b>" + escapeHtml(HERE.rater) + "</b> (หรือโฟลเดอร์ <b>" + escapeHtml(HERE.dir) + "</b> ข้างใน)" : "งานที่ได้รับ")
+  + " หนึ่งครั้ง แล้วกด <b>Select Folder</b> (หรือ <b>เลือกโฟลเดอร์</b>)</li>"
+  + "<li>เบราว์เซอร์จะถามว่า <b>อัปโหลด … ไฟล์ไปยังเว็บไซต์นี้?</b> (Upload … files to this site?) ให้กด <b>อัปโหลด</b>"
+  + " · หน้านี้ทำงานออฟไลน์บนเครื่องนี้ ไฟล์ไม่ได้ส่งไปไหน</li>"
+  + "<li>หน้านี้เปิดคลิปแรกที่ยังไม่เสร็จให้เอง ฟังให้ครบ ใส่เสียงเติมที่ได้ยิน ติ๊ก <b>ฟังครบทั้งคลิปแล้ว</b>"
+  + " กด <b>ดาวน์โหลด</b> แล้วกด <b>คลิปถัดไปที่ยังไม่เสร็จ</b></li>";
+function pickNote(text = "") {
+  $("pickNote").textContent = text;
+  $("pickNote").hidden = !text;
+}
+$("pick").onclick = () => $("folder").click();
+// Main way: choose the work folder once; every audio file becomes one entry in the list. A parent folder (A2)
+// works too: only files under 2_ฟังเสียง are used, so the videos of the other steps never enter the list.
+$("folder").onchange = () => {
+  const picked = [...$("folder").files];
+  $("folder").value = "";
+  if (!picked.length) return;
+  const inStep = picked.filter(file => file.webkitRelativePath.split("/").slice(0, -1).some(part => part.startsWith(STEP)));
+  const files = inStep.length ? inStep : picked;
+  const name = picked[0].webkitRelativePath.split("/")[0];
+  const steps = new Set(inStep.map(file => file.webkitRelativePath.split("/").find(part => part.startsWith(STEP))));
+  if (steps.size > 1) {
+    return pickNote("โฟลเดอร์ '" + name + "' มีงานของหลายคน ให้เลือกโฟลเดอร์ของคุณคนเดียว เช่น " + ownFolder());
+  }
+  save();
+  folder = files.filter(file => MEDIA.test(file.name)).sort((a, b) => a.name.localeCompare(b.name));
+  if (!folder.length) {
+    $("listLabel").hidden = $("nextClip").hidden = true;
+    return pickNote("ไม่พบงานฟังเสียงในโฟลเดอร์ '" + name + "' ให้เลือกโฟลเดอร์ " + ownFolder() + " ที่ได้จากผู้ดูแลข้อมูล");
+  }
+  pickNote();
+  $("pickHelp").hidden = true;
+  $("pick").textContent = "เปลี่ยนโฟลเดอร์";
+  $("pick").classList.remove("primary", "bigpick");
+  const reviewer = folderReviewer(files);
+  if (reviewer) $("reviewer").dataset.fixed = reviewer;
+  else delete $("reviewer").dataset.fixed;
+  $("listLabel").hidden = $("nextClip").hidden = false;
+  const first = folder.findIndex(file => fileState(file) !== "ดาวน์โหลดแล้ว");
+  openIndex(first >= 0 ? first : 0);
+};
+$("clipList").onchange = () => {
+  save();
+  openIndex(Number($("clipList").value));
+};
+$("nextClip").onclick = () => {
+  save();
+  const order = folder.map((file, i) => i).filter(i => fileState(folder[i]) !== "ดาวน์โหลดแล้ว");
+  const next = order.find(i => i > current) ?? order.find(i => i !== current);
+  if (next === undefined) return status("ทุกคลิปในโฟลเดอร์ดาวน์โหลดผลแล้ว ให้นำไฟล์ผลไปวางในโฟลเดอร์ ส่งคืน");
+  openIndex(next);
 };
 player.onloadeddata = () => {
   let hasAudio;
@@ -193,7 +352,7 @@ player.onloadeddata = () => {
   ready = hasAudio && hasDuration;
   if (!hasAudio) status("ไฟล์นี้ไม่มีแทร็กเสียงสำหรับติดป้าย");
   else if (!hasDuration) status("อ่านความยาวคลิปไม่ได้");
-  else status("เปิดคลิปแล้ว · " + filename + " · " + player.duration.toFixed(3) + " วินาที");
+  else status("เปิดคลิปแล้ว · " + filename + " · " + player.duration.toFixed(3) + " วินาที" + restoredNote);
   updateButtons();
 };
 player.onerror = () => {
@@ -216,6 +375,7 @@ $("complete").onchange = () => {
     bindIdentity();
     exported = false;
   }
+  save();
   updateButtons();
 };
 $("cancel").onclick = clearEditor;
@@ -246,10 +406,12 @@ $("export").onclick = () => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
   exported = true;
-  status("ดาวน์โหลดผลแล้ว · " + events.length + " เหตุการณ์");
+  save();
+  status("ดาวน์โหลดผลแล้ว · " + events.length + " เหตุการณ์ · ไฟล์อยู่ในโฟลเดอร์ดาวน์โหลด ให้นำไปวางในโฟลเดอร์ ส่งคืน");
 };
+// Work is saved in this browser as it goes; warn only when that save failed or nothing was saved.
 window.addEventListener("beforeunload", event => {
-  if (!exported) {
+  if (!exported && (saveFailed || !storeKey)) {
     event.preventDefault();
     event.returnValue = "";
   }

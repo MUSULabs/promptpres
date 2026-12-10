@@ -28,6 +28,77 @@ async function enterEvent(page, start, end, word) {
   await page.locator("#save").click();
 }
 
+// D-082: the handout folder opens every clip at once, the rater code comes from the folder name,
+// and events already entered survive closing the page.
+async function checkFolder(browser, wav) {
+  const folder = path.join(root, "handout", "A2", "2_ฟังเสียง_A2");
+  fs.mkdirSync(folder, { recursive: true });
+  const ids = ["D071-AAAAAAAAAAAA", "D071-BBBBBBBBBBBB"];
+  for (const id of ids) fs.copyFileSync(wav, path.join(folder, id + ".wav"));
+  const context = await browser.newContext({ offline: true, acceptDownloads: true });
+  const page = await context.newPage(), errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const openFolder = async () => {
+    await page.goto(pageUrl);
+    await page.locator("#folder").setInputFiles(folder);
+    await expect(page.locator("#status")).toContainText("เปิดคลิปแล้ว");
+  };
+  try {
+    await openFolder();
+    await expect(page.locator("#reviewer")).toHaveValue("A2");
+    await expect(page.locator("#reviewer")).toBeDisabled();
+    await expect(page.locator("#clip")).toHaveValue(ids[0]);
+    await expect(page.locator("#clipList option")).toHaveCount(2);
+    await enterEvent(page, "1", "1.5", "เอ่อ");
+    await expect(page.locator("#clipList option").first()).toContainText("ค้าง 1 เหตุการณ์");
+    await openFolder();
+    await expect(page.locator("#status")).toContainText("กู้งานที่ทำค้างไว้แล้ว (1 เหตุการณ์)");
+    await expect(page.locator("#events tr")).toHaveCount(1);
+    await page.locator("#complete").check();
+    const result = await save(page, ids[0] + "_A2_gt_events.csv");
+    assert.match(fs.readFileSync(result, "utf8"), /D071-AAAAAAAAAAAA,S3,1,1\.5,เอ่อ/);
+    await expect(page.locator("#clipList option").first()).toContainText("ดาวน์โหลดแล้ว");
+    await page.locator("#nextClip").click();
+    await expect(page.locator("#clip")).toHaveValue(ids[1]);
+    await expect(page.locator("#events tr")).toHaveCount(0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+}
+
+// The hand-out copies this page as A2/2_ฟังเสียง_A2/ฟังเสียง.html: the steps name the real folders, and picking
+// the whole A2 folder lists only the audio of this step (never the videos of the other steps).
+async function checkHandoutPage(browser) {
+  const rater = path.join(root, "handout", "A2");
+  const pageFile = path.join(rater, "2_ฟังเสียง_A2", "ฟังเสียง.html");
+  fs.copyFileSync(path.join(__dirname, "index.html"), pageFile);
+  fs.mkdirSync(path.join(rater, "1_ตรวจป้ายร่าง_A2"), { recursive: true });
+  fs.writeFileSync(path.join(rater, "1_ตรวจป้ายร่าง_A2", "N01_T1_01.mp4"), "not audio work");
+  const elsewhere = path.join(root, "Downloads");
+  fs.mkdirSync(elsewhere, { recursive: true });
+  fs.writeFileSync(path.join(elsewhere, "note.txt"), "not work");
+  const context = await browser.newContext({ offline: true });
+  const page = await context.newPage(), errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  try {
+    await page.goto(pathToFileURL(pageFile).href);
+    await expect(page.locator("#pickHelp")).toContainText("2_ฟังเสียง_A2");
+    await expect(page.locator("#pickHelp")).toContainText("อัปโหลด");
+    await page.locator("#folder").setInputFiles(elsewhere);
+    await expect(page.locator("#pickNote")).toContainText("'Downloads'");
+    await page.locator("#folder").setInputFiles(rater);
+    await expect(page.locator("#status")).toContainText("เปิดคลิปแล้ว");
+    await expect(page.locator("#clipList option")).toHaveCount(2);
+    await expect(page.locator("#reviewer")).toHaveValue("A2");
+    await expect(page.locator("#pickNote")).toBeHidden();
+    await expect(page.locator("#pickHelp")).toBeHidden();
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+}
+
 async function run() {
   const mp4 = path.join(root, "N99_T3_01.mp4");
   const wav = path.join(root, "sample.wav");
@@ -93,7 +164,9 @@ async function run() {
     assert.deepEqual(requests, []);
     assert.deepEqual(errors, []);
     await context.close();
-    console.log("Offline S3 listener passed: MP4/WAV, event edits, empty review, and current S3 reader.");
+    await checkFolder(browser, wav);
+    await checkHandoutPage(browser);
+    console.log("Offline S3 listener passed: MP4/WAV, event edits, empty review, current S3 reader, and folder with saved work.");
   } finally {
     await browser.close();
   }

@@ -11,7 +11,7 @@ from zipfile import BadZipFile
 from filelock import Timeout
 
 from promptpres_shared.json_files import read_json
-from research import field_handoff, field_returns
+from research import field_handoff, field_handout, field_returns
 from research import field_workflow as workflow
 
 THAI_FONTS = ("Leelawadee UI", "Tahoma")  # Segoe UI, the Tk default on Windows, has no Thai letters
@@ -219,6 +219,53 @@ def run_console(args):
 
         run(task, done, "กำลังตรวจไฟล์ที่ส่งกลับ")
 
+    def build_handout():
+        if not messagebox.askyesno("สร้างชุดแจกงานทุกคน",
+                                   "รวมงานของ A1 A2 A3 จากผู้พูดทุกคนเป็นโฟลเดอร์ละคน ใช้เวลาหลายนาทีเพราะคัดลอกวิดีโอ "
+                                   "ชุดเดิมจะไม่ถูกเขียนทับ ทำต่อไหม"):
+            return
+
+        def done(result):
+            jobs = " · ".join(f"{who} {n} งาน" for who, n in result["jobs"].items())
+            summary = (f"สร้างชุดแจกงานแล้ว · ผู้พูด {result['speakers']} คน · {jobs} · "
+                       f"รวม {sum(result['jobs'].values())}/{result['all_jobs']} งาน · ไฟล์ตรง SHA-256 ทุกไฟล์")
+            status.set(summary)
+            held = "".join(f"\nยังไม่แจก: {item['rater']} {item['file']} ({item['reason']})" for item in result["held"][:10])
+            messagebox.showinfo("ชุดแจกงานพร้อมแล้ว", summary + f"\n\nคัดลอกโฟลเดอร์ A2 และ A3 ให้ผู้ติดป้ายตามรหัสของแต่ละคน จาก\n"
+                                f"{result['folder']}\nลง USB แล้วให้เปิด เริ่มที่นี่.html · ผู้ดูแลข้อมูลใช้โฟลเดอร์ A1\n"
+                                f"ห้ามแจก {result['private_list'].name} (อยู่ข้างโฟลเดอร์วันที่)" + held)
+            show_folder(result["folder"])
+
+        run(lambda: field_handout.build(args.private_root, args.ffmpeg), done, "กำลังสร้างชุดแจกงานและตรวจไฟล์ที่คัดลอก")
+
+    def receive_everyone():
+        folder = filedialog.askdirectory(title="เลือกโฟลเดอร์ ส่งคืน จาก USB (หรือโฟลเดอร์ที่รวมไฟล์ผลไว้)")
+        if not folder:
+            return
+
+        def done(result):
+            entries, view = result
+            if view:
+                render(view)
+            kept = sum(e["status"] == "accepted" for e in entries)
+            duplicates = sum(e["status"] == "duplicate" for e in entries)
+            errors = [f"{e.get('speaker', '-')} · {e['file']} · {e['message']}" for e in entries if e["status"] == "rejected"]
+            summary = f"รับผลคืนทุกผู้พูด · รับเพิ่ม {kept} · รับไว้แล้ว {duplicates} · มีข้อผิดพลาด {len(errors)}"
+            status.set(summary)
+            webbrowser.open((args.private_root / "handout" / "สถานะงาน.html").resolve().as_uri())
+            if errors:
+                messagebox.showwarning(summary, "\n".join(errors[:15]))
+
+        def task():
+            entries = field_returns.receive_all(args.private_root / "field_reading", [Path(folder)])
+            return entries, load(packet) if packet else None
+
+        run(task, done, "กำลังตรวจไฟล์ที่ส่งกลับของทุกผู้พูด")
+
+    def open_status():
+        page = field_returns.write_status(args.private_root / "field_reading")
+        webbrowser.open(page.resolve().as_uri())
+
     def table(parent, columns):
         frame = ttk.Frame(parent)
         frame.pack(fill="both", expand=True, padx=4, pady=4)
@@ -244,6 +291,12 @@ def run_console(args):
     ttk.Separator(toolbar, orient="vertical").pack(side="left", fill="y", padx=8)
     button(toolbar, "นำเข้า ZIP จากเครื่องอัด", import_archive)
     button(toolbar, "เปิดจากไฟล์…", open_saved)
+    team_bar = ttk.Frame(body)  # D-082: work for every speaker at once
+    team_bar.pack(fill="x", pady=(0, 10))
+    ttk.Label(team_bar, text="ทุกผู้พูด").pack(side="left", padx=(0, 5))
+    button(team_bar, "สร้างชุดแจกงานทุกคน", build_handout)
+    button(team_bar, "รับผลคืน (ทุกผู้พูด)", receive_everyone)
+    button(team_bar, "สถานะงานติดป้าย", lambda: open_status())
     report = button(toolbar, "เปิดรายงานและจุดตรวจ",
                     lambda: webbrowser.open((packet / "ตรวจคุณภาพ.html").resolve().as_uri()))
     kits = button(toolbar, "เปิดชุดที่พร้อมแจก", lambda: show_folder(release))

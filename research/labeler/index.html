@@ -60,6 +60,13 @@
   #cueReview input[type=number] { width:6em; }
   #cueReview input[type=text] { width:min(100%, 28em); }
   #cueReview::backdrop { background:#0008; }
+  .bigpick { font-size:1.1rem; padding:12px 22px; }
+  .pickHelp { margin:10px 0 4px; padding-left:1.4em; line-height:1.55; }
+  .pickHelp li { margin:4px 0; }
+  body.mode-review main, body.mode-review header .row { display:none; }
+  body.mode-review #cueReview { position:static; margin:12px auto; width:min(1000px, calc(100% - 24px)); max-height:none; }
+  body.mode-review #cueReview video { height:min(48vh,460px); }
+  body.mode-review #cueClose { display:none; }
   @media(max-width:830px) {
     #workspace { grid-template-columns:minmax(0,1fr); }
     video { height:auto; aspect-ratio:16/9; max-height:36vh; min-height:0; }
@@ -76,7 +83,8 @@
   <div class="row">
     <input type="file" id="folder" webkitdirectory hidden>
     <button class="primary" id="pickFolder">เปิดโฟลเดอร์ชุดงาน</button>
-    <button id="openCueReview">ตรวจแก้ป้ายจากคำสั่ง</button>
+    <label id="setNav" class="muted" hidden>ชุด <select id="setPicker"></select></label>
+    <button id="openCueReview">ตรวจแก้ป้ายร่าง</button>
     <button id="practice" hidden>ลองคลิปฝึก</button>
     <button id="backToKit" hidden>กลับไปชุดงาน</button>
     <button class="primary" id="exportKit" hidden>ดาวน์โหลด ZIP</button>
@@ -87,7 +95,9 @@
   <p id="storageNotice" class="notice" role="alert" hidden>เบราว์เซอร์บันทึกงานในเครื่องไม่ได้ ให้เปิดหน้านี้ค้างไว้และดาวน์โหลดไฟล์ก่อนปิด</p>
   <section id="setup" class="panel">
     <h2>เริ่มจากโฟลเดอร์ของคุณ</h2>
-    <p>เลือกโฟลเดอร์ของผู้ติดป้ายที่มีไฟล์ลำดับและโฟลเดอร์คลิป เช่น A1 หรือ A1_batch1</p>
+    <button class="primary bigpick" id="setupPick" type="button">เลือกโฟลเดอร์งาน</button>
+    <ol class="pickHelp" data-step="3_ติดป้ายภาพ"
+        data-next="หน้านี้เปิดชุดแรกให้เอง ถ้ามีหลายชุด เปลี่ยนชุดที่ช่อง <b>ชุด</b> ด้านบน ทำครบทุกคลิปในชุดแล้วกด <b>ดาวน์โหลด ZIP</b>"></ol>
     <p class="muted">ติดป้ายมือและการมองทีละรอบ กลับมาทำต่อได้บนเบราว์เซอร์เดิม</p>
   </section>
   <section id="workspace" aria-label="พื้นที่ติดป้าย" tabindex="-1" hidden>
@@ -163,13 +173,24 @@
     <h2 id="cueTitle">ตรวจแก้ป้ายร่าง</h2>
     <button id="cueClose" type="button">ปิด</button>
   </div>
-  <p>เปิดวิดีโอกับไฟล์ป้ายร่าง JSONL ได้ 2 แบบ คือป้ายจากคำสั่งของ intake หรือป้ายจากตัวเสนอป้าย (D-076)
-    แล้วเลือกผลตามภาพหรือเสียงที่เกิดจริง ช่วงที่มี ⚑ ต้องเปิดดูและตัดสินทีละช่วง</p>
+  <p>ตัดสินตามภาพหรือเสียงที่เกิดจริง ช่วงที่มี ⚑ ต้องเปิดดูและตัดสินทีละช่วง
+    งานที่ทำค้างจะบันทึกในเครื่องเอง ปิดหน้าแล้วเปิดใหม่จะได้งานคืน</p>
+  <ol class="pickHelp" id="cuePickHelp" data-step="1_ตรวจป้ายร่าง"
+      data-next="หน้านี้เปิดคลิปแรกที่ยังไม่เสร็จให้เอง ตรวจครบทุกช่วงแล้วกด <b>ดาวน์โหลดผลตรวจ</b> แล้วกด <b>คลิปถัดไปที่ยังไม่เสร็จ</b>"></ol>
   <div class="row">
-    <label class="cueFile">วิดีโอ <input id="cueMedia" type="file" accept=".mp4,.webm"></label>
-    <label class="cueFile">ป้ายร่าง <input id="cueDrafts" type="file" accept=".jsonl"></label>
-    <button id="cueLoad" type="button">เปิดคู่ไฟล์</button>
+    <button class="primary bigpick" id="cuePick" type="button">เลือกโฟลเดอร์งาน</button>
+    <input id="cueFolder" type="file" webkitdirectory multiple hidden>
+    <label id="cueClipLabel" hidden>คลิป <select id="cueClip"></select></label>
+    <button id="cueNextClip" type="button" hidden>คลิปถัดไปที่ยังไม่เสร็จ</button>
   </div>
+  <details id="cuePairs">
+    <summary>เลือกไฟล์ทีละคู่ (ทางสำรอง)</summary>
+    <div class="row">
+      <label class="cueFile">วิดีโอ <input id="cueMedia" type="file" accept=".mp4,.webm"></label>
+      <label class="cueFile">ป้ายร่าง <input id="cueDrafts" type="file" accept=".jsonl"></label>
+      <button id="cueLoad" type="button">เปิดคู่ไฟล์</button>
+    </div>
+  </details>
   <p id="cueStatus" role="status" aria-live="polite"></p>
   <video id="cueVideo" aria-label="วิดีโอสำหรับตรวจป้ายจากคำสั่ง" controls playsinline hidden></video>
   <div id="cueWork" hidden>
@@ -224,6 +245,35 @@ const FIELD_BLIND_ID = /^D071-[A-F0-9]{12}$/;
 const BLIND_ID = /^(?:[A-Z]{2}[0-9]{2}-[0-9]{2}|D071-[A-F0-9]{12})$/;
 const SAME_POINT_S = 0.15;
 const $ = id => document.getElementById(id);
+// Where this page sits in a hand-out: A2/1_ตรวจป้ายร่าง_A2/ตรวจป้ายร่าง.html. The file name sets the page's job.
+const HERE = (() => {
+  const parts = decodeURIComponent(location.pathname).split("/");
+  const file = parts.at(-1) || "", dir = parts.at(-2) || "", rater = parts.at(-3) || "";
+  const inHandout = /^[123]_.+_A[1-3]$/.test(dir);
+  return { file, dir: inHandout ? dir : "", rater: inHandout && /^A[1-3]$/.test(rater) ? rater : "" };
+})();
+const PAGE_MODE = /^(ตรวจป้ายร่าง|review_cues)\.html$/.test(HERE.file) ? "review"
+  : /^(ติดป้ายภาพ|label_video)\.html$/.test(HERE.file) ? "visual" : "";
+const escapeHtml = text => String(text).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const ownFolder = () => HERE.rater || "A1, A2 หรือ A3";
+
+// The three plain steps under each folder button, naming this rater's real folders.
+function fillPickHelp(list) {
+  const own = HERE.rater ? "<b>" + escapeHtml(HERE.rater) + "</b> (หรือโฟลเดอร์ <b>" + escapeHtml(HERE.dir) + "</b> ข้างใน)"
+    : "งานที่ได้รับ";
+  list.innerHTML = "<li>กดปุ่ม <b>เลือกโฟลเดอร์งาน</b> คลิกโฟลเดอร์ " + own + " หนึ่งครั้ง แล้วกด <b>Select Folder</b> "
+    + "(หรือ <b>เลือกโฟลเดอร์</b>)</li><li>เบราว์เซอร์จะถามว่า <b>อัปโหลด … ไฟล์ไปยังเว็บไซต์นี้?</b> "
+    + "(Upload … files to this site?) ให้กด <b>อัปโหลด</b> · หน้านี้ทำงานออฟไลน์บนเครื่องนี้ ไฟล์ไม่ได้ส่งไปไหน</li>"
+    + "<li>" + list.dataset.next + "</li>";
+}
+document.querySelectorAll(".pickHelp").forEach(fillPickHelp);
+
+// Files of one step only, when a parent folder (A2, or the whole day) was picked.
+function stepFiles(files, step) {
+  const inStep = files.filter(file => file.webkitRelativePath.split("/").slice(0, -1).some(part => part.startsWith(step)));
+  return inStep.length ? inStep : files;
+}
+const pickedName = files => (files[0]?.webkitRelativePath || "").split("/")[0];
 const video = $("video"), canvas = $("timeline"), ctx = canvas.getContext("2d");
 
 let kit = null, mode = "single", state = null, layer = HAND;
@@ -308,12 +358,33 @@ function csvRows(text) {
   return rows;
 }
 
-async function readKit(files) {
-  const byPath = new Map(files.map(file => [file.webkitRelativePath.split("/").slice(1).join("/"), file]));
-  const orderFiles = [...byPath.keys()].filter(path => /^A[123]_order_and_time\.csv$/.test(path));
-  if (orderFiles.length !== 1) {
-    throw new Error("เลือกโฟลเดอร์ A1, A2 หรือ A3 ที่มีไฟล์ลำดับของผู้ติดป้ายคนเดียว");
+const ORDER_FILE = /^A[123]_order_and_time\.csv$/;
+
+// Every folder in the pick that holds an order file is one set. Picking a parent folder (3_ติดป้ายภาพ_A2 or the
+// rater folder) gives several sets; the page then lets the rater choose one.
+function kitSets(files) {
+  const sets = new Map();
+  for (const file of files) {
+    const parts = file.webkitRelativePath.split("/");
+    if (!ORDER_FILE.test(parts.at(-1))) continue;
+    const dir = parts.slice(0, -1).join("/");
+    sets.set(dir, (sets.get(dir) ?? 0) + 1);
   }
+  if (!sets.size) {
+    throw new Error("ไม่พบงานติดป้ายภาพในโฟลเดอร์ '" + pickedName(files) + "' ให้เลือกโฟลเดอร์ " + ownFolder() + " ที่ได้จากผู้ดูแลข้อมูล");
+  }
+  const raters = new Set(files.filter(file => ORDER_FILE.test(file.name)).map(file => file.name.slice(0, 2)));
+  if ([...sets.values()].some(count => count > 1) || raters.size > 1) {
+    throw new Error("โฟลเดอร์ '" + pickedName(files) + "' มีงานของหลายคน ให้เลือกโฟลเดอร์ของคุณคนเดียว เช่น " + ownFolder());
+  }
+  return [...sets.keys()].sort();
+}
+
+async function readKit(allFiles, dir) {
+  const prefix = dir + "/";
+  const files = allFiles.filter(file => file.webkitRelativePath.startsWith(prefix));
+  const byPath = new Map(files.map(file => [file.webkitRelativePath.slice(prefix.length), file]));
+  const orderFiles = [...byPath.keys()].filter(path => ORDER_FILE.test(path));
   const orderPath = orderFiles[0], annotator = orderPath.slice(0, 2);
   const [header = [], ...rows] = csvRows(await byPath.get(orderPath).text());
   const orderColumn = header.indexOf("ลำดับ"), clipColumn = header.indexOf("คลิป");
@@ -338,7 +409,7 @@ async function readKit(files) {
   }
   if (!field && clips.size !== PILOT_SIZE) throw new Error(orderPath + " ต้องมีคลิปครบ " + PILOT_SIZE + " รายการ");
   const isSupplemental = [...clips.keys()].some(blind => blind.startsWith("SV01-"));
-  const directory = files[0].webkitRelativePath.split("/")[0];
+  const directory = dir.split("/").at(-1);
   const batch = isSupplemental ? directory.match(/^A[123]_batch([1-3])$/) : null;
   if (isSupplemental && (!batch || !directory.startsWith(annotator + "_") ||
       ![...clips.keys()].every(blind => blind.startsWith("SV01-")))) {
@@ -429,14 +500,15 @@ function continueKit() {
   showClip(kit.clips.get(blind), kit.annotator, blind, "kit");
 }
 
-$("pickFolder").onclick = () => $("folder").click();
-$("folder").onchange = async () => {
-  const files = [...$("folder").files];
-  $("folder").value = "";
-  if (!files.length) return;
+$("pickFolder").onclick = $("setupPick").onclick = () => $("folder").click();
+let pickedFiles = [];
+
+async function openSet(dir) {
   $("pickFolder").disabled = true;
   try {
-    kit = await readKit(files);
+    kit = await readKit(pickedFiles, dir);
+    $("setPicker").value = dir;
+    $("notice").hidden = true;
     $("manual").open = false;
     continueKit();
   } catch (error) {
@@ -444,7 +516,24 @@ $("folder").onchange = async () => {
   } finally {
     $("pickFolder").disabled = false;
   }
+}
+
+$("folder").onchange = async () => {
+  const files = [...$("folder").files];
+  $("folder").value = "";
+  if (!files.length) return;
+  let sets;
+  try {
+    sets = kitSets(files);
+  } catch (error) {
+    return message("notice", error.message);
+  }
+  pickedFiles = files;
+  $("setPicker").replaceChildren(...sets.map(dir => new Option(dir.split("/").at(-1), dir)));
+  $("setNav").hidden = sets.length < 2;
+  await openSet(sets[0]);
 };
+$("setPicker").onchange = () => openSet($("setPicker").value);
 $("practice").onclick = () => showClip(kit.practice, kit.annotator, PRACTICE_ID, "practice");
 $("backToKit").onclick = continueKit;
 $("clipPicker").onchange = () => {
@@ -931,6 +1020,7 @@ function crc32(bytes) {
   const WATCHED = 0.9;  // share of a proposed span that must have been played before it can be accepted
   const checkNames = { low_confidence: "ความมั่นใจต่ำ", rare_class: "คลาสที่พบน้อย" };
   let clip = "", rows = [], objectUrl = "", exported = true, kind = "cue";
+  let seen = [], saveKey = "", saveFailed = false, restoredNote = "", folder = [];
 
   const status = text => { el("Status").textContent = text; };
   function options(select, choices, selected) {
@@ -954,13 +1044,139 @@ function crc32(bytes) {
         : ["span", "contains"].includes(row.scope));
   }
 
-  // Fraction of [start, end) that the reviewer has actually played in this dialog.
-  function watched(start, end) {
-    let seen = 0;
-    for (let i = 0; i < player.played.length; i++) {
-      seen += Math.max(0, Math.min(end, player.played.end(i)) - Math.max(start, player.played.start(i)));
+  // Played time of this clip: what the video element played now plus what was saved before a reload.
+  function absorbPlayed() {
+    const ranges = [...seen];
+    for (let i = 0; i < player.played.length; i++) ranges.push([player.played.start(i), player.played.end(i)]);
+    ranges.sort((a, b) => a[0] - b[0]);
+    const merged = [];
+    for (const [a, b] of ranges) {
+      const last = merged[merged.length - 1];
+      if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+      else merged.push([a, b]);
     }
-    return seen / (end - start);
+    seen = merged;
+  }
+
+  // Fraction of [start, end) that the reviewer has actually played for this clip.
+  function watched(start, end) {
+    absorbPlayed();
+    let played = 0;
+    for (const [a, b] of seen) played += Math.max(0, Math.min(end, b) - Math.max(start, a));
+    return played / (end - start);
+  }
+
+  // Work in progress is kept in this browser, keyed by manual, clip and the exact drafts, so a changed
+  // draft file never restores answers that were given to other spans.
+  function hashText(text) {
+    let a = 0x811c9dc5, b = 0x01000193 ^ text.length;
+    for (let i = 0; i < text.length; i++) {
+      a = Math.imul(a ^ text.charCodeAt(i), 0x01000193) >>> 0;
+      b = Math.imul(b ^ text.charCodeAt(i), 0x5bd1e995) >>> 0;
+    }
+    return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
+  }
+  const storeKey = (id, drafts) => "promptpres-cue-review:" + MANUAL_VERSION + ":" + id + ":" + hashText(JSON.stringify(drafts));
+  function readSaved(key) {
+    try { return JSON.parse(localStorage.getItem(key) ?? "null"); } catch { return null; }
+  }
+  let lastSave = 0;
+  function save() {
+    if (!saveKey) return;
+    absorbPlayed();
+    const record = { reviewer: el("Reviewer").value, exported, seen,
+      rows: rows.map(({ draft, result }) => ({ id: draft?.annotation_id ?? null, result })) };
+    try {
+      localStorage.setItem(saveKey, JSON.stringify(record));
+      saveFailed = false;
+    } catch {
+      saveFailed = true;
+    }
+    lastSave = Date.now();
+    refreshClipList();
+  }
+
+  // Status of a clip in the folder list, from what this browser saved for it.
+  function clipState(entry) {
+    if (entry.error) return "เปิดไม่ได้";
+    const saved = readSaved(entry.key);
+    const done = saved?.rows?.filter(row => row.result).length ?? 0;
+    if (!saved || (!done && !saved.seen?.length)) return "ยังไม่เริ่ม";
+    if (saved.exported && done === saved.rows.length) return "ดาวน์โหลดแล้ว";
+    return "ค้าง " + done + "/" + saved.rows.length;
+  }
+  function refreshClipList() {
+    if (!folder.length) return;
+    const chosen = el("Clip").value;
+    options(el("Clip"), folder.map((entry, i) => [String(i), entry.id + " · " + clipState(entry)]), chosen);
+  }
+
+  // Parse a JSONL draft file and keep the valid drafts of one clip.
+  function parseDrafts(text, id) {
+    const all = text.replace(/^﻿/, "").split(/\r?\n/).filter(line => line.trim()).map(line => JSON.parse(line));
+    const fileKind = draftKind(all[0]) ?? "cue";
+    if (!KINDS[fileKind].clip.test(id)) throw Error(KINDS[fileKind].clipHelp);
+    const drafts = all.filter(row => row?.clip_id === id);
+    if (!drafts.length || !drafts.every(validDraft) || !drafts.every(row => draftKind(row) === fileKind) ||
+        new Set(drafts.map(row => row.annotation_id)).size !== drafts.length) {
+      throw Error("ไม่มีป้ายร่างที่ถูกต้องสำหรับคลิปนี้ หรือมีรหัสช่วงซ้ำ");
+    }
+    return { kind: fileKind, drafts };
+  }
+
+  // Rater code from the folder path (handout "1_ตรวจป้ายร่าง_A2" or kit "cue_review/A2"); null if absent or mixed.
+  function folderReviewer(files) {
+    const found = new Set();
+    for (const file of files) {
+      const parts = (file.webkitRelativePath || "").split("/").slice(0, -1);
+      for (const part of parts) {
+        const match = part.match(/(?:^|_)(A[1-3])$/);
+        if (match) found.add(match[1]);
+      }
+    }
+    return found.size === 1 ? [...found][0] : null;
+  }
+
+  // Open one clip: drafts already parsed, media is a File. Restores saved work for the same drafts.
+  function openPair(media, id, parsed) {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    clip = id;
+    kind = parsed.kind;
+    rows = parsed.drafts.map(draft => ({ draft, result: null }));
+    seen = [];
+    exported = true;
+    saveKey = storeKey(id, parsed.drafts);
+    restoredNote = "";
+    const saved = readSaved(saveKey);
+    const fixed = el("Reviewer").dataset.fixed;
+    if (saved && Array.isArray(saved.rows)) {
+      if (fixed && saved.reviewer && saved.reviewer !== fixed) {
+        restoredNote = "งานที่บันทึกไว้ของคลิปนี้เป็นของผู้ตรวจ " + saved.reviewer + " จึงไม่นำมาใช้";
+        saveKey = "";
+      } else {
+        const results = new Map(saved.rows.filter(row => row.id !== null).map(row => [row.id, row.result]));
+        for (const row of rows) row.result = results.get(row.draft.annotation_id) ?? null;
+        for (const row of saved.rows) if (row.id === null && row.result) rows.push({ draft: null, result: row.result });
+        seen = Array.isArray(saved.seen) ? saved.seen.filter(r => Array.isArray(r) && r.length === 2) : [];
+        exported = saved.exported === true;
+        if (!fixed && saved.reviewer) el("Reviewer").value = saved.reviewer;
+        const done = rows.filter(row => row.result).length;
+        if (done || seen.length) restoredNote = "กู้งานที่ทำค้างไว้แล้ว (มีผลตรวจ " + done + " ช่วง)";
+      }
+    }
+    el("Work").hidden = true;
+    player.hidden = false;
+    objectUrl = URL.createObjectURL(media);
+    player.src = objectUrl;
+    status("กำลังเปิดวิดีโอ " + clip);
+  }
+
+  function openFolderClip(index) {
+    const entry = folder[index];
+    if (!entry) return;
+    el("Clip").value = String(index);
+    if (entry.error) return status(entry.id + " เปิดไม่ได้ · " + entry.error);
+    openPair(entry.media, entry.id, entry.parsed);
   }
 
   // True when [start, end) overlaps a labelled result of another row in the same layer.
@@ -981,13 +1197,16 @@ function crc32(bytes) {
 
   function updateExport() {
     const count = rows.filter(row => row.result).length;
-    el("Reviewer").disabled = count > 0;
+    el("Reviewer").disabled = Boolean(el("Reviewer").dataset.fixed) || count > 0;
     el("Export").disabled = !rows.length || count !== rows.length || !el("Reviewer").value;
     let text = "คลิป " + clip + " · มีผลตรวจ " + count + "/" + rows.length + " ช่วง";
     if (kind === "auto") {
       const open = rows.filter(row => row.draft?.check && !row.result).length;
       text += " · ช่วง ⚑ ที่ยังไม่ตรวจ " + open;
     }
+    if (count === rows.length && rows.length) text += exported ? " · ดาวน์โหลดแล้ว" : " · ครบแล้ว กดดาวน์โหลดผลตรวจ";
+    if (restoredNote) text += " · " + restoredNote;
+    if (saveFailed) text += " · บันทึกงานค้างในเครื่องไม่ได้ ให้ดาวน์โหลดผลก่อนปิดหน้า";
     el("AcceptWatched").disabled = !pendingCalm().length;
     status(text);
   }
@@ -1074,37 +1293,86 @@ function crc32(bytes) {
   };
   el("Close").onclick = () => dialog.close();
   dialog.addEventListener("close", () => player.pause());
+  // Fallback: one video and one JSONL chosen by hand. The reviewer stays locked if a work folder was opened.
   el("Load").onclick = async () => {
     const media = el("Media").files[0], file = el("Drafts").files[0];
     if (!media || !file) return status("เลือกทั้งวิดีโอและไฟล์ JSONL");
-    if (!exported && !confirm("มีผลตรวจที่ยังไม่ได้ดาวน์โหลด ให้เปิดไฟล์ใหม่และทิ้งผลตรวจเดิมหรือไม่")) return;
     const id = media.name.replace(/\.(mp4|webm)$/i, "");
     el("Load").disabled = true;
     try {
-      const text = (await file.text()).replace(/^\uFEFF/, "");
-      const all = text.split(/\r?\n/).filter(line => line.trim()).map(line => JSON.parse(line));
-      const fileKind = draftKind(all[0]) ?? "cue";
-      if (!KINDS[fileKind].clip.test(id)) throw Error(KINDS[fileKind].clipHelp);
-      const drafts = all.filter(row => row?.clip_id === id);
-      if (!drafts.length || !drafts.every(validDraft) || !drafts.every(row => draftKind(row) === fileKind) ||
-          new Set(drafts.map(row => row.annotation_id)).size !== drafts.length) {
-        throw Error("ไม่มีป้ายร่างที่ถูกต้องสำหรับคลิปนี้ หรือมีรหัสช่วงซ้ำ");
-      }
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      clip = id;
-      kind = fileKind;
-      rows = drafts.map(draft => ({ draft, result: null }));
-      exported = true;
-      el("Work").hidden = true;
-      player.hidden = false;
-      objectUrl = URL.createObjectURL(media);
-      player.src = objectUrl;
-      status("กำลังเปิดวิดีโอ " + clip);
+      const parsed = parseDrafts(await file.text(), id);
+      save();
+      openPair(media, id, parsed);
     } catch (error) {
       status("เปิดคู่ไฟล์ไม่ได้ · " + error.message);
     } finally {
       el("Load").disabled = false;
     }
+  };
+  // Main way: choose the work folder once; every <clip>.mp4 with its <clip>.jsonl becomes one entry.
+  el("Pick").onclick = () => el("Folder").click();
+  el("Folder").onchange = async () => {
+    const picked = [...el("Folder").files];
+    el("Folder").value = "";
+    if (!picked.length) return;
+    const files = stepFiles(picked, "1_ตรวจป้ายร่าง");
+    const steps = new Set(files.map(file => file.webkitRelativePath.split("/").slice(0, -1)
+      .find(part => part.startsWith("1_ตรวจป้ายร่าง"))).filter(Boolean));
+    if (steps.size > 1) {
+      return status("โฟลเดอร์ '" + pickedName(picked) + "' มีงานของหลายคน ให้เลือกโฟลเดอร์ของคุณคนเดียว เช่น " + ownFolder());
+    }
+    const byName = new Map(files.map(file => [file.name, file]));
+    const videos = files.filter(file => /\.(mp4|webm)$/i.test(file.name))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    save();
+    folder = [];
+    for (const media of videos) {
+      const id = media.name.replace(/\.(mp4|webm)$/i, "");
+      const draftFile = byName.get(id + ".jsonl");
+      const entry = { id, media };
+      if (!draftFile) entry.error = "ไม่มีไฟล์ป้ายร่าง " + id + ".jsonl ในโฟลเดอร์";
+      else {
+        try {
+          entry.parsed = parseDrafts(await draftFile.text(), id);
+          entry.key = storeKey(id, entry.parsed.drafts);
+        } catch (error) {
+          entry.error = error.message;
+        }
+      }
+      folder.push(entry);
+    }
+    if (!folder.length) {
+      el("ClipLabel").hidden = el("NextClip").hidden = true;
+      return status("ไม่พบงานตรวจป้ายร่างในโฟลเดอร์ '" + pickedName(picked) + "' ให้เลือกโฟลเดอร์ " + ownFolder() + " ที่ได้จากผู้ดูแลข้อมูล");
+    }
+    const reviewer = folderReviewer(files);
+    if (reviewer) {
+      el("Reviewer").value = reviewer;
+      el("Reviewer").dataset.fixed = reviewer;
+    } else {
+      delete el("Reviewer").dataset.fixed;
+    }
+    el("ClipLabel").hidden = el("NextClip").hidden = false;
+    el("PickHelp").hidden = true;
+    el("Pick").textContent = "เปลี่ยนโฟลเดอร์";
+    el("Pick").classList.remove("primary", "bigpick");
+    refreshClipList();
+    const broken = folder.filter(entry => entry.error).length;
+    const first = folder.findIndex(entry => !entry.error && clipState(entry) !== "ดาวน์โหลดแล้ว");
+    openFolderClip(first >= 0 ? first : 0);
+    if (broken) status(el("Status").textContent + " · มี " + broken + " คลิปที่เปิดไม่ได้ ดูในรายการ");
+  };
+  el("Clip").onchange = () => {
+    save();
+    openFolderClip(Number(el("Clip").value));
+  };
+  el("NextClip").onclick = () => {
+    save();
+    const start = Number(el("Clip").value);
+    const order = folder.map((entry, i) => i).filter(i => !folder[i].error && clipState(folder[i]) !== "ดาวน์โหลดแล้ว");
+    const next = order.find(i => i > start) ?? order.find(i => i !== start);
+    if (next === undefined) return status("ทุกคลิปในโฟลเดอร์ดาวน์โหลดผลแล้ว ให้นำไฟล์ผลไปวางในโฟลเดอร์ ส่งคืน");
+    openFolderClip(next);
   };
   player.onloadedmetadata = () => {
     if (!Number.isFinite(player.duration) || player.duration <= 0) {
@@ -1131,7 +1399,12 @@ function crc32(bytes) {
     el("Work").hidden = false;
     rebuildEntries("0");
   };
-  player.ontimeupdate = () => { if (!el("Work").hidden) updateExport(); };
+  player.ontimeupdate = () => {
+    if (el("Work").hidden) return;
+    updateExport();
+    if (Date.now() - lastSave > 2000) save();
+  };
+  player.onpause = () => { if (!el("Work").hidden) save(); };
   player.onerror = () => {
     el("Work").hidden = true;
     status("เล่นวิดีโอไม่ได้ ให้ตรวจไฟล์หรือใช้ MP4 จาก intake");
@@ -1164,7 +1437,9 @@ function crc32(bytes) {
       accepted++;
     }
     if (accepted) exported = false;
+    restoredNote = "";
     rebuildEntries(el("Entry").value);
+    save();
     if (skipped) status(el("Status").textContent + " · ยืนยันไม่ได้ " + skipped + " ช่วง เพราะทับช่วงที่ตรวจแล้ว ให้ตรวจทีละช่วง");
   };
   for (const edge of ["Start", "End"]) {
@@ -1209,7 +1484,9 @@ function crc32(bytes) {
     if (row) row.result = result;
     else rows.push({ draft: null, result });
     exported = false;
+    restoredNote = "";
     rebuildEntries(String(row ? rows.indexOf(row) : rows.length - 1));
+    save();
   };
   el("Remove").onclick = () => {
     const row = selectedRow();
@@ -1217,6 +1494,7 @@ function crc32(bytes) {
       rows.splice(rows.indexOf(row), 1);
       exported = false;
       rebuildEntries("0");
+      save();
     }
   };
   el("Export").onclick = () => {
@@ -1231,10 +1509,22 @@ function crc32(bytes) {
     download(new Blob([records.map(record => JSON.stringify(record)).join("\n") + "\n"],
       { type: "application/x-ndjson" }), clip + "_" + reviewer + "_" + spec.suffix + "_reviewed.jsonl");
     exported = true;
-    status("ดาวน์โหลดผลตรวจแล้ว · " + records.length + " ช่วง");
+    save();
+    status("ดาวน์โหลดผลตรวจแล้ว · " + records.length + " ช่วง · ไฟล์อยู่ในโฟลเดอร์ดาวน์โหลด ให้นำไปวางในโฟลเดอร์ ส่งคืน");
   };
+  // The hand-out page named ตรวจป้ายร่าง.html is only the review: it opens as the page itself, not as a dialog.
+  if (PAGE_MODE === "review") {
+    document.body.classList.add("mode-review");
+    document.title = "ตรวจป้ายร่าง";
+    document.querySelector("h1").textContent = "ตรวจป้ายร่าง";
+    dialog.show();
+  } else if (PAGE_MODE === "visual") {
+    document.getElementById("openCueReview").hidden = true;
+    document.title = document.querySelector("h1").textContent = "ติดป้ายภาพ: มือและการมอง";
+  }
+  // Work is saved in this browser as it goes; warn only when that save failed.
   window.addEventListener("beforeunload", event => {
-    if (!exported) {
+    if (!exported && (saveFailed || !saveKey)) {
       event.preventDefault();
       event.returnValue = "";
     }

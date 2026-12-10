@@ -92,6 +92,37 @@ async function checkSupplementalBatch(browser) {
   }
 }
 
+async function checkHandoutSets(browser) {
+  // The hand-out gives 3_ติดป้ายภาพ_A2/ชุด01, ชุด02 ...; picking the parent folder must work and offer each set.
+  const parent = path.join(root, "3_ติดป้ายภาพ_A2");
+  const sample = path.join(kit, "practice", "PRACTICE-01.mp4");
+  const sets = { "ชุด01": ["D071-AAAAAAAAAAA1", "D071-AAAAAAAAAAA2"], "ชุด02": ["D071-BBBBBBBBBBB1"] };
+  for (const [name, ids] of Object.entries(sets)) {
+    fs.mkdirSync(path.join(parent, name, "clips"), { recursive: true });
+    ids.forEach(id => fs.copyFileSync(sample, path.join(parent, name, "clips", id + ".mp4")));
+    fs.writeFileSync(path.join(parent, name, "A2_order_and_time.csv"),
+      "\uFEFFลำดับ,คลิป\r\n" + ids.map((id, i) => (i + 1) + "," + id).join("\r\n"));
+  }
+  const context = await browser.newContext({ offline: true });
+  try {
+    const page = await context.newPage();
+    await page.goto(pageUrl);
+    await page.locator("#folder").setInputFiles(parent);
+    await expect(page.locator("#setNav")).toBeVisible();
+    await expect(page.locator("#clipName")).toContainText("D071-AAAAAAAAAAA1");
+    await page.locator("#setPicker").selectOption({ label: "ชุด02" });
+    await expect(page.locator("#clipName")).toContainText("D071-BBBBBBBBBBB1");
+    await expect(page.locator("#progress")).toContainText("จาก 1");
+    // One set picked directly still opens without the set picker.
+    await page.goto(pageUrl);
+    await page.locator("#folder").setInputFiles(path.join(parent, "ชุด01"));
+    await expect(page.locator("#clipName")).toContainText("D071-AAAAAAAAAAA1");
+    await expect(page.locator("#setNav")).toBeHidden();
+  } finally {
+    await context.close();
+  }
+}
+
 async function checkCueReview(browser) {
   const clip = "N99_T3_01";
   const videoPath = path.join(root, clip + ".mp4"), draftPath = path.join(root, "synthetic_cues.jsonl");
@@ -118,6 +149,7 @@ async function checkCueReview(browser) {
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(pageUrl);
     await page.locator("#openCueReview").click();
+    await page.locator("#cuePairs summary").click();
     await page.locator("#cueMedia").setInputFiles(path.join(kit, "practice", "PRACTICE-01.mp4"));
     await page.locator("#cueDrafts").setInputFiles(draftPath);
     await page.locator("#cueLoad").click();
@@ -203,6 +235,7 @@ async function checkCueBulkAccept(browser) {
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(pageUrl);
     await page.locator("#openCueReview").click();
+    await page.locator("#cuePairs summary").click();
     await page.locator("#cueMedia").setInputFiles(videoPath);
     await page.locator("#cueDrafts").setInputFiles(draftPath);
     await page.locator("#cueLoad").click();
@@ -275,6 +308,7 @@ async function checkAutoReview(browser) {
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(pageUrl);
     await page.locator("#openCueReview").click();
+    await page.locator("#cuePairs summary").click();
     await page.locator("#cueMedia").setInputFiles(path.join(kit, "practice", "PRACTICE-01.mp4"));
     await page.locator("#cueDrafts").setInputFiles(draftPath);
     await page.locator("#cueLoad").click();
@@ -337,6 +371,133 @@ async function checkAutoReview(browser) {
       + "assert [(s['start_s'], s['end_s'], s['final_label']) for s in spans['N2_direction']] == "
       + "[(1, 2, 'NOTES'), (2, 8, 'CAMERA_REGION')], spans";
     execFileSync("python", ["-B", "-c", verify, result, draftPath, clip], { cwd: repo, stdio: "inherit" });
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+}
+
+// D-082: the handout folder opens every clip at once, the rater code comes from the folder name,
+// and work in progress (results and played time) survives closing the page.
+async function checkHandoutPages(browser) {
+  // The hand-out copies this page as ตรวจป้ายร่าง.html and ติดป้ายภาพ.html; each opens straight into its own job,
+  // and picking the whole rater folder works on both.
+  const rater = path.join(root, "handout", "A3");
+  const reviewPage = path.join(rater, "1_ตรวจป้ายร่าง_A3", "ตรวจป้ายร่าง.html");
+  const visualDir = path.join(rater, "3_ติดป้ายภาพ_A3");
+  fs.mkdirSync(path.join(visualDir, "ชุด01", "clips"), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, "index.html"), reviewPage);
+  fs.copyFileSync(path.join(__dirname, "index.html"), path.join(visualDir, "ติดป้ายภาพ.html"));
+  fs.copyFileSync(path.join(kit, "practice", "PRACTICE-01.mp4"), path.join(visualDir, "ชุด01", "clips", "D071-CCCCCCCCCCC1.mp4"));
+  fs.writeFileSync(path.join(visualDir, "ชุด01", "A3_order_and_time.csv"), "ลำดับ,คลิป\n1,D071-CCCCCCCCCCC1\n");
+  const elsewhere = path.join(root, "Downloads");
+  fs.mkdirSync(elsewhere, { recursive: true });
+  fs.writeFileSync(path.join(elsewhere, "note.txt"), "not work");
+  const context = await browser.newContext({ offline: true });
+  const errors = [];
+  try {
+    const page = await context.newPage();
+    page.on("pageerror", error => errors.push(error.message));
+    await page.goto(pathToFileURL(reviewPage).href);
+    await expect(page.locator("h1")).toHaveText("ตรวจป้ายร่าง");
+    await expect(page.locator("#cueReview")).toBeVisible();
+    await expect(page.locator("#setup")).toBeHidden();
+    await expect(page.locator("#openCueReview")).toBeHidden();
+    await expect(page.locator("#cueClose")).toBeHidden();
+    await expect(page.locator("#cuePickHelp")).toContainText("A3");
+    await expect(page.locator("#cuePickHelp")).toContainText("อัปโหลด");
+    await page.locator("#cueFolder").setInputFiles(elsewhere);
+    await expect(page.locator("#cueStatus")).toContainText("'Downloads'");
+    await page.locator("#cueFolder").setInputFiles(rater);
+    await expect(page.locator("#cueWork")).toBeVisible();
+    await expect(page.locator("#cueClip option")).toHaveCount(3);
+    await expect(page.locator("#cueReviewer")).toHaveValue("A3");
+    await expect(page.locator("#cuePickHelp")).toBeHidden();
+
+    await page.goto(pathToFileURL(path.join(visualDir, "ติดป้ายภาพ.html")).href);
+    await expect(page.locator("#openCueReview")).toBeHidden();
+    await expect(page.locator("#setup .pickHelp")).toContainText("3_ติดป้ายภาพ_A3");
+    await page.locator("#folder").setInputFiles(elsewhere);
+    await expect(page.locator("#notice")).toContainText("'Downloads'");
+    await page.locator("#folder").setInputFiles(rater);
+    await expect(page.locator("#clipName")).toContainText("D071-CCCCCCCCCCC1");
+    await expect(page.locator("#setNav")).toBeHidden();
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+}
+
+async function checkFolderReview(browser) {
+  const folder = path.join(root, "handout", "A3", "1_ตรวจป้ายร่าง_A3");
+  fs.mkdirSync(folder, { recursive: true });
+  const sample = path.join(kit, "practice", "PRACTICE-01.mp4");
+  const t0 = "N13_T0_01", cue = "N13_T1_01", orphan = "N13_T2_01";
+  for (const id of [t0, cue, orphan]) fs.copyFileSync(sample, path.join(folder, id + ".mp4"));
+  const base = { format: "promptpres-auto-draft-v1", clip_id: t0, scope: "span", flags: [], tier: "DRAFT_AUTO",
+    label_source: "model_proposed", verified: false, proposer_version: "test", proposer_sha256: "0".repeat(64) };
+  const drafts = [
+    { ...base, annotation_id: t0 + "-a1001", layer: "N1_function", start_s: 0, end_s: 4, draft_label: "GESTURE",
+      confidence: 0.95, check: false, check_reason: null },
+    { ...base, annotation_id: t0 + "-a1002", layer: "N1_function", start_s: 4, end_s: 8,
+      draft_label: "REST_OR_HOLD", confidence: 0.6, check: true, check_reason: "low_confidence" },
+    { ...base, annotation_id: t0 + "-a2001", layer: "N2_direction", start_s: 0, end_s: 8, draft_label: "CAMERA_REGION",
+      confidence: 0.9, check: false, check_reason: null },
+  ];
+  const draftPath = path.join(folder, t0 + ".jsonl");
+  fs.writeFileSync(draftPath, drafts.map(row => JSON.stringify(row)).join("\n") + "\n");
+  fs.writeFileSync(path.join(folder, cue + ".jsonl"), JSON.stringify({
+    format: "promptpres-cue-draft-v1", annotation_id: cue + "-n1001", clip_id: cue, layer: "N1_function",
+    start_s: 1, end_s: 3, draft_label: "GESTURE", scope: "span", tier: "DRAFT_CUE", label_source: "cue_derived",
+    verified: false, flags: [] }) + "\n");
+  const context = await browser.newContext({ offline: true, acceptDownloads: true });
+  const errors = [];
+  try {
+    const page = await context.newPage();
+    page.on("pageerror", error => errors.push(error.message));
+    const openFolder = async () => {
+      await page.goto(pageUrl);
+      await page.locator("#openCueReview").click();
+      await page.locator("#cueFolder").setInputFiles(folder);
+      await expect(page.locator("#cueWork")).toBeVisible();
+    };
+    await openFolder();
+    await expect(page.locator("#cueReviewer")).toHaveValue("A3");
+    await expect(page.locator("#cueReviewer")).toBeDisabled();
+    await expect(page.locator("#cueClip option")).toHaveCount(3);
+    await expect(page.locator("#cueClip option").nth(2)).toContainText("เปิดไม่ได้");
+    await expect(page.locator("#cueStatus")).toContainText("คลิป " + t0);
+    await page.locator("#cueVideo").evaluate(player => {
+      player.muted = true;
+      player.playbackRate = 4;
+      return player.play();
+    });
+    await page.waitForFunction(() => document.querySelector("#cueVideo").ended, null, { timeout: 15000 });
+    await page.locator("#cueAcceptWatched").click();
+    await expect(page.locator("#cueStatus")).toContainText("มีผลตรวจ 2/3 ช่วง");
+    await expect(page.locator("#cueClip option").first()).toContainText("ค้าง 2/3");
+    // Close the page and come back: results and the played time return, so the flagged span can be decided now.
+    await openFolder();
+    await expect(page.locator("#cueStatus")).toContainText("กู้งานที่ทำค้างไว้แล้ว (มีผลตรวจ 2 ช่วง)");
+    await expect(page.locator("#cueReviewer")).toHaveValue("A3");
+    await page.locator("#cueNextCheck").click();
+    await expect(page.locator("#cueEntry")).toHaveValue("1");
+    await page.locator("#cueApply").click();
+    await expect(page.locator("#cueStatus")).toContainText("มีผลตรวจ 3/3 ช่วง");
+    const result = await saveDownload(page, () => page.locator("#cueExport").click(), t0 + "_A3_auto_reviewed.jsonl");
+    await expect(page.locator("#cueClip option").first()).toContainText("ดาวน์โหลดแล้ว");
+    const verify = "import json, sys; from research.model.d071 import _review_spans; "
+      + "rows = [json.loads(l) for l in open(sys.argv[1], encoding='utf-8')]; "
+      + "drafts = [json.loads(l) for l in open(sys.argv[2], encoding='utf-8')]; "
+      + "assert [r['reviewer_id'] for r in rows] == ['A3'] * 3, rows; "
+      + "assert [r['review_action'] for r in rows] == ['accepted'] * 3, rows; "
+      + "spans = _review_spans(rows, drafts, sys.argv[3], 8.0, rows[0]['manual_version'], kind='auto'); "
+      + "assert [s['final_label'] for s in spans['N1_function']] == ['GESTURE', 'REST_OR_HOLD'], spans";
+    execFileSync("python", ["-B", "-c", verify, result, draftPath, t0], { cwd: repo, stdio: "inherit" });
+    // The next unfinished clip is the cue review; the clip without drafts is skipped.
+    await page.locator("#cueNextClip").click();
+    await expect(page.locator("#cueStatus")).toContainText("คลิป " + cue);
+    await expect(page.locator("#cueClip")).toHaveValue("1");
     assert.deepEqual(errors, []);
   } finally {
     await context.close();
@@ -533,10 +694,13 @@ async function run() {
     await saveDownload(single, () => single.locator("#export").click(), "A1_PR00-01.json");
     await storageFailure.close();
     await checkSupplementalBatch(browser);
+    await checkHandoutSets(browser);
     await checkCueReview(browser);
     await checkCueBulkAccept(browser);
     await checkAutoReview(browser);
-    console.log("Offline labeller passed: pilot compatibility, supplemental kit naming, cue review with provenance, and auto-label review.");
+    await checkFolderReview(browser);
+    await checkHandoutPages(browser);
+    console.log("Offline labeller passed: pilot compatibility, supplemental kit naming, cue review with provenance, auto-label review, and folder review with saved work.");
   } finally {
     await browser.close();
   }

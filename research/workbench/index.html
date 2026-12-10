@@ -1,0 +1,2004 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src blob:; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>งานติดป้าย</title>
+<style>
+  :root { color-scheme:light; --brand:#2823ef; --brand-ink:#1b17b3; --bg:#f3f4f8; --card:#fff; --ink:#1b1c22;
+          --muted:#5b5e6b; --line:#d9dce4; --ok:#15803d; --okbg:#e6f6eb; --warnbg:#fff3dc; --badbg:#fdeaea; --play:#e11d48; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 "Prompt","Leelawadee UI","Segoe UI",Tahoma,sans-serif; }
+  h1, h2, h3, p { margin:0; }
+  h1 { font-size:1.7rem; } h2 { font-size:1.25rem; } h3 { font-size:1.02rem; }
+  button, select, input { font:inherit; color:inherit; }
+  button { cursor:pointer; border-radius:10px; border:1.5px solid var(--line); background:#fff; padding:7px 14px; min-height:42px;
+           display:inline-flex; align-items:center; justify-content:center; gap:8px; }
+  button:hover:not(:disabled) { border-color:#8e93a3; }
+  button:disabled { cursor:not-allowed; opacity:.45; }
+  button.primary { background:var(--brand); border-color:var(--brand); color:#fff; font-weight:600; }
+  button.primary:hover:not(:disabled) { background:var(--brand-ink); }
+  button.ok { background:var(--ok); border-color:var(--ok); color:#fff; font-weight:600; }
+  button.big { font-size:1.12rem; padding:12px 24px; min-height:54px; }
+  button.wide { width:100%; }
+  button[aria-pressed=true] { background:#1b1c22; border-color:#1b1c22; color:#fff; }
+  select { border:1.5px solid var(--line); border-radius:8px; padding:6px 8px; background:#fff; }
+  input[type=text] { width:100%; border:1.5px solid var(--line); border-radius:8px; padding:8px 10px; }
+  :focus-visible { outline:3px solid #8d8aff; outline-offset:2px; }
+  kbd { font:600 .74rem/1 Consolas,ui-monospace,monospace; border:1px solid currentColor; border-radius:5px; padding:2px 5px; opacity:.85; }
+  svg.i { width:20px; height:20px; flex:none; }
+  .wrap { max-width:1060px; margin:0 auto; padding:28px 20px 60px; display:grid; gap:18px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 20px; display:grid; gap:10px; }
+  .note { border-radius:10px; padding:10px 14px; }
+  .note.ok { background:var(--okbg); color:#14532d; } .note.warn { background:var(--warnbg); color:#7a3410; }
+  .note.bad { background:var(--badbg); color:#7f1d1d; }
+  .muted { color:var(--muted); } .small { font-size:.88rem; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .between { justify-content:space-between; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .grid2 button { white-space:nowrap; padding:7px 8px; }
+  ol.steps { margin:0; padding-left:1.5em; display:grid; gap:6px; }
+  .rules { margin:0; padding-left:1.2em; }
+  /* hub */
+  .tasks { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(290px,1fr)); }
+  .task h2 { display:flex; align-items:center; gap:10px; }
+  .num { display:inline-grid; place-items:center; width:30px; height:30px; border-radius:50%; background:var(--brand); color:#fff; font-size:1rem; }
+  .bar { height:10px; border-radius:6px; background:#e7e9f0; overflow:hidden; }
+  .bar > i { display:block; height:100%; background:var(--ok); }
+  .clips { list-style:none; margin:0; padding:0; display:grid; gap:4px; max-height:300px; overflow:auto; }
+  .clips button { width:100%; justify-content:space-between; min-height:36px; padding:4px 10px; border-radius:8px; }
+  .chip { display:inline-flex; align-items:center; gap:4px; padding:1px 9px; border-radius:20px; font-size:.82rem; background:#eceef3; color:#3d4150; white-space:nowrap; }
+  .chip.done { background:var(--okbg); color:#14532d; } .chip.started, .chip.editing { background:var(--warnbg); color:#7a3410; }
+  /* work */
+  .workhead { display:flex; align-items:center; gap:14px; padding:10px 20px; background:#fff; border-bottom:1px solid var(--line);
+              position:sticky; top:0; z-index:5; flex-wrap:wrap; }
+  .workhead .title { flex:1; min-width:200px; }
+  .workgrid { display:grid; grid-template-columns:minmax(0,1fr) 410px; gap:16px; padding:16px 20px; align-items:start; }
+  .stage { display:grid; gap:10px; min-width:0; }
+  /* The video box keeps 16:9 and sits in the middle of the work column. Its height is what the window has left after
+     the header, the player controls and the timeline, so the whole timeline is on screen without scrolling. */
+  .screen { background:#101114; border-radius:12px; overflow:hidden; aspect-ratio:16/9;
+            width:min(100%, max(360px, calc((100vh - 470px) * 16 / 9))); justify-self:center; display:grid; place-items:center; }
+  .screen video { width:100%; height:100%; object-fit:contain; display:block; }
+  .zoomview { background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px 12px; display:grid; gap:6px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:#fff; border:1px solid var(--line); border-radius:12px; padding:8px 10px; }
+  .controls .speed button { min-height:36px; padding:4px 10px; }
+  #clock { margin-left:auto; font:600 1.2rem Consolas,ui-monospace,monospace; letter-spacing:.02em; }
+  .lanes { background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px 12px; display:grid; gap:6px; user-select:none; touch-action:none; }
+  .lane { display:grid; grid-template-columns:96px 1fr; gap:8px; align-items:center; }
+  .lane > .name { font-weight:600; font-size:.88rem; line-height:1.2; }
+  .lane.dim { opacity:.55; }
+  .lane.active > .name { color:var(--brand); }
+  .track { position:relative; height:42px; background:#eff0f5; border-radius:8px; cursor:pointer; }
+  .track.tall { height:120px; }
+  .track.thin { height:16px; cursor:default; }
+  .lane.active .track { box-shadow:inset 0 0 0 2px var(--brand); }
+  .ticks { position:relative; height:18px; font:12px Consolas,ui-monospace,monospace; color:var(--muted); }
+  .ticks span { position:absolute; transform:translateX(-50%); white-space:nowrap; }
+  .ticks span::before { content:""; position:absolute; left:50%; top:-3px; height:4px; border-left:1px solid #a9adbb; }
+  .seg { position:absolute; top:3px; bottom:3px; border-radius:6px; color:#fff; font-size:.76rem; line-height:1.15; padding:0 6px;
+         display:flex; align-items:center; gap:3px; white-space:nowrap; overflow:hidden; border:2px solid transparent; min-width:3px; }
+  .seg svg.i { width:14px; height:14px; }
+  .seg.amb { border:2px dashed #fff; } .seg.amb::after { content:"?"; font-weight:700; margin-left:2px; }
+  .seg.done { box-shadow:inset 0 -4px 0 #22c55e; }
+  .seg.rej { background:repeating-linear-gradient(135deg,#c4c7d0 0 6px,#e1e3e9 6px 12px) !important; color:#3d4150; text-decoration:line-through; }
+  .seg.sel { border-color:#111 !important; box-shadow:0 0 0 3px #fff, 0 0 0 5px #111; z-index:3; overflow:visible; }
+  .seg.pending { background:#fff !important; color:#111; border:2px dashed #111; }
+  .seg.seen { background:#86efac; top:2px; bottom:2px; border-radius:3px; padding:0; }
+  .seg.mark { padding:0 3px; }
+  .seg .h { position:absolute; top:-3px; bottom:-3px; width:12px; cursor:ew-resize; background:#111; border-radius:4px; opacity:.85; }
+  .seg .h.hs { left:-7px; } .seg .h.he { right:-7px; }
+  .bound { position:absolute; top:-2px; bottom:-2px; width:14px; margin-left:-7px; cursor:ew-resize; z-index:2; }
+  .bound::after { content:""; position:absolute; left:6px; top:0; bottom:0; width:2px; background:#111; }
+  .seg.cutl { border-top-left-radius:0; border-bottom-left-radius:0; } .seg.cutr { border-top-right-radius:0; border-bottom-right-radius:0; }
+  .zoombar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; background:#fff;
+             border:1px solid var(--line); border-radius:12px; padding:5px 12px; }
+  .zoombar button { min-height:32px; padding:2px 10px; font-size:.88rem; }
+  .track.overview { height:24px; background:#f6f7fa; }
+  .seg.ov { padding:0; border:0; border-radius:2px; min-width:1px; }
+  .seg.ov0 { top:2px; bottom:auto; height:9px; } .seg.ov1 { top:13px; bottom:auto; height:9px; }
+  .winbox { position:absolute; top:-3px; bottom:-3px; border:2px solid var(--brand); border-radius:4px; background:rgba(40,35,239,.08); pointer-events:none; z-index:3; }
+  .playhead { position:absolute; top:-4px; bottom:-4px; width:2px; margin-left:-1px; background:var(--play); pointer-events:none; z-index:4; }
+  canvas.wave { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .lanehelp { font-size:.85rem; color:var(--muted); }
+  .side { display:grid; gap:12px; position:sticky; top:72px; max-height:calc(100vh - 86px); overflow:auto; padding-bottom:6px; }
+  .labels { display:grid; gap:8px; }
+  .lab { display:grid; grid-template-columns:auto 40px 1fr; gap:10px; align-items:center; text-align:left; justify-content:stretch;
+         border:none; color:#fff; padding:7px 12px; border-radius:12px; min-height:58px; }
+  .lab b { display:block; font-size:1rem; } .lab small { display:block; opacity:.93; line-height:1.3; }
+  .lab svg.fig { width:40px; height:40px; }
+  .lab.on { outline:4px solid #111; outline-offset:2px; }
+  .words { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .word { background:#ea580c; color:#fff; border:none; font-size:1.15rem; font-weight:600; min-height:58px; flex-direction:column; gap:0; }
+  .word kbd { font-size:.7rem; }
+  .pill { display:inline-flex; align-items:center; gap:6px; padding:4px 12px; border-radius:20px; font-size:.88rem; }
+  .pill.ok { background:var(--okbg); color:#14532d; } .pill.wait { background:#eceef3; color:#3d4150; }
+  .stepper { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .stepper div { border-radius:10px; padding:6px 10px; background:#eceef3; font-weight:600; font-size:.92rem; }
+  .stepper div.now { background:var(--brand); color:#fff; } .stepper div.ok { background:var(--okbg); color:#14532d; }
+  .meter { display:grid; gap:3px; font-size:.86rem; }
+  .events { list-style:none; margin:0; padding:0; display:grid; gap:4px; max-height:190px; overflow:auto; }
+  .events button { width:100%; justify-content:space-between; min-height:34px; padding:3px 10px; border-radius:8px; }
+  .events button.sel { border-color:#111; border-width:2px; }
+  .done { border:2px solid var(--ok); }
+  /* guide */
+  details.guide { background:#fff; border:1px solid var(--line); border-radius:14px; padding:12px 16px; }
+  details.guide > summary { font-weight:700; cursor:pointer; }
+  .guide h4 { margin:14px 0 6px; font-size:.98rem; }
+  .guide ol, .guide ul { margin:4px 0; padding-left:1.3em; display:grid; gap:4px; }
+  .gcard { display:grid; grid-template-columns:52px 1fr; gap:10px; border-top:1px solid var(--line); padding:10px 0; }
+  .gcard svg.fig { width:52px; height:52px; border-radius:10px; padding:4px; color:#fff; }
+  .gcard p { margin:2px 0; font-size:.9rem; }
+  /* Messages float at the bottom of the window so they are seen even when the side panel is scrolled. */
+  .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); z-index:50; max-width:min(680px, 92vw);
+           box-shadow:0 6px 24px rgba(0,0,0,.18); font-weight:600; cursor:pointer; }
+  @media (max-width:1020px) { .workgrid { grid-template-columns:minmax(0,1fr); } .side { position:static; max-height:none; } }
+  /* Laptop screens with display scaling (about 1280 x 650 usable): a smaller video and shorter buttons. */
+  @media (max-height:820px) {
+    .workhead { padding:6px 16px; } .workhead h2 { font-size:1.08rem; }
+    .workgrid { padding:10px 16px; gap:12px; }
+    .stage { gap:8px; }
+    .screen { width:min(100%, max(320px, calc((100vh - 405px) * 16 / 9))); }
+    .side { top:58px; max-height:calc(100vh - 66px); gap:10px; }
+    .card { padding:12px 14px; gap:8px; }
+    button { min-height:36px; padding:5px 12px; }
+    button.big { min-height:46px; padding:8px 18px; font-size:1.04rem; }
+    .lab { min-height:46px; padding:4px 10px; grid-template-columns:auto 32px 1fr; }
+    .lab svg.fig { width:32px; height:32px; }
+    .lab b { font-size:.95rem; } .lab small { font-size:.78rem; line-height:1.2; }
+    .track { height:36px; }
+    .controls { padding:5px 8px; }
+  }
+</style>
+</head>
+<body>
+<section id="home" class="wrap">
+  <div class="card">
+    <h1 id="homeTitle">งานติดป้าย</h1>
+    <p class="muted">ทำงานบนเครื่องนี้ ไม่ต้องใช้อินเทอร์เน็ต ไฟล์ไม่ถูกส่งไปไหน</p>
+    <ol class="steps" id="homeSteps"></ol>
+    <div class="row">
+      <button class="primary big" id="pick" type="button"></button>
+      <button class="big" id="resume" type="button" hidden></button>
+      <input id="fallbackInput" type="file" webkitdirectory multiple hidden>
+    </div>
+    <p id="homeNote" class="note" role="alert" hidden></p>
+  </div>
+  <div class="card">
+    <h3>กติกาที่ต้องทำตาม</h3>
+    <ul class="rules">
+      <li>ห้ามคุยกับคนอื่นเรื่องป้ายระหว่างติด และห้ามดูป้ายของคนอื่น</li>
+      <li>ห้ามส่งวิดีโอหรือเสียงต่อให้ใคร ห้ามอัปโหลดขึ้นเว็บ ห้ามเปลี่ยนชื่อหรือย้ายไฟล์ในโฟลเดอร์</li>
+      <li>ตัดสินจากสิ่งที่เห็นหรือได้ยินจริงตามคู่มือย่อในหน้างาน (คู่มือติดป้ายฉบับ 1.1)</li>
+      <li>ใช้ Chrome หรือ Edge และคัดลอกโฟลเดอร์จาก USB ไปไว้บนเครื่องก่อนเปิด</li>
+    </ul>
+  </div>
+</section>
+
+<section id="hub" class="wrap" hidden>
+  <div class="card">
+    <div class="row between">
+      <h1 id="hubTitle"></h1>
+      <button id="changeFolder" type="button">เปลี่ยนโฟลเดอร์</button>
+    </div>
+    <p id="hubSummary"></p>
+    <div class="bar"><i id="hubBar" style="width:0"></i></div>
+    <div class="row"><button class="primary big" id="nextJob" type="button"></button></div>
+    <p id="hubDone" class="note ok" hidden></p>
+  </div>
+  <div class="tasks" id="tasks"></div>
+</section>
+
+<section id="work" hidden>
+  <header class="workhead">
+    <button id="toHub" type="button"></button>
+    <div class="title"><h2 id="workTitle"></h2><p id="workSub" class="muted small"></p></div>
+    <span id="saveState" class="pill wait"></span>
+  </header>
+  <div class="workgrid">
+    <div class="stage">
+      <div class="screen" id="screen"><video id="media" playsinline preload="auto"></video></div>
+      <div class="zoomview" id="zoomView" hidden></div>
+      <div class="controls">
+        <button id="play" class="primary" type="button"></button>
+        <button id="back" type="button" title="ย้อน 2 วินาที (ลูกศรซ้าย)">−2 วิ</button>
+        <button id="fwd" type="button" title="ข้ามไป 2 วินาที (ลูกศรขวา)">+2 วิ</button>
+        <span class="row speed"><span class="muted small">ความเร็ว</span>
+          <button type="button" data-rate="0.5">0.5×</button><button type="button" data-rate="0.75">0.75×</button>
+          <button type="button" data-rate="1" aria-pressed="true">1×</button></span>
+        <span id="clock">0:00.0 / 0:00.0</span>
+      </div>
+      <div class="zoombar" id="zoomBar" hidden></div>
+      <div class="lanes" id="lanes"></div>
+      <p class="lanehelp" id="laneHelp"></p>
+    </div>
+    <aside class="side" id="side"></aside>
+  </div>
+  <p id="flash" class="note toast" role="status" hidden></p>
+</section>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- basics
+const $ = id => document.getElementById(id);
+const esc = text => String(text).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const round1 = t => Math.round(t * 10) / 10;
+const round3 = t => Math.round(t * 1000) / 1000;
+// Every time on screen reads minutes:seconds.tenths, the same as the player clock (1:23.4).
+function fmt(t) {
+  const tenths = Math.round(Math.max(0, Number.isFinite(t) ? t : 0) * 10);
+  return Math.floor(tenths / 600) + ":" + ((tenths % 600) / 10).toFixed(1).padStart(4, "0");
+}
+const fmtSpan = (a, b) => fmt(a) + "–" + fmt(b);
+const HAND = "N1_function", LOOK = "N2_direction", VOICE = "S3_voice";
+const INFO_FILE = "ข้อมูลงาน.json", RETURN = "ส่งคืน", INFO_FORMAT = "promptpres-handout-v1";
+// The rater folder this page sits in: A2/เริ่มที่นี่.html.
+const RATER = (() => {
+  const dir = decodeURIComponent(location.pathname).split("/").at(-2) || "";
+  return /^A[1-3]$/.test(dir) ? dir : "";
+})();
+function readJSON(key) {
+  try { return JSON.parse(localStorage.getItem(key) ?? "null"); } catch { return null; }
+}
+let storageBroken = false;
+function writeJSON(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); storageBroken = false; } catch { storageBroken = true; }
+}
+
+// ---------------------------------------------------------------- icons (lucide shapes) and line drawings
+const ICONS = {
+  play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+  pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+  flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  left: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  right: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+  undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>',
+  folder: '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
+  save: '<path d="M20 6 9 17l-5-5"/>',
+  help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+};
+const ico = name => '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + "</svg>";
+// Simple line drawings, one per label: never a frame from a real clip.
+const FIGS = {
+  body: '<circle cx="24" cy="10" r="5"/><path d="M24 15v19M15 19h18"/>',
+  gesture: '<path d="M15 19l-2 11 5 4M33 19l7 3 4-8"/><path d="M41 7c3 1 5 4 5 7M38 9c2 1 3 2 3 4"/>',
+  rest: '<path d="M15 19l1 10 8 3M33 19l-1 10-8 3"/><circle cx="24" cy="32" r="2"/>',
+  adaptor: '<path d="M15 19l-1 13M33 19l3-7-6-4"/><path d="M31 3l2-2M35 5l2-1"/>',
+  hidehand: '<path d="M15 19l-2 8M33 19l2 8"/><path d="M13 27l5 6M35 27l-5 6" stroke-dasharray="2 3"/><text x="38" y="44" font-size="12" stroke="none" fill="currentColor">?</text>',
+  camera: '<rect x="17" y="2" width="14" height="8" rx="2"/><circle cx="24" cy="6" r="2"/><circle cx="24" cy="29" r="11"/><circle cx="20" cy="28" r="1.6" fill="currentColor"/><circle cx="28" cy="28" r="1.6" fill="currentColor"/>',
+  notes: '<circle cx="24" cy="17" r="10"/><path d="M19 22h3M26 22h3"/><rect x="13" y="33" width="22" height="12" rx="1"/><path d="M17 37h14M17 41h10"/>',
+  other: '<circle cx="21" cy="22" r="10"/><circle cx="25" cy="20" r="1.6" fill="currentColor"/><circle cx="29" cy="20" r="1.6" fill="currentColor"/><path d="M35 22h10M41 18l4 4-4 4"/>',
+  hideface: '<circle cx="24" cy="21" r="10"/><rect x="11" y="17" width="26" height="15" rx="1" fill="currentColor" fill-opacity=".35"/><text x="38" y="46" font-size="12" stroke="none" fill="currentColor">?</text>',
+  filler: '<path d="M6 10h36v20H22l-8 8v-8H6z"/><text x="10" y="25" font-size="11" stroke="none" fill="currentColor">เอ่อ…</text>',
+};
+function fig(name) {
+  const body = ["gesture", "rest", "adaptor", "hidehand"].includes(name) ? FIGS.body : "";
+  return '<svg class="fig" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    + body + FIGS[name] + "</svg>";
+}
+
+// ---------------------------------------------------------------- labels, from the locked manual V1.1
+const STRIPES = "repeating-linear-gradient(135deg,#1f2937 0 7px,#4b5563 7px 14px)";
+const LABELS = {
+  [HAND]: [
+    { code: "GESTURE", th: "ท่ามือประกอบการพูด", color: "#2563eb", fig: "gesture",
+      one: "มือออกจากท่าพักมาทำท่าระหว่างพูด",
+      def: "มือหรือข้อมือเคลื่อนออกจากตำแหน่งพักอย่างเห็นได้ชัด (ราวหนึ่งฝ่ามือขึ้นไป) และเกิดระหว่างพูดหรือประกอบคำพูด ไม่ต้องรู้ว่าท่านั้นหมายความว่าอะไร",
+      yes: "ผายมือ ชี้ นับนิ้ว ยกมือขึ้นลงตามจังหวะคำ วาดรูปร่างในอากาศ ใช้มือข้างที่ว่างขณะอีกข้างถือโน้ต",
+      no: "แขนแกว่งตามการโยกตัว (พัก / ถือ) · ยกกระดาษขึ้นอ่าน (พัก / ถือ + ถือโน้ต) · เกาหัว (จับ เกา ลูบ)" },
+    { code: "REST_OR_HOLD", th: "พัก / ถือ", color: "#6b7280", fig: "rest",
+      one: "พักมือ กุมมือ แนบตัว หรือถือโน้ตนิ่ง",
+      def: "พักมือ กุมมือ วางมือแนบลำตัว หรือถือโน้ต/สิ่งของโดยไม่จัดหรือเล่นซ้ำ รวมถึงขยับปรับท่าเล็กน้อยไม่เกิน 0.5 วินาที",
+      yes: "กุมมือหน้าท้อง แขนห้อยข้างตัว สองมือถือกระดาษนิ่ง เลื่อนกระดาษขึ้นครั้งเดียวเพื่ออ่าน นิ้วขยับเล็กน้อยขณะยังกุมมือ",
+      no: "ถูมือไปมา (จับ เกา ลูบ) · ซ่อนมือไว้หลังตัว (มองไม่เห็นมือ)" },
+    { code: "ADAPTOR_MANIPULATION", th: "จับ เกา ลูบ", color: "#dc4a26", fig: "adaptor",
+      one: "สัมผัสตัว เสื้อ ผม หน้า หรือเล่นกระดาษ/ปากกา",
+      def: "มือสัมผัสตัวเอง เสื้อผ้า ผม แว่น ใบหน้า หรือถู บีบมือตัวเอง หรือจัด พับ โบก เล่นกระดาษ ปากกา หรือสิ่งของ",
+      yes: "จับเสื้อที่อก ถูหรือบิดมือ ดันแว่น ทัดผม ม้วนหรือโบกกระดาษ หมุนปากกา",
+      no: "ถือกระดาษนิ่ง (พัก / ถือ) · พลิกหน้ากระดาษครั้งเดียวเพื่ออ่านต่อ (พัก / ถือ + ถือโน้ต)" },
+    { code: "UNOBSERVABLE", th: "มองไม่เห็นมือ", color: "#1f2937", fig: "hidehand",
+      one: "ไม่เห็นมือทั้งสองข้างต่อเนื่อง 1 วินาทีขึ้นไป",
+      def: "มองไม่เห็นมือทั้งสองข้าง (รวมข้อมือ) ต่อเนื่องตั้งแต่ 1 วินาที ติดตรงช่วงนั้นพอดี: เริ่มเมื่อมือข้างสุดท้ายหายไป จบเมื่อมือข้างใดข้างหนึ่งกลับมา",
+      yes: "มือไพล่หลัง มือต่ำกว่าขอบภาพขณะแขนขยับ กระดาษหรือแฟ้มบังมือทั้งสองข้าง",
+      no: "เห็นมือข้างเดียว (ตัดสินจากข้างที่เห็น) · แขนท่อนล่างนิ่งอยู่ข้างตัวแม้มือหลุดภาพ (พัก / ถือ) · หายไม่ถึง 1 วินาที (ใช้ป้ายของช่วงข้างเคียง)" },
+  ],
+  [LOOK]: [
+    { code: "CAMERA_REGION", th: "มองแนวกล้อง", color: "#15803d", fig: "camera",
+      one: "ศีรษะและตามุ่งมาทางกล้อง",
+      def: "ศีรษะและสายตามุ่งมาบริเวณกล้อง (ดูทิศของศีรษะและตารวมกัน ไม่ใช่การสบตาผู้ฟัง)",
+      yes: "พูดโดยหันหน้าและสายตามาที่กล้อง แม้ศีรษะเอียงเล็กน้อย · ศีรษะก้มเล็กน้อยแต่ตามองกล้อง",
+      no: "หน้าตรงแต่ตาลงอ่านกระดาษ (มองโน้ต)" },
+    { code: "NOTES", th: "มองโน้ต", color: "#c2410c", fig: "notes",
+      one: "สายตาหรือศีรษะลงไปที่โน้ตหรือกระดาษ",
+      def: "สายตาหรือศีรษะมุ่งลงไปที่โน้ต กระดาษ หรือบริเวณต่ำกว่าแนวกล้องที่ผู้พูดถือหรือวางโน้ต ติดทุกครั้งตามขอบเวลาจริง ไม่ต้องแยกเหลือบกับอ่าน",
+      yes: "ก้มอ่านกระดาษ · ศีรษะเกือบตรงแต่ตาลงอ่าน · เหลือบลงดูโน้ตสั้น ๆ ตั้งแต่ 0.3 วินาที",
+      no: "มองพื้นโดยไม่มีโน้ต (มองทางอื่น) · หลับตาหรือกะพริบ (ไม่เปลี่ยนป้าย)" },
+    { code: "OTHER", th: "มองทางอื่น", color: "#7c3aed", fig: "other",
+      one: "หันไปทางอื่นที่ไม่ใช่กล้องและไม่ใช่โน้ต",
+      def: "ศีรษะหรือสายตามุ่งไปทางอื่นที่ไม่ใช่บริเวณกล้อง เช่น หันข้าง เงย มองจอหรือสไลด์ มองพื้นที่ไม่มีโน้ต",
+      yes: "หันข้าง มองเพดาน มองไปทางจอ",
+      no: "หันข้างเล็กน้อยแต่ตายังมาที่กล้อง (มองแนวกล้อง)" },
+    { code: "UNOBSERVABLE", th: "มองไม่เห็นหน้า / ตา", color: "#1f2937", fig: "hideface",
+      one: "เห็นหน้าหรือตาไม่พอจะบอกทิศ",
+      def: "มองไม่เห็นใบหน้าหรือดวงตาพอจะบอกทิศ เช่น หน้าหลุดภาพ ถูกกระดาษบัง หันหลัง ภาพมืดหรือเบลอจนไม่เห็นตำแหน่งตา",
+      yes: "กระดาษบังหน้า หน้าหลุดขอบภาพ",
+      no: "หน้ามืดแต่ยังเห็นตำแหน่งตา (ตัดสินได้ ถ้าลังเลให้กดไม่แน่ใจ)" },
+  ],
+  [VOICE]: [
+    { code: "SPEECH", th: "พูด", color: "#2563eb", fig: "filler", one: "ช่วงที่พูด" },
+    { code: "PAUSE", th: "หยุดพูด", color: "#6b7280", fig: "filler", one: "ช่วงเงียบ" },
+    { code: "FILLER", th: "เสียงเติม", color: "#ea580c", fig: "filler", one: "เอ่อ อ่า อืม" },
+    { code: "CONFUSER", th: "เสียงคล้ายเสียงเติม", color: "#7c3aed", fig: "filler", one: "เสียงที่คล้ายแต่ไม่ใช่เสียงเติม" },
+  ],
+};
+const LAYER_NAME = { [HAND]: "มือ", [LOOK]: "การมอง", [VOICE]: "เสียง" };
+const labelOf = (layer, code) => LABELS[layer].find(item => item.code === code);
+const thOf = (layer, code) => labelOf(layer, code)?.th ?? code;
+const paint = (layer, code) => code === "UNOBSERVABLE" ? STRIPES : (labelOf(layer, code)?.color ?? "#444");
+function labelButtons(layer, current, disabled = false) {
+  return '<div class="labels">' + LABELS[layer].map((item, i) =>
+    '<button type="button" class="lab' + (item.code === current ? " on" : "") + '" data-label="' + item.code + '"'
+    + (disabled ? " disabled" : "") + ' style="background:' + paint(layer, item.code) + '" title="' + esc(item.def ?? item.one) + '">'
+    + "<kbd>" + (i + 1) + "</kbd>" + fig(item.fig) + "<span><b>" + esc(item.th) + "</b><small>" + esc(item.one) + "</small></span></button>").join("")
+    + "</div>";
+}
+
+// ---------------------------------------------------------------- the short manual shown beside the work
+const RULES_GENERAL = [
+  "มองไม่เห็นส่วนที่ต้องใช้ตัดสิน (มือ หรือหน้าและตา) → ใช้ป้าย <b>มองไม่เห็น</b>",
+  "เห็นชัดแต่ลังเลระหว่างสองป้าย → เลือกป้ายที่ใกล้ที่สุด แล้วกด <b>ไม่แน่ใจ</b> (ช่วงนั้นจะไม่ใช้ฝึกโมเดล)",
+  "ห้ามใช้ <b>มองไม่เห็น</b> แทนคำว่าไม่แน่ใจ และห้ามกดไม่แน่ใจเพราะภาพมองไม่เห็น",
+  "วางขอบเวลาที่จุดแรกที่การเคลื่อนไหวหรือทิศเริ่มเปลี่ยนชัดเจน ไม่ใช่จุดที่ท่าเสร็จ",
+  "ช่วงที่สั้นมาก (มือต่ำกว่า 0.5 วินาที การมองต่ำกว่า 0.3 วินาที) ระบบรวมเข้ากับช่วงข้างเคียงเอง",
+  "ฟังเสียงได้ แต่ป้ายมือตัดสินจากรูปแบบการเคลื่อนไหว ไม่ใช่ความหมายของคำพูด",
+];
+const HAND_STEPS = [
+  "มองไม่เห็นมือทั้งสองข้างต่อเนื่อง 1 วินาทีขึ้นไป? → <b>มองไม่เห็นมือ</b> (ยกเว้นเห็นแขนท่อนล่างนิ่งอยู่ข้างตัว → <b>พัก / ถือ</b>)",
+  "มือสัมผัสตัวเอง เสื้อผ้า ผม แว่น หน้า หรือจัด/เล่นกระดาษ ปากกา สิ่งของ? → <b>จับ เกา ลูบ</b>",
+  "มือออกจากท่าพักมาทำท่าหน้าลำตัวระหว่างพูด (ราวหนึ่งฝ่ามือขึ้นไป)? → <b>ท่ามือประกอบการพูด</b>",
+  "นอกนั้น (พัก กุมมือ แนบตัว ถือโน้ตนิ่ง ขยับปรับท่าเล็กน้อย) → <b>พัก / ถือ</b>",
+];
+const HAND_MORE = [
+  "มือค้างนิ่งหน้าลำตัวเกิน 1 วินาทีโดยไม่ทำท่าต่อ → ช่วงท่ามือจบเมื่อนิ่งครบ 1 วินาที แล้วเป็น พัก / ถือ",
+  "มือข้างหนึ่งทำท่า อีกข้างถือโน้ตนิ่ง → ท่ามือประกอบการพูด + ถือโน้ต",
+  "ข้างหนึ่งจับ เกา ลูบ อีกข้างทำท่าพร้อมกัน → จับ เกา ลูบ (กดไม่แน่ใจถ้าแยกไม่ออก)",
+  "<b>ถือโน้ต</b>: ติดเมื่อมืออย่างน้อยข้างหนึ่งถือกระดาษ โน้ต แฟ้ม หรืออุปกรณ์ ใช้ร่วมกับป้ายมือใดก็ได้",
+];
+const LOOK_STEPS = [
+  "มองไม่เห็นหน้าหรือตาพอจะบอกทิศ? → <b>มองไม่เห็นหน้า / ตา</b>",
+  "สายตาหรือศีรษะลงไปที่โน้ต กระดาษ หรือจุดที่วางโน้ต? → <b>มองโน้ต</b>",
+  "หันไปทางอื่นที่ไม่ใช่กล้อง (หันข้าง เงย มองจอ มองพื้นที่ไม่มีโน้ต)? → <b>มองทางอื่น</b>",
+  "ศีรษะและตามุ่งมาทางกล้อง → <b>มองแนวกล้อง</b>",
+];
+const LOOK_MORE = ["กะพริบตาไม่นับเป็นการเปลี่ยนป้าย", "เปลี่ยนทิศสั้นกว่า 0.3 วินาที รวมเข้ากับช่วงข้างเคียง"];
+const EDGE_CASES = [
+  ["ถือกระดาษสองมือ แล้วยกมือข้างหนึ่งผายออกพร้อมคำพูด", "ท่ามือประกอบการพูด + ถือโน้ต"],
+  ["โบกกระดาษไปมาขณะพูด", "จับ เกา ลูบ + ถือโน้ต"],
+  ["ขยับมือข้างเดียวขึ้นลงแบบเดิมหลายวินาที ไม่ได้สัมผัสอะไร", "ท่ามือประกอบการพูด"],
+  ["ถูหรือบิดมือที่ระดับเอว", "จับ เกา ลูบ"],
+  ["มือไพล่หลัง", "มองไม่เห็นมือ (ไม่ใช่ พัก / ถือ)"],
+  ["โยกตัวซ้ายขวา มือห้อยแกว่งตาม", "พัก / ถือ"],
+  ["มือกุมกันหน้าท้อง นิ้วหรือมือขยับเล็กน้อยตามคำพูด", "พัก / ถือ"],
+  ["ยกมือข้างเดียวขึ้นมาหน้าอกแล้วค้างนิ่ง", "ท่ามือ ช่วงที่ยกขึ้น แล้วเป็น พัก / ถือ หลังนิ่งครบ 1 วินาที"],
+  ["มือห้อยข้างตัวต่ำกว่าขอบภาพ เห็นแขนท่อนล่างนิ่ง", "พัก / ถือ"],
+  ["เห็นมือกำลังจับ ถู หรือเล่นสิ่งของหรือเสื้อผ้า แม้เห็นไม่ครบทั้งมือ", "จับ เกา ลูบ"],
+  ["มือหายไปหลังศีรษะหรือหลังกระดาษ และดูเหมือนเกาหรือจัดผม", "จับ เกา ลูบ + ไม่แน่ใจ"],
+  ["ยกกระดาษบังหน้าหรือบังตา", "การมอง: มองไม่เห็นหน้า / ตา เสมอเมื่อไม่เห็นดวงตา (ถ้ายังเห็นตามองลงกระดาษ → มองโน้ต) · มือ: ตัดสินตามมือที่เห็น"],
+  ["มองลงไปที่มือ กระดาษ หรือจุดที่วางโน้ต", "มองโน้ต"],
+  ["มองต่ำไปจุดเดิมซ้ำ ๆ แบบอ่าน ไม่เห็นโน้ตในภาพ แต่ผู้พูดมีโน้ตในคลิปนี้", "มองโน้ต + ไม่แน่ใจ"],
+  ["มองพื้นหรือต่ำไปด้านข้าง และคลิปนี้ไม่มีโน้ตเลย", "มองทางอื่น"],
+  ["ก้มลงพร้อมหลับตาหรือคิด (ไม่ได้อ่าน)", "มองทางอื่น + ไม่แน่ใจ"],
+  ["ศีรษะตรง ตาลงอ่านกระดาษที่ถือระดับอก", "มองโน้ต"],
+  ["ศีรษะก้มเล็กน้อย แต่ตามองกล้อง", "มองแนวกล้อง"],
+  ["แว่นสะท้อนแสงจนไม่เห็นตา แต่ศีรษะชัด", "ตัดสินจากศีรษะ (กดไม่แน่ใจถ้าทิศศีรษะกำกวม) · ศีรษะตรงแต่ดูตาไม่ได้เลย → มองไม่เห็นหน้า / ตา"],
+];
+const list = (items, tag = "ul") => "<" + tag + ">" + items.map(item => "<li>" + item + "</li>").join("") + "</" + tag + ">";
+// The side panel is drawn again after every action; a section the rater folded stays folded.
+const KEEP_KEY = "promptpres-wb-open";
+const keepOpen = (key, first) => readJSON(KEEP_KEY)?.[key] ?? first;
+const details = (key, first, cls = "") => "<details" + (cls ? ' class="' + cls + '"' : "") + ' data-keep="' + key + '"' + (keepOpen(key, first) ? " open" : "") + ">";
+document.addEventListener("toggle", event => {
+  const key = event.target.dataset?.keep;
+  if (key && keepOpen(key, null) !== event.target.open) writeJSON(KEEP_KEY, { ...readJSON(KEEP_KEY), [key]: event.target.open });
+}, true);
+function labelCards(layer) {
+  return LABELS[layer].map(item => '<div class="gcard"><span style="display:block">' + fig(item.fig).replace('class="fig"',
+    'class="fig" style="background:' + paint(layer, item.code) + '"') + "</span><div><b>" + esc(item.th) + "</b><p>" + esc(item.def)
+    + "</p><p><b>ใช่:</b> " + esc(item.yes) + "</p><p><b>ไม่ใช่:</b> " + esc(item.no) + "</p></div></div>").join("");
+}
+function visualGuide(first, intro = "") {
+  const hand = "<h4>มือ: ถามตามลำดับ หยุดที่ข้อแรกที่ใช่</h4>" + list(HAND_STEPS, "ol") + labelCards(HAND) + list(HAND_MORE);
+  const look = "<h4>การมอง: ถามตามลำดับ หยุดที่ข้อแรกที่ใช่</h4>" + list(LOOK_STEPS, "ol") + labelCards(LOOK) + list(LOOK_MORE);
+  return details("guide", true, "guide") + "<summary>คู่มือย่อ: ป้ายแต่ละป้ายคืออะไร ติดเมื่อไร</summary>" + intro
+    + (first === LOOK ? look + hand : hand + look) + "<h4>หลักทั่วไป</h4>" + list(RULES_GENERAL)
+    + details("edge", false) + "<summary><b>กรณีก้ำกึ่งที่ตกลงกันไว้ (" + EDGE_CASES.length + " กรณี)</b></summary>"
+    + list(EDGE_CASES.map(([when, then]) => esc(when) + " → <b>" + esc(then) + "</b>")) + "</details></details>";
+}
+const listenGuide = () => details("listenguide", true, "guide") + "<summary>คู่มือย่อ: อะไรนับเป็นเสียงเติม</summary>"
+  + '<div class="gcard"><span>' + fig("filler").replace('class="fig"', 'class="fig" style="background:#ea580c"') + "</span><div>"
+  + "<p><b>ติด:</b> เสียงที่ใช้เติมระหว่างพูดหรือระหว่างคิด ได้แก่ เอ่อ อ่า อืม เอิ่ม uh um</p>"
+  + "<p><b>ไม่ติด:</b> \"อืม\" หรือ \"เออ\" ที่หมายถึงรับคำหรือตอบว่าใช่ · คำซ้ำ · เสียงหายใจ หัวเราะ หรือกระแอม</p></div></div>"
+  + list(["ขอบเวลา: เริ่มเมื่อได้ยินเสียงเติม จบเมื่อเสียงนั้นหยุด ไม่รวมช่วงเงียบก่อนหรือหลัง",
+    "เสียงลากต่อจากคำ เช่น \"ครับบบ\" ไม่นับ ยกเว้นเปลี่ยนเป็นเสียง \"เอ่อ\" แยกออกมาชัดเจน",
+    "ไม่แน่ใจว่าเป็นเสียงเติมหรือคำ → ติดไว้ แล้วกด <b>ไม่แน่ใจ</b>",
+    "ฟังครบทั้งคลิปแล้วไม่พบเสียงเติมเลย → กดปุ่มฟังจบคลิปได้เลย ไม่ต้องติดอะไร"]) + "</details>";
+
+// ---------------------------------------------------------------- folder access
+// A folder picked with showDirectoryPicker gives real handles. Without it (other browsers, and the tests) the same
+// small interface is built in memory from a webkitdirectory pick.
+let onMemoryWrite = null;
+class MemFile {
+  constructor(name, file) { this.kind = "file"; this.name = name; this.file = file; }
+  async getFile() { return this.file; }
+  async createWritable() {
+    const parts = [];
+    return { write: async data => { parts.push(data); }, close: async () => {
+      this.file = new File(parts, this.name);
+      if (onMemoryWrite) onMemoryWrite(this.name, this.file);
+    } };
+  }
+}
+class MemDir {
+  constructor(name) { this.kind = "directory"; this.name = name; this.children = new Map(); }
+  async getDirectoryHandle(name, options = {}) {
+    let child = this.children.get(name);
+    if (!child && options.create) this.children.set(name, child = new MemDir(name));
+    if (!child || child.kind !== "directory") throw new DOMException(name + " not found", "NotFoundError");
+    return child;
+  }
+  async getFileHandle(name, options = {}) {
+    let child = this.children.get(name);
+    if (!child && options.create) this.children.set(name, child = new MemFile(name, new File([], name)));
+    if (!child || child.kind !== "file") throw new DOMException(name + " not found", "NotFoundError");
+    return child;
+  }
+  async *entries() { yield* this.children.entries(); }
+  async queryPermission() { return "granted"; }
+  async requestPermission() { return "granted"; }
+  async readText(path) { return (await (await fileHandleAt(this, path)).getFile()).text(); }
+}
+function dirFromFiles(files) {
+  const top = new MemDir((files[0]?.webkitRelativePath || "").split("/")[0] || "folder");
+  for (const file of files) {
+    const parts = file.webkitRelativePath.split("/").slice(1);
+    let dir = top;
+    for (const part of parts.slice(0, -1)) {
+      if (!dir.children.has(part)) dir.children.set(part, new MemDir(part));
+      dir = dir.children.get(part);
+    }
+    dir.children.set(parts.at(-1), new MemFile(parts.at(-1), file));
+  }
+  return top;
+}
+async function fileHandleAt(base, path) {
+  const parts = path.split("/");
+  let dir = base;
+  for (const part of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(part);
+  return dir.getFileHandle(parts.at(-1));
+}
+let root = null, info = null, done = new Set(), fallbackMode = false;
+const readFile = async path => (await fileHandleAt(root, path)).getFile();
+async function writeReturn(name, text) {
+  const dir = await root.getDirectoryHandle(RETURN, { create: true });
+  const writable = await (await dir.getFileHandle(name, { create: true })).createWritable();
+  await writable.write(new Blob([text]));
+  await writable.close();
+  done.add(name);
+}
+async function loadDone() {
+  done = new Set();
+  const dir = await root.getDirectoryHandle(RETURN, { create: true });
+  for await (const [name, handle] of dir.entries()) if (handle.kind === "file") done.add(name);
+}
+// Remember the folder (a real handle only) so the next visit needs one click. Every file:// page shares one store,
+// so the key is this page's own path: a copy on the desktop never resumes into the copy on the USB stick.
+const HANDLE_KEY = "folder:" + location.pathname;
+function idb(mode, act) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open("promptpres-workbench", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("handles");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction("handles", mode), request = act(tx.objectStore("handles"));
+      tx.oncomplete = () => { db.close(); resolve(request?.result); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+    };
+  });
+}
+// Which jobs a rater has touched, so the overview can say "started" or "being changed".
+const TOUCH_KEY = () => "promptpres-wb-touched:" + (info?.rater ?? "");
+const touched = () => readJSON(TOUCH_KEY()) ?? {};
+function touch(job, value = "started") { writeJSON(TOUCH_KEY(), { ...touched(), [job.result]: value }); }
+
+// ---------------------------------------------------------------- home
+const own = () => RATER || "ของคุณ (A1, A2 หรือ A3)";
+function homeNote(text, tone = "bad") {
+  $("homeNote").innerHTML = text;
+  $("homeNote").className = "note " + tone;
+  $("homeNote").hidden = !text;
+}
+function wrongFolder(name) {
+  const target = RATER || "A1, A2 หรือ A3";
+  if (/^[123]_|^ชุด\d+$|^clips$|^ส่งคืน$/.test(name)) {
+    return "คุณเลือกโฟลเดอร์ <b>" + esc(name) + "</b> ซึ่งอยู่ข้างในโฟลเดอร์งาน ให้กดปุ่มอีกครั้ง แล้วเลือกโฟลเดอร์ <b>"
+      + esc(target) + "</b> ชั้นนอก (โฟลเดอร์ที่มีไฟล์ เริ่มที่นี่.html อยู่ข้างใน)";
+  }
+  return "โฟลเดอร์ <b>" + esc(name) + "</b> ไม่ใช่โฟลเดอร์งาน ให้กดปุ่มอีกครั้ง แล้วเลือกโฟลเดอร์ <b>" + esc(target)
+    + "</b> ที่ได้จากผู้ดูแลข้อมูล (โฟลเดอร์ที่มีไฟล์ เริ่มที่นี่.html อยู่ข้างใน)";
+}
+const readInfo = async dir => JSON.parse((await (await (await fileHandleAt(dir, INFO_FILE)).getFile()).text()).replace(/^\uFEFF/, ""));
+async function openFolder(picked, remember) {
+  let handle = picked, data;
+  try {
+    data = await readInfo(handle);
+  } catch {
+    // Picked the folder one level up (the USB stick or the day folder): use the rater folder inside it.
+    try {
+      if (!RATER) throw new Error("no rater");
+      handle = await picked.getDirectoryHandle(RATER);
+      data = await readInfo(handle);
+    } catch {
+      return homeNote(wrongFolder(picked.name));
+    }
+  }
+  if (data?.format !== INFO_FORMAT || !Array.isArray(data.jobs) || !/^A[1-3]$/.test(data.rater)) {
+    return homeNote("ไฟล์ " + INFO_FILE + " ในโฟลเดอร์นี้อ่านไม่ได้ ให้ติดต่อผู้ดูแลข้อมูล");
+  }
+  if (RATER && data.rater !== RATER) {
+    return homeNote("โฟลเดอร์ <b>" + esc(handle.name) + "</b> เป็นงานของ " + esc(data.rater) + " ไม่ใช่ของ " + esc(RATER)
+      + " ให้เลือกโฟลเดอร์ " + esc(RATER) + " ของคุณ");
+  }
+  root = handle;
+  info = data;
+  if (remember && window.FileSystemDirectoryHandle && handle instanceof FileSystemDirectoryHandle) {
+    idb("readwrite", store => store.put(handle, HANDLE_KEY)).catch(() => {});
+  }
+  try {
+    await loadDone();
+  } catch {
+    return homeNote("เขียนโฟลเดอร์ " + RETURN + " ไม่ได้ ให้กดปุ่มอีกครั้งแล้วกดอนุญาตให้แก้ไขไฟล์");
+  }
+  homeNote("");
+  showHub();
+}
+function initHome() {
+  const folder = RATER ? "<b>" + RATER + "</b>" : "งานของคุณ";
+  $("homeTitle").textContent = RATER ? "งานติดป้ายของ " + RATER : "งานติดป้าย";
+  document.title = $("homeTitle").textContent;
+  $("pick").innerHTML = ico("folder") + "เลือกโฟลเดอร์ " + esc(RATER || "งาน");
+  $("homeSteps").innerHTML = list([
+    "กดปุ่ม <b>เลือกโฟลเดอร์</b> ด้านล่าง แล้วคลิกโฟลเดอร์ " + folder + " (โฟลเดอร์เดียวกับไฟล์ที่เปิดอยู่นี้) หนึ่งครั้ง แล้วกด <b>เลือกโฟลเดอร์</b> (Select Folder)",
+    "Chrome จะถามขอสิทธิ์ <b>ดูไฟล์</b> และขอสิทธิ์ <b>แก้ไข/บันทึกไฟล์</b> ในโฟลเดอร์นี้ ให้กดอนุญาตทั้งสองครั้ง แอปใช้สิทธิ์นี้แค่เปิดคลิปและบันทึกผลลงโฟลเดอร์ <b>" + RETURN + "</b>",
+    "กด <b>ทำงานถัดไป</b> แล้วทำทีละคลิป ทำเสร็จหนึ่งคลิป ผลบันทึกเอง ไม่ต้องดาวน์โหลด ไม่ต้องย้ายไฟล์",
+  ].map(String), "ol").replace(/^<ol>|<\/ol>$/g, "");
+  if (!window.showDirectoryPicker) {
+    fallbackMode = true;
+    homeNote("เบราว์เซอร์นี้บันทึกผลลงโฟลเดอร์เองไม่ได้ ควรเปิดด้วย Chrome หรือ Edge · ถ้าจำเป็นต้องใช้ต่อ ผลแต่ละคลิปจะถูกดาวน์โหลด แล้วต้องย้ายไปไว้ในโฟลเดอร์ "
+      + RETURN + " เอง", "warn");
+  }
+  idb("readonly", store => store.get(HANDLE_KEY)).then(async handle => {
+    if (!handle) return;
+    $("resume").hidden = false;
+    $("resume").innerHTML = ico("right") + "ทำงานต่อในโฟลเดอร์ " + esc(handle.name);
+    $("resume").onclick = async () => {
+      if (await handle.requestPermission({ mode: "readwrite" }) === "granted") openFolder(handle, false);
+      else homeNote("ต้องกดอนุญาตก่อน แอปจึงเปิดคลิปและบันทึกผลได้");
+    };
+    if (await handle.queryPermission({ mode: "readwrite" }) === "granted") openFolder(handle, false);
+  }).catch(() => {});
+}
+$("pick").onclick = async () => {
+  if (fallbackMode) return $("fallbackInput").click();
+  let handle;
+  try {
+    handle = await window.showDirectoryPicker({ id: "promptpres-handout", mode: "readwrite", startIn: "desktop" });
+  } catch (error) {
+    if (error.name !== "AbortError") homeNote("เปิดโฟลเดอร์ไม่ได้ (" + esc(error.message) + ")");
+    return;
+  }
+  openFolder(handle, true);
+};
+$("fallbackInput").onchange = () => {
+  const files = [...$("fallbackInput").files];
+  $("fallbackInput").value = "";
+  if (!files.length) return;
+  onMemoryWrite = (name, file) => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(file);
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  };
+  openFolder(dirFromFiles(files), false);
+};
+
+// ---------------------------------------------------------------- overview of all jobs
+const TASKS = {
+  review: { title: "ตรวจป้ายร่าง", unit: "คลิป",
+    what: "ดูวิดีโอแล้วตัดสินว่าป้ายร่างแต่ละช่วงตรงกับภาพจริงไหม ถูกก็กดยืนยัน ไม่ถูกก็กดป้ายที่ถูก ลากขอบเวลา หรือตัดช่วงนั้นออก",
+    why: "ป้ายที่ตรวจแล้วใช้ฝึกและวัดผลระบบที่ดูมือและการมองของผู้นำเสนอ" },
+  listen: { title: "ฟังเสียงเติม", unit: "คลิป",
+    what: "ฟังเสียงพูดทั้งคลิป แล้วกดปุ่มคำทันทีที่ได้ยินเสียงเติม เช่น เอ่อ อ่า อืม",
+    why: "ใช้วัดว่าระบบนับเสียงเติมได้แม่นแค่ไหน" },
+  visual: { title: "ติดป้ายภาพ", unit: "คลิป",
+    what: "ดูวิดีโอแล้วติดป้ายมือทั้งคลิป แล้วติดป้ายการมองทั้งคลิป กดป้ายตอนต้นคลิปและทุกครั้งที่พฤติกรรมเปลี่ยน",
+    why: "ใช้วัดว่าป้ายของแต่ละคนตรงกันแค่ไหน" },
+};
+// Work order is the order of the jobs in ข้อมูลงาน.json (the hand-out tool sets it); the cards follow the same order.
+const jobsOf = task => info.jobs.filter(job => job.task === task);
+const allJobs = () => info.jobs.filter(job => Object.hasOwn(TASKS, job.task));
+const taskOrder = () => [...new Set(allJobs().map(job => job.task))];
+function jobState(job) {
+  const mark = touched()[job.result];
+  if (done.has(job.result)) return mark === "editing" ? "editing" : "done";
+  return mark ? "started" : "todo";
+}
+const STATE_TEXT = { done: "เสร็จ", editing: "กำลังแก้", started: "ทำค้าง", todo: "ยังไม่เริ่ม" };
+function jobName(job) {
+  if (job.task === "review") return job.id;
+  if (job.task === "visual") return job.set + " · คลิป " + job.position;
+  return "เสียง " + (jobsOf("listen").indexOf(job) + 1);
+}
+function nextJob(after = null) {
+  const jobs = allJobs();
+  const start = after ? jobs.indexOf(after) + 1 : 0;
+  for (let k = 0; k < jobs.length; k++) {
+    const job = jobs[(start + k) % jobs.length];
+    if (job !== after && jobState(job) !== "done") return job;
+  }
+  return null;
+}
+function showView(name) {
+  for (const id of ["home", "hub", "work"]) $(id).hidden = id !== name;
+  window.scrollTo(0, 0);
+}
+async function showHub() {
+  const saving = stopWork();
+  showView("hub");
+  await saving;
+  const jobs = allJobs(), finished = jobs.filter(job => jobState(job) === "done").length;
+  $("hubTitle").textContent = "งานของ " + info.rater;
+  document.title = "งานของ " + info.rater;
+  $("hubSummary").innerHTML = "ทำเสร็จแล้ว <b>" + finished + " จาก " + jobs.length + "</b> งาน · ผลทุกงานบันทึกอยู่ในโฟลเดอร์ <b>" + RETURN
+    + "</b>" + (info.due ? " · ส่งให้ผู้ดูแลข้อมูลภายใน " + esc(info.due) : "");
+  $("hubBar").style.width = (jobs.length ? 100 * finished / jobs.length : 0) + "%";
+  const next = nextJob();
+  $("nextJob").hidden = !next;
+  if (next) $("nextJob").innerHTML = "ทำงานถัดไป: " + esc(TASKS[next.task].title) + " · " + esc(jobName(next)) + ico("right");
+  $("nextJob").onclick = () => next && openJob(next);
+  $("hubDone").hidden = Boolean(next);
+  $("hubDone").innerHTML = "ครบทุกงานแล้ว ขอบคุณมาก · คัดลอกโฟลเดอร์ <b>" + RETURN + "</b> ลง USB แล้วส่งให้ผู้ดูแลข้อมูล";
+  let number = 0;
+  $("tasks").innerHTML = taskOrder().map(task => {
+    const items = jobsOf(task), count = items.filter(job => jobState(job) === "done").length;
+    number++;
+    return '<section class="card task"><h2><span class="num">' + number + "</span>" + esc(TASKS[task].title) + "</h2>"
+      + "<p>" + esc(TASKS[task].what) + '</p><p class="muted small">' + esc(TASKS[task].why) + "</p>"
+      + '<div class="row between"><b>' + count + " / " + items.length + " " + TASKS[task].unit + "</b></div>"
+      + '<div class="bar"><i style="width:' + (100 * count / items.length) + '%"></i></div>'
+      + "<details><summary>รายการคลิป</summary><ul class=\"clips\">" + items.map(job => {
+        const state = jobState(job);
+        return '<li><button type="button" data-open="' + esc(job.result) + '"><span>' + esc(jobName(job)) + '</span><span class="chip '
+          + state + '">' + STATE_TEXT[state] + "</span></button></li>";
+      }).join("") + "</ul></details></section>";
+  }).join("");
+}
+$("tasks").onclick = event => {
+  const name = event.target.closest("[data-open]")?.dataset.open;
+  const job = name && info.jobs.find(item => item.result === name);
+  if (job) openJob(job);
+};
+$("changeFolder").onclick = () => { root = info = null; showView("home"); };
+
+// ---------------------------------------------------------------- shared work page: player, timeline, keys
+const media = $("media");
+let current = null, mod = null, mediaUrl = "", rate = 1, stopAt = null, saveTimer = 0, pendingSave = null;
+const duration = () => (Number.isFinite(media.duration) ? media.duration : 0);
+// A finished clip is written a moment after the last change. The write is bound to its clip and text when queued,
+// and leaving the clip writes it at once, so a quick move to the next clip never drops it.
+function queueSave(write, ms) {
+  clearTimeout(saveTimer);
+  pendingSave = write;
+  saveTimer = setTimeout(flushSave, ms);
+}
+function flushSave() {
+  clearTimeout(saveTimer);
+  const write = pendingSave;
+  pendingSave = null;
+  return write ? write() : null;
+}
+// Returns the pending write, if any, so the overview can wait for it before counting finished jobs.
+function stopWork() {
+  media.pause();
+  const saving = flushSave();
+  if (mod?.leave) mod.leave();
+  mod = null;
+  current = null;
+  return saving;
+}
+function loadMedia(file) {
+  if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+  mediaUrl = URL.createObjectURL(file);
+  return new Promise((resolve, reject) => {
+    media.onloadedmetadata = () => resolve();
+    media.onerror = () => reject(new Error("เล่นไฟล์นี้ไม่ได้"));
+    media.src = mediaUrl;
+    media.playbackRate = rate;
+  });
+}
+function seek(t) {
+  if (!duration()) return;
+  media.currentTime = clamp(t, 0, duration());
+  stopAt = null;
+  tick();
+}
+function togglePlay() {
+  if (!duration()) return;
+  if (media.paused) media.play().catch(() => {});
+  else media.pause();
+}
+function playSpan(a, b) {
+  seek(Math.max(0, a - 0.5));
+  stopAt = Math.min(duration(), b + 0.2);
+  media.play().catch(() => {});
+}
+function setPlayButton() {
+  $("play").innerHTML = (media.paused ? ico("play") + "เล่น" : ico("pause") + "หยุด") + " <kbd>Space</kbd>";
+}
+function saveState(text, ok) {
+  $("saveState").className = "pill " + (ok ? "ok" : "wait");
+  $("saveState").innerHTML = (ok ? ico("check") : "") + esc(text);
+}
+// Merge played ranges of the media element into a saved list.
+function absorbPlayed(seen) {
+  const ranges = [...seen];
+  for (let i = 0; i < media.played.length; i++) ranges.push([media.played.start(i), media.played.end(i)]);
+  ranges.sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const [a, b] of ranges) {
+    const last = merged.at(-1);
+    if (last && a <= last[1] + 0.05) last[1] = Math.max(last[1], b);
+    else merged.push([a, b]);
+  }
+  return merged;
+}
+const share = (seen, a, b) => seen.reduce((sum, [x, y]) => sum + Math.max(0, Math.min(b, y) - Math.max(a, x)), 0) / Math.max(1e-9, b - a);
+const validRanges = value => (Array.isArray(value) ? value.filter(r => Array.isArray(r) && r.length === 2
+  && r.every(Number.isFinite) && r[1] > r[0]) : []);
+
+async function openJob(job) {
+  stopWork();
+  current = job;
+  mod = MODULES[job.task];
+  showView("work");
+  flash("");
+  const jobs = jobsOf(job.task);
+  $("toHub").innerHTML = ico("left") + "งานทั้งหมด";
+  $("workTitle").textContent = TASKS[job.task].title + " · " + jobName(job);
+  $("workSub").textContent = "คลิป " + (jobs.indexOf(job) + 1) + " จาก " + jobs.length + " · " + TASKS[job.task].what;
+  $("side").innerHTML = '<p class="muted">กำลังเปิดคลิป…</p>';
+  $("lanes").innerHTML = "";
+  zoomBar(null);
+  $("laneHelp").textContent = "";
+  saveState(done.has(job.result) ? "บันทึกลง ส่งคืน แล้ว" : "ยังไม่เสร็จ · งานค้างเก็บในเบราว์เซอร์", done.has(job.result));
+  try {
+    const file = await readFile(job.media);
+    if (current !== job) return;
+    await mod.open(job, file);
+  } catch (error) {
+    if (current === job) $("side").innerHTML = '<p class="note bad">เปิดคลิปนี้ไม่ได้: ' + esc(error.message) + "</p>";
+  }
+}
+$("toHub").onclick = () => showHub();
+$("play").onclick = togglePlay;
+$("back").onclick = () => seek(media.currentTime - 2);
+$("fwd").onclick = () => seek(media.currentTime + 2);
+document.querySelectorAll("[data-rate]").forEach(button => {
+  button.onclick = () => {
+    rate = Number(button.dataset.rate);
+    media.playbackRate = rate;
+    document.querySelectorAll("[data-rate]").forEach(b => b.setAttribute("aria-pressed", String(b === button)));
+  };
+});
+media.onplay = media.onpause = () => { setPlayButton(); mod?.played?.(); tick(); };
+media.ontimeupdate = () => tick();
+media.onseeked = () => tick();
+function loop() {
+  if (!media.paused) tick();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+function tick() {
+  if (!mod) return;
+  if (stopAt !== null && media.currentTime >= stopAt) {
+    media.pause();
+    stopAt = null;
+  }
+  $("clock").textContent = fmt(media.currentTime) + " / " + fmt(duration());
+  document.querySelectorAll(".track .playhead").forEach(head => {
+    const track = head.parentElement, t0 = Number(track.dataset.t0 ?? 0), t1 = Number(track.dataset.t1 ?? duration());
+    head.style.left = (100 * (media.currentTime - t0) / Math.max(1e-9, t1 - t0)) + "%";
+    head.hidden = media.currentTime < t0 || media.currentTime > t1;
+  });
+  mod.tick?.();
+}
+// Timeline: ruler, then one row per label layer. A row is a track of segments placed by percent.
+function ruler(t0, t1) {
+  const span = t1 - t0, step = [0.5, 1, 2, 5, 10, 15, 30, 60, 120].find(s => span / s <= 12) ?? 300;
+  const marks = [];
+  for (let t = Math.ceil(t0 / step) * step; t <= t1 + 1e-6; t += step) {
+    const whole = Math.round(t * 10) / 10;
+    const text = step < 1 ? fmt(whole) : Math.floor(whole / 60) + ":" + String(Math.floor(whole % 60)).padStart(2, "0");
+    marks.push('<span style="left:' + (100 * (t - t0) / span) + '%">' + text + "</span>");
+  }
+  return '<div class="lane"><span></span><div class="ticks">' + marks.join("") + "</div></div>";
+}
+// A segment drawn on a track that shows t0..t1. Parts outside the window are cut off, and a drag handle appears
+// only on an edge that is inside the window.
+function seg({ id, start, end, color, text = "", cls = "", title = "", handles = false, t0 = 0, t1 = duration() }) {
+  if (end <= t0 || start >= t1) return "";
+  const span = Math.max(1e-9, t1 - t0), a = Math.max(start, t0), b = Math.min(end, t1);
+  const left = 100 * (a - t0) / span, width = 100 * (b - a) / span;
+  const cut = (start < t0 ? " cutl" : "") + (end > t1 ? " cutr" : "");
+  return '<div class="seg ' + cls + cut + '"' + (id ? ' data-hit="' + id + '"' : "") + ' style="left:' + left + "%;width:" + width
+    + "%;background:" + color + '" title="' + esc(title) + '">' + text
+    + (handles && start >= t0 ? '<span class="h hs" data-drag="' + id + '|start"></span>' : "")
+    + (handles && end <= t1 ? '<span class="h he" data-drag="' + id + '|end"></span>' : "")
+    + "</div>";
+}
+// The zoomed timeline of the review and visual jobs: a window of `size` seconds (0 = whole clip) starting at t0.
+const ZOOMS = [[10, "10 วิ"], [30, "30 วิ"], [0, "ทั้งคลิป"]];
+function winRange(w) {
+  const d = duration();
+  if (!w.size || w.size >= d) return [0, d];
+  const t0 = clamp(w.t0, 0, d - w.size);
+  return [t0, t0 + w.size];
+}
+// Put a span in the middle of the window with room on both sides; a span longer than the window starts near its left.
+function winShow(w, a, b = a) {
+  const d = duration();
+  if (!w.size || w.size >= d) return;
+  w.t0 = clamp(b - a > w.size * 0.8 ? a - w.size * 0.1 : (a + b) / 2 - w.size / 2, 0, d - w.size);
+}
+// Keep the playhead in view: while playing the window turns a page when the red line reaches its edge,
+// after a jump the new place goes to the middle. Returns true when the window moved.
+function winFollow(w) {
+  const t = media.currentTime, d = duration(), [t0, t1] = winRange(w);
+  if (drag || !w.size || w.size >= d || (t >= t0 && (t < t1 || t1 >= d - 1e-6))) return false;
+  if (media.paused) winShow(w, t);
+  else w.t0 = clamp(t - w.size * 0.1, 0, d - w.size);
+  return Math.abs(winRange(w)[0] - t0) > 1e-6;
+}
+// The zoom buttons live in their own bar above the timeline, redrawn only when its text changes, so a click on them
+// is never lost to the timeline being redrawn during playback. No window (the listening job) hides the bar.
+let zoomHtml = "";
+function zoomBar(w) {
+  const box = $("zoomBar");
+  box.hidden = !w;
+  if (!w) return;
+  const [t0, t1] = winRange(w), whole = !w.size || w.size >= duration();
+  const html = '<span class="small muted">' + (whole ? "แถบเวลาแสดงทั้งคลิป" : "แถบเวลาแสดง " + fmtSpan(t0, t1) + " · แถบล่างสุดคือทั้งคลิป คลิกเพื่อไปที่นั่น")
+    + '</span><span class="row"><span class="small muted">ซูม</span>' + ZOOMS.map(([size, text]) => '<button type="button" data-zoom="' + size
+    + '" aria-pressed="' + (w.size === size) + '">' + text + "</button>").join("") + "</span>";
+  if (html !== zoomHtml) box.innerHTML = zoomHtml = html;
+}
+// The whole clip in one thin strip under the zoomed rows: hands on top, gaze below, the window as a blue box.
+function overview(w, rows) {
+  const d = duration(), [t0, t1] = winRange(w);
+  if (!w.size || w.size >= d) return "";
+  const body = rows.map((items, k) => items.map(s => seg({ start: s.start, end: s.end, color: s.color, cls: "ov ov" + k, t0: 0, t1: d })).join("")).join("")
+    + '<div class="winbox" style="left:' + (100 * t0 / d) + "%;width:" + (100 * (t1 - t0) / d) + '%"></div>';
+  return lane({ key: "overview", name: "ทั้งคลิป", body, track: "overview", t0: 0, t1: d });
+}
+const ZOOM_KEY = task => "promptpres-wb-zoom:" + task;
+function zoomOf(task, fallback) {
+  const saved = readJSON(ZOOM_KEY(task));
+  return ZOOMS.some(([size]) => size === saved) ? saved : fallback;
+}
+$("zoomBar").addEventListener("click", event => {
+  const button = event.target.closest?.("[data-zoom]");
+  if (button && mod?.zoom) mod.zoom(Number(button.dataset.zoom));
+});
+function lane({ key, name, body, cls = "", track = "", t0, t1 }) {
+  const range = t0 === undefined ? "" : ' data-t0="' + t0 + '" data-t1="' + t1 + '"';
+  return '<div class="lane ' + cls + '"><span class="name">' + name + '</span><div class="track ' + track + '" data-track="' + key + '"'
+    + range + ">" + body + '<div class="playhead"></div></div></div>';
+}
+// One pointer handler for every track: drag a handle, click a segment, or click empty track to jump there.
+let drag = null;
+function trackTime(track, x) {
+  const box = track.getBoundingClientRect(), t0 = Number(track.dataset.t0 ?? 0), t1 = Number(track.dataset.t1 ?? duration());
+  return clamp(t0 + (x - box.left) / box.width * (t1 - t0), 0, duration());
+}
+for (const host of [$("lanes"), $("zoomView")]) {
+  host.addEventListener("pointerdown", event => {
+    const track = event.target.closest(".track");
+    if (!track || !mod || event.button !== 0 || track.classList.contains("thin")) return;
+    const handle = event.target.closest("[data-drag]"), hit = event.target.closest("[data-hit]");
+    const start = trackTime(track, event.clientX);
+    drag = { host, x0: event.clientX, moved: false, key: handle?.dataset.drag, hit: hit?.dataset.hit, lane: track.dataset.track,
+      t0: Number(track.dataset.t0 ?? 0), t1: Number(track.dataset.t1 ?? duration()), box: track.getBoundingClientRect(), start };
+    host.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  host.addEventListener("pointermove", event => {
+    if (!drag || drag.host !== host) return;
+    if (Math.abs(event.clientX - drag.x0) > 3) drag.moved = true;
+    if (drag.key && drag.moved) mod.drag?.(drag.key, timeFromDrag(event.clientX), false, drag.start);
+  });
+  host.addEventListener("pointerup", event => {
+    if (!drag || drag.host !== host) return;
+    const now = drag, t = timeFromDrag(event.clientX);
+    drag = null;
+    if (now.key && now.moved) mod.drag?.(now.key, t, true, now.start);
+    else if (now.hit) mod.hit?.(now.hit, t, now.lane);
+    else { seek(t); mod.trackClick?.(now.lane, t); }
+  });
+  host.addEventListener("pointercancel", () => { drag = null; mod?.render(); });
+}
+function timeFromDrag(x) {
+  return clamp(drag.t0 + (x - drag.box.left) / drag.box.width * (drag.t1 - drag.t0), 0, duration());
+}
+document.addEventListener("keydown", event => {
+  if (!mod || $("work").hidden || event.isComposing || event.target.closest?.("input, textarea, select")) return;
+  if (event.code === "Space") {
+    event.preventDefault();
+    if (!event.repeat) togglePlay();
+    return;
+  }
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    event.preventDefault();
+    seek(media.currentTime + (event.key === "ArrowLeft" ? -1 : 1) * (event.shiftKey ? 0.1 : 2));
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && event.code === "KeyZ") {
+    event.preventDefault();
+    if (!event.repeat) mod.undo?.();
+    return;
+  }
+  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+  // Enter on a focused button presses that button only.
+  if ((event.code === "Enter" || event.code === "NumpadEnter") && event.target.closest?.("button")) return;
+  if (mod.key?.(event)) event.preventDefault();
+});
+// A button clicked with the mouse does not keep the keyboard focus, so Enter after clicking Play still means
+// "this span is done" and not "press Play again". Tab still reaches every button.
+$("work").addEventListener("mousedown", event => {
+  if (event.target.closest?.("button")) event.preventDefault();
+});
+document.addEventListener("keyup", event => {
+  if (event.code === "Space" && !$("work").hidden && !event.target.closest?.("input, textarea, select")) event.preventDefault();
+});
+const digit = event => Number(/^(?:Digit|Numpad)([1-9])$/.exec(event.code)?.[1] ?? 0);
+// The save time inside a result changes on every write; two results that differ only there are the same work.
+const sameWork = (a, b) => a.replace(/"(?:reviewed_at|saved_at)":\s*"[^"]*"/g, "") === b.replace(/"(?:reviewed_at|saved_at)":\s*"[^"]*"/g, "");
+async function unchanged(job, text) {
+  if (!done.has(job.result)) return false;
+  try {
+    const dir = await root.getDirectoryHandle(RETURN);
+    return sameWork(await (await (await dir.getFileHandle(job.result)).getFile()).text(), text);
+  } catch {
+    return false;
+  }
+}
+// After a clip is finished: write its result into ส่งคืน, then offer the next clip. A file already in ส่งคืน with the
+// same work is left as it is, so opening a finished clip never changes a file that may already have gone to the owner.
+async function saveResult(job, text) {
+  try {
+    if (!(await unchanged(job, text))) await writeReturn(job.result, text);
+    saveState("บันทึกลง ส่งคืน แล้ว", true);
+    return true;
+  } catch (error) {
+    saveState("บันทึกไม่สำเร็จ", false);
+    flash("บันทึกลงโฟลเดอร์ " + RETURN + " ไม่ได้ (" + error.message + ") ให้กลับหน้ารวมแล้วเลือกโฟลเดอร์ใหม่ และกดอนุญาตให้แก้ไขไฟล์");
+    return false;
+  }
+}
+function doneBox(job) {
+  const next = nextJob(job);
+  return '<div class="card done"><b>' + ico("check") + " คลิปนี้เสร็จแล้ว</b><p class=\"small\">บันทึก <b>" + esc(job.result) + "</b> ลงโฟลเดอร์ "
+    + RETURN + ' แล้ว</p><p class="note warn small">ถ้าส่งไฟล์นี้ให้ผู้ดูแลข้อมูลแล้ว อย่าแก้ ถ้าจำเป็นต้องแก้ให้บอกผู้ดูแลข้อมูล</p>'
+    + (next ? '<button class="primary big wide" type="button" data-next>'
+    + "คลิปถัดไป" + ico("right") + "</button>" : '<p class="note ok">ครบทุกงานแล้ว กลับหน้ารวมเพื่อดูวิธีส่งคืน</p>') + "</div>";
+}
+$("side").addEventListener("click", event => {
+  if (event.target.closest("[data-next]")) {
+    const next = nextJob(current);
+    if (next) openJob(next);
+    else showHub();
+  }
+});
+let flashTimer = 0;
+function flash(text, tone = "bad") {
+  const box = $("flash");
+  box.className = "note toast " + tone;
+  box.textContent = text;
+  box.hidden = !text;
+  clearTimeout(flashTimer);
+  if (text) flashTimer = setTimeout(() => { box.hidden = true; }, tone === "bad" ? 8000 : 4000);
+}
+$("flash").onclick = () => flash("");
+
+// ---------------------------------------------------------------- job 2: listen for filled pauses (manual section 7)
+const WORDS = ["เอ่อ", "อ่า", "อืม", "เอิ่ม", "uh", "um"];
+const NO_EVENTS = "ฟังทั้งคลิปแล้วไม่พบเสียงเติม";
+const FILLER = "#ea580c", FILLER_UNSURE = "repeating-linear-gradient(135deg,#ea580c 0 6px,#fdba74 6px 12px)";
+const ZOOM_S = 6;
+const Listen = {
+  storeKey(job) { return "promptpres-listen:" + info.rater + ":" + job.id; },
+  async open(job, file) {
+    this.job = job;
+    this.sel = -1;
+    this.samples = null;
+    this.w0 = 0;
+    this.dragOld = null;
+    const saved = readJSON(this.storeKey(job));
+    this.st = {
+      events: (Array.isArray(saved?.events) ? saved.events : []).filter(e => Number.isFinite(e?.start) && Number.isFinite(e?.end)
+        && e.end > e.start && WORDS.includes(e.word)).map(e => ({ start: e.start, end: e.end, word: e.word, unsure: e.unsure === true })),
+      seen: validRanges(saved?.seen), complete: saved?.complete === true, lag: Number.isFinite(saved?.lag) ? saved.lag : 0.3,
+    };
+    $("screen").hidden = true;
+    $("zoomView").hidden = false;
+    await loadMedia(file);
+    this.limit = Math.min(duration(), job.duration ? job.duration + 0.1 : Infinity);
+    this.render();
+    this.decode(file);
+  },
+  leave() { $("screen").hidden = false; $("zoomView").hidden = true; },
+  async decode(file) {
+    try {
+      const audio = await new OfflineAudioContext(1, 2, 44100).decodeAudioData(await file.arrayBuffer());
+      if (current !== this.job) return;
+      this.samples = audio.getChannelData(0);
+      this.rate = audio.sampleRate;
+      this.render();
+    } catch {
+      $("laneHelp").textContent = "วาดคลื่นเสียงไม่ได้ แต่ยังฟังและติดป้ายได้ตามปกติ";
+    }
+  },
+  save() {
+    writeJSON(this.storeKey(this.job), { clip: this.job.id, reviewer: info.rater, events: this.st.events, seen: this.st.seen,
+      complete: this.st.complete, exported: done.has(this.job.result), lag: this.st.lag });
+    touch(this.job);
+  },
+  coverage() { return this.st.seen.reduce((sum, [a, b]) => sum + Math.max(0, Math.min(duration(), b) - Math.max(0, a)), 0) / Math.max(1e-9, duration()); },
+  played() { this.st.seen = absorbPlayed(this.st.seen); this.save(); this.render(); },
+  csv() {
+    const id = this.job.id;
+    const rows = this.st.events.length ? this.st.events.map(e => [id, "S3", round3(e.start), round3(e.end), e.word, e.unsure ? "true" : "false"])
+      : [[id, "S3", "", "", NO_EVENTS, "false"]];
+    return "\uFEFFclip_id,criterion,start_s,end_s,label,unsure\r\n" + rows.map(row => row.join(",")).join("\r\n") + "\r\n";
+  },
+  changed(message) {
+    this.st.events.sort((a, b) => a.start - b.start);
+    this.save();
+    this.render();
+    if (message) flash(message, "ok");
+    if (this.st.complete) {
+      const job = this.job, text = this.csv();
+      queueSave(() => saveResult(job, text), 400);
+    }
+  },
+  // The reaction lag is in the rater's time; at 0.5x speed it covers only half as much of the clip.
+  addWord(word) {
+    const t = media.paused ? media.currentTime : media.currentTime - this.st.lag * media.playbackRate;
+    const start = round3(clamp(t, 0, this.limit - 0.05));
+    const inside = this.st.events.findIndex(e => start >= e.start && start < e.end);
+    if (inside >= 0) {
+      this.st.events[inside].word = word;
+      this.sel = inside;
+      return this.changed("เปลี่ยนช่วงที่ " + fmt(this.st.events[inside].start) + " เป็น \"" + word + "\"");
+    }
+    const next = this.st.events.find(e => e.start > start);
+    const end = round3(Math.min(this.limit, start + 0.4, next ? next.start : Infinity));
+    if (end - start < 0.05) return flash("ชิดกับเสียงเติมที่ติดไว้แล้วเกินไป ให้ลากขอบช่วงเดิมแทน");
+    const event = { start, end, word, unsure: false };
+    this.st.events.push(event);
+    this.st.events.sort((a, b) => a.start - b.start);
+    this.sel = this.st.events.indexOf(event);
+    this.changed("เพิ่ม \"" + word + "\" ที่ " + fmt(start) + " · ลากขอบบนภาพคลื่นเสียงขยายเพื่อแก้เวลาได้");
+  },
+  select(i) { this.sel = i; this.render(); },
+  remove(i) { if (i >= 0) { this.st.events.splice(i, 1); this.sel = -1; this.changed("ลบแล้ว"); } },
+  toggleUnsure(i) { if (i >= 0) { this.st.events[i].unsure = !this.st.events[i].unsure; this.changed(); } },
+  async finish() {
+    this.st.seen = absorbPlayed(this.st.seen);
+    if (this.coverage() < 0.95) return this.render();
+    media.pause();
+    this.st.complete = true;
+    this.save();
+    if (await saveResult(this.job, this.csv())) touch(this.job, "done");
+    this.render();
+  },
+  hit(id, t) {
+    const i = Number(id.split(":")[1]);
+    this.sel = i;
+    seek(this.st.events[i].start);
+    this.render();
+  },
+  drag(key, t, final, from) {
+    const [id, edge] = key.split("|"), i = Number(id.split(":")[1]), events = this.st.events, e = events[i];
+    if (!e) return;
+    this.dragOld ??= { start: e.start, end: e.end };
+    const low = i ? events[i - 1].end : 0, high = events[i + 1]?.start ?? this.limit;
+    if (edge === "start") e.start = round3(clamp(t, low, e.end - 0.05));
+    else if (edge === "end") e.end = round3(clamp(t, e.start + 0.05, high));
+    this.sel = i;
+    if (final) {
+      this.dragOld = null;
+      this.changed("แก้เวลาเป็น " + fmtSpan(e.start, e.end));
+    } else this.render();
+  },
+  key(event) {
+    const n = digit(event);
+    if (n >= 1 && n <= WORDS.length) { this.addWord(WORDS[n - 1]); return true; }
+    if (event.code === "KeyU") { this.toggleUnsure(this.sel); return true; }
+    if (event.code === "Delete" || event.code === "Backspace") { this.remove(this.sel); return true; }
+    if (event.code === "KeyP" && this.sel >= 0) { const e = this.st.events[this.sel]; playSpan(e.start, e.end); return true; }
+    if (event.code === "Escape") { this.select(-1); return true; }
+    return false;
+  },
+  // The zoomed waveform turns a page when the red line reaches its edge (not every frame), and the
+  // "listened" meter and finish button follow the playback once a second.
+  tick() {
+    if (!this.st || current !== this.job) return;
+    const t = media.currentTime, last = Math.max(0, duration() - ZOOM_S);
+    if (!drag && duration() > 0 && (t < this.w0 || (t >= this.w0 + ZOOM_S && this.w0 < last - 1e-6))) {
+      const w0 = clamp(t - ZOOM_S * (media.paused ? 0.5 : 0.1), 0, last);
+      if (Math.abs(w0 - this.w0) > 1e-6) { this.w0 = w0; this.renderZoom(); }
+    }
+    if (!media.paused && Date.now() - (this.lastMeter ?? 0) > 1000) {
+      this.lastMeter = Date.now();
+      this.st.seen = absorbPlayed(this.st.seen);
+      this.renderMeter();
+      if (Date.now() - (this.lastSave ?? 0) > 5000) { this.lastSave = Date.now(); this.save(); }
+    }
+  },
+  renderMeter() {
+    const cov = this.coverage(), box = $("listenMeter"), button = $("side").querySelector('[data-act="finish"]'), track = $("lanes").querySelector('[data-track="seen"]');
+    if (box) box.innerHTML = "<span>ฟังแล้ว " + Math.floor(cov * 100) + '% ของคลิป</span><div class="bar"><i style="width:' + Math.min(100, cov * 100) + '%"></i></div>';
+    if (button) button.disabled = cov < 0.95;
+    const hint = $("finishHint");
+    if (hint) hint.hidden = cov >= 0.95;
+    if (track) {
+      track.innerHTML = this.st.seen.map(([a, b]) => seg({ start: a, end: Math.min(b, duration()), color: "", cls: "seen" })).join("") + '<div class="playhead"></div>';
+      tick();
+    }
+  },
+  wave(canvas, t0, t1) {
+    if (!this.samples || !canvas) return;
+    const box = canvas.getBoundingClientRect(), w = Math.max(1, Math.round(box.width)), h = Math.max(1, Math.round(box.height));
+    canvas.width = w;
+    canvas.height = h;
+    const g = canvas.getContext("2d"), from = Math.floor(t0 * this.rate), per = Math.max(1, Math.floor((t1 - t0) * this.rate / w));
+    g.fillStyle = "#9aa3b8";
+    for (let x = 0; x < w; x++) {
+      let peak = 0;
+      const a = from + x * per;
+      for (let k = 0; k < per; k += per > 400 ? 4 : 1) peak = Math.max(peak, Math.abs(this.samples[a + k] || 0));
+      const bar = Math.max(1, peak * h * 0.95);
+      g.fillRect(x, (h - bar) / 2, 1, bar);
+    }
+  },
+  renderZoom() {
+    const t0 = this.w0, t1 = Math.min(duration(), t0 + ZOOM_S);
+    const body = '<canvas class="wave"></canvas>' + this.st.events.map((e, i) => e.end < t0 || e.start > t1 ? "" : seg({ id: "ev:" + i,
+      start: e.start, end: e.end, color: e.unsure ? FILLER_UNSURE : FILLER, text: esc(e.word) + (e.unsure ? " ?" : ""),
+      cls: i === this.sel ? "sel" : "", handles: true, title: e.word + " " + fmtSpan(e.start, e.end), t0, t1 })).join("");
+    $("zoomView").innerHTML = '<div class="row between"><b>ภาพขยาย ' + ZOOM_S + ' วินาทีรอบตำแหน่งที่เล่น</b><span class="muted small">'
+      + "ลากขอบสีดำของช่วงเพื่อแก้เวลา · คลิกช่วงเพื่อเลือก</span></div>" + ruler(t0, t1)
+      + lane({ key: "zoom", name: "เสียงเติม", body, track: "tall", t0, t1 });
+    this.wave($("zoomView").querySelector("canvas"), t0, t1);
+    tick();
+  },
+  render() {
+    if (!this.st || current !== this.job) return;
+    this.renderZoom();
+    const all = this.st.events.map((e, i) => seg({ id: "ev:" + i, start: e.start, end: Math.max(e.end, e.start + duration() * 0.004),
+      color: e.unsure ? FILLER_UNSURE : FILLER, cls: "mark" + (i === this.sel ? " sel" : ""), title: e.word + " " + fmtSpan(e.start, e.end) })).join("");
+    const seen = this.st.seen.map(([a, b]) => seg({ start: a, end: Math.min(b, duration()), color: "", cls: "seen" })).join("");
+    $("lanes").innerHTML = ruler(0, duration()) + lane({ key: "all", name: "ทั้งคลิป", body: '<canvas class="wave"></canvas>' + all })
+      + lane({ key: "seen", name: "ฟังแล้ว", body: seen, track: "thin" });
+    this.wave($("lanes").querySelector("canvas"), 0, duration());
+    $("laneHelp").textContent = "คลิกที่ไหนก็ได้บนแถบเพื่อไปที่เวลานั้น · แถบเขียว = ส่วนที่ฟังแล้ว ต้องฟังให้ครบก่อนกดฟังจบคลิป";
+    const cov = this.coverage(), e = this.st.events[this.sel];
+    const isDone = done.has(this.job.result) && this.st.complete;
+    $("side").innerHTML = (isDone ? doneBox(this.job) : "")
+      + '<div class="card"><h3>ได้ยินเสียงไหน กดปุ่มนั้นทันที</h3><div class="words">'
+      + WORDS.map((word, i) => '<button type="button" class="word" data-word="' + i + '">' + esc(word) + "<kbd>" + (i + 1) + "</kbd></button>").join("")
+      + '</div><p class="small muted">กดตอนได้ยิน ระบบลงเวลาเริ่มให้เอง (ย้อนจากเวลาที่กด ' + this.st.lag + " วินาที) ไม่ต้องหยุดเล่น"
+      + "</p></div>"
+      + (e ? '<div class="card"><div class="row between"><b>ช่วงที่เลือก: ' + esc(e.word) + (e.unsure ? " (ไม่แน่ใจ)" : "") + "</b><span>"
+        + fmtSpan(e.start, e.end) + '</span></div><div class="grid2"><button type="button" data-act="play">' + ico("play") + "ฟังช่วงนี้ <kbd>P</kbd></button>"
+        + '<button type="button" data-act="unsure" aria-pressed="' + e.unsure + '">ไม่แน่ใจ <kbd>U</kbd></button>'
+        + '<button type="button" data-act="remove">' + ico("x") + "ลบ <kbd>Del</kbd></button>"
+        + '<button type="button" data-act="deselect">เลิกเลือก <kbd>Esc</kbd></button></div><div class="row"><span class="small muted">เปลี่ยนคำ:</span>'
+        + WORDS.map(word => '<button type="button" data-change="' + esc(word) + '"' + (word === e.word ? ' aria-pressed="true"' : "") + ">" + esc(word) + "</button>").join("")
+        + "</div></div>" : "")
+      + '<div class="card"><div class="row between"><b>เสียงเติมในคลิปนี้ ' + this.st.events.length + " ครั้ง</b></div>"
+      + (this.st.events.length ? '<ul class="events">' + this.st.events.map((item, i) => '<li><button type="button" data-pick="' + i + '"'
+        + (i === this.sel ? ' class="sel"' : "") + "><span>" + (i + 1) + ". " + esc(item.word) + (item.unsure ? " (ไม่แน่ใจ)" : "") + "</span><span>"
+        + fmt(item.start) + "</span></button></li>").join("") + "</ul>" : '<p class="small muted">ยังไม่มี ถ้าฟังครบแล้วไม่พบเลยก็กดฟังจบคลิปได้</p>')
+      + '<div class="meter" id="listenMeter"></div>'
+      + '<button type="button" class="primary big wide" data-act="finish"' + (cov < 0.95 ? " disabled" : "") + ">" + ico("check")
+      + (isDone ? "ฟังจบคลิปแล้ว (บันทึกแล้ว)" : "ฟังจบคลิปแล้ว → บันทึก") + "</button>"
+      + '<p class="small muted" id="finishHint"' + (cov < 0.95 ? "" : " hidden") + ">ฟังให้ครบทั้งคลิปก่อน (อย่างน้อย 95%) ปุ่มนี้จึงจะกดได้</p>"
+      + details("listenopts", false) + '<summary class="small">ตัวเลือก</summary><label class="small">ย้อนเวลาจากตอนที่กด <select data-lag>'
+      + [0, 0.2, 0.3, 0.4, 0.5].map(v => '<option value="' + v + '"' + (v === this.st.lag ? " selected" : "") + ">" + v + " วินาที</option>").join("")
+      + "</select></label></details></div>" + listenGuide();
+    this.renderMeter();
+  },
+};
+$("side").addEventListener("click", event => {
+  if (mod !== Listen) return;
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.dataset.word !== undefined) Listen.addWord(WORDS[Number(button.dataset.word)]);
+  else if (button.dataset.pick !== undefined) Listen.hit("ev:" + button.dataset.pick);
+  else if (button.dataset.change !== undefined && Listen.sel >= 0) {
+    Listen.st.events[Listen.sel].word = button.dataset.change;
+    Listen.changed();
+  } else {
+    const act = button.dataset.act, e = Listen.st.events[Listen.sel];
+    if (act === "play" && e) playSpan(e.start, e.end);
+    else if (act === "unsure") Listen.toggleUnsure(Listen.sel);
+    else if (act === "remove") Listen.remove(Listen.sel);
+    else if (act === "deselect") Listen.select(-1);
+    else if (act === "finish") Listen.finish();
+  }
+});
+$("side").addEventListener("change", event => {
+  if (mod === Listen && event.target.matches("[data-lag]")) {
+    Listen.st.lag = Number(event.target.value);
+    Listen.save();
+    Listen.render();
+  }
+});
+
+// ---------------------------------------------------------------- job 1: review drafts (manual sections 6 and 8)
+const KINDS = {
+  cue: { draft: "promptpres-cue-draft-v1", tier: "DRAFT_CUE", source: "cue_derived", review: "promptpres-cue-review-v1",
+         reviewed: "CUE_REVIEWED", suffix: "cue" },
+  auto: { draft: "promptpres-auto-draft-v1", tier: "DRAFT_AUTO", source: "model_proposed", review: "promptpres-auto-review-v1",
+          reviewed: "AUTO_REVIEWED", suffix: "auto" },
+};
+const WATCHED = 0.9;
+const CHECK_NAMES = { low_confidence: "เครื่องไม่มั่นใจ", rare_class: "ป้ายที่พบน้อย ต้องดูให้แน่" };
+const ACTION_TEXT = { accepted: "ยืนยันตามร่าง", modified: "แก้แล้ว", rejected: "ตัดออก", added: "ช่วงที่เพิ่ม" };
+const holdsNotes = flags => Array.isArray(flags) && flags.includes("holding_notes");
+function hashText(text) {
+  let a = 0x811c9dc5, b = 0x01000193 ^ text.length;
+  for (let i = 0; i < text.length; i++) {
+    a = Math.imul(a ^ text.charCodeAt(i), 0x01000193) >>> 0;
+    b = Math.imul(b ^ text.charCodeAt(i), 0x5bd1e995) >>> 0;
+  }
+  return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
+}
+function draftKind(row) { return Object.keys(KINDS).find(name => row?.format === KINDS[name].draft); }
+function validDraft(row) {
+  const spec = KINDS[draftKind(row)], auto = spec === KINDS.auto;
+  return Boolean(spec) && row.tier === spec.tier && row.label_source === spec.source && row.verified === false
+    && typeof row.annotation_id === "string" && row.annotation_id.length > 0 && Object.hasOwn(LABELS, row.layer)
+    && LABELS[row.layer].some(item => item.code === row.draft_label) && Number.isFinite(row.start_s) && Number.isFinite(row.end_s)
+    && row.start_s >= 0 && row.end_s > row.start_s
+    && (auto ? row.scope === "span" && row.layer !== VOICE && typeof row.check === "boolean" : ["span", "contains"].includes(row.scope));
+}
+const Review = {
+  async open(job, file) {
+    this.job = job;
+    const text = (await (await readFile(job.drafts)).text()).replace(/^\uFEFF/, "");
+    const all = text.split(/\r?\n/).filter(line => line.trim()).map(line => JSON.parse(line));
+    const drafts = all.filter(row => row?.clip_id === job.id);
+    this.kind = draftKind(drafts[0]) ?? "cue";
+    if (!drafts.length || !drafts.every(validDraft) || !drafts.every(row => draftKind(row) === this.kind)
+        || new Set(drafts.map(row => row.annotation_id)).size !== drafts.length) {
+      throw new Error("ไฟล์ป้ายร่างของคลิปนี้ไม่ถูกต้อง ให้ติดต่อผู้ดูแลข้อมูล");
+    }
+    this.manual = info.manual_version;
+    this.saveKey = "promptpres-cue-review:" + this.manual + ":" + job.id + ":" + hashText(JSON.stringify(drafts));
+    this.rows = drafts.map(draft => ({ draft, result: null, note: "" }));
+    this.seen = [];
+    this.adding = null;
+    this.temp = null;
+    const saved = readJSON(this.saveKey);
+    if (saved && Array.isArray(saved.rows) && (!saved.reviewer || saved.reviewer === info.rater)) {
+      const results = new Map(saved.rows.filter(row => row.id !== null).map(row => [row.id, row]));
+      for (const row of this.rows) {
+        const kept = results.get(row.draft.annotation_id);
+        row.result = kept?.result ?? null;
+        row.note = kept?.note ?? "";
+      }
+      for (const row of saved.rows) if (row.id === null && row.result) this.rows.push({ draft: null, result: row.result, note: row.note ?? "" });
+      this.seen = validRanges(saved.seen);
+    }
+    $("screen").hidden = false;
+    $("zoomView").hidden = true;
+    this.view = { size: zoomOf("review", 10), t0: 0 };
+    await loadMedia(file);
+    // The receiver allows a span to end at the clip length on record; the video itself may be a few ms shorter.
+    this.limit = job.duration || duration();
+    if (this.kind === "auto" && Math.abs(Math.max(...drafts.map(row => row.end_s)) - duration()) > 0.5) {
+      throw new Error("ความยาววิดีโอไม่ตรงกับป้ายร่าง ให้ติดต่อผู้ดูแลข้อมูล");
+    }
+    this.layers = [HAND, LOOK, ...(drafts.some(row => row.layer === VOICE) ? [VOICE] : [])];
+    this.sel = this.firstOpen();
+    const first = this.rows[this.sel];
+    if (first) {
+      const v = this.cur(first);
+      winShow(this.view, v.start, v.end);
+      seek(v.start);
+    }
+    this.render();
+  },
+  firstOpen() {
+    const open = this.rows.map((row, i) => i).filter(i => !this.rows[i].result);
+    return open.find(i => this.rows[i].draft?.check) ?? open[0] ?? 0;
+  },
+  save() {
+    this.seen = absorbPlayed(this.seen);
+    writeJSON(this.saveKey, { reviewer: info.rater, exported: done.has(this.job.result), seen: this.seen,
+      rows: this.rows.map(({ draft, result, note }) => ({ id: draft?.annotation_id ?? null, result, note })) });
+  },
+  played() { this.save(); this.render(); },
+  watched(a, b) { this.seen = absorbPlayed(this.seen); return share(this.seen, a, b); },
+  cur(row) {
+    const r = row.result, d = row.draft;
+    if (r && r.review_action !== "rejected") {
+      return { layer: r.layer, start: r.start_s, end: r.end_s, label: r.final_label, holding: holdsNotes(r.final_flags), ambiguous: r.ambiguous === true };
+    }
+    // Not decided yet (or cut): the draft, plus "unsure" if the rater pressed it before deciding.
+    return { layer: d.layer, start: d.start_s, end: d.end_s, label: d.draft_label, holding: holdsNotes(d.flags), ambiguous: row.pendingAmb === true };
+  },
+  classify(row, v) {
+    const d = row.draft;
+    if (!d) return "added";
+    return d.scope === "span" && v.start === d.start_s && v.end === d.end_s && v.label === d.draft_label && v.holding === holdsNotes(d.flags)
+      ? "accepted" : "modified";
+  },
+  overlaps(row, layer, start, end) {
+    return this.rows.some(other => other !== row && other.result?.layer === layer && other.result.final_label !== null
+      && start < other.result.end_s && other.result.start_s < end);
+  },
+  reason(row, v, action) {
+    const d = row.draft, parts = [];
+    if (action === "rejected") parts.push("ไม่มีพฤติกรรมนี้ในช่วงนี้");
+    else if (action === "added") parts.push("เพิ่มช่วงที่ร่างไม่มี: " + thOf(v.layer, v.label));
+    else {
+      if (v.label !== d.draft_label) parts.push("ภาพเป็น " + thOf(d.layer, v.label) + " ไม่ใช่ " + thOf(d.layer, d.draft_label));
+      if (v.start !== d.start_s || v.end !== d.end_s) parts.push("เลื่อนขอบเวลาให้ตรงภาพ");
+      if (v.holding !== holdsNotes(d.flags)) parts.push(v.holding ? "ภาพมีการถือโน้ต" : "ภาพไม่มีการถือโน้ต");
+    }
+    if (row.note.trim()) parts.push(row.note.trim());
+    return parts.join(" · ");
+  },
+  // Every decision goes through here: the same checks as the earlier review page, then one record per span.
+  decide(row, v, action) {
+    const d = row.draft, layer = d?.layer ?? v.layer, rejected = action === "rejected", kept = action === "accepted";
+    if (!rejected && (!(v.start >= 0) || !(v.end > v.start) || v.end > this.limit + 1e-9 || !labelOf(layer, v.label))) {
+      flash("ป้ายหรือเวลาไม่ถูกต้อง: เวลาเริ่มต้องมาก่อนเวลาจบและอยู่ในคลิป");
+      return false;
+    }
+    if (this.kind === "auto") {
+      const ranges = d ? [[d.start_s, d.end_s]] : [];
+      if (!kept && !rejected) ranges.push([v.start, v.end]);
+      const least = Math.min(...ranges.map(([a, b]) => this.watched(a, b)));
+      if (least < WATCHED) {
+        flash("เล่นวิดีโอช่วงนี้ให้ครบก่อนตัดสิน (เล่นแล้ว " + Math.floor(least * 100) + "% ต้องอย่างน้อย 90%) กด \"เล่นช่วงนี้\"");
+        return false;
+      }
+    }
+    if (!rejected && layer !== VOICE && this.overlaps(row, layer, v.start, v.end)) {
+      flash("ช่วงนี้ทับช่วงอื่นที่ตรวจแล้วในแถว" + LAYER_NAME[layer] + " ให้ลากขอบช่วงข้างเคียงให้สั้นลงก่อน");
+      return false;
+    }
+    // A note typed on a span kept as drafted goes into its reason too (the receiver allows a reason on any span).
+    row.result = { layer, review_action: action, reason: kept ? row.note.trim() : this.reason(row, { ...v, layer }, action),
+      start_s: rejected ? null : v.start, end_s: rejected ? null : v.end, final_label: rejected ? null : v.label,
+      final_flags: layer === HAND && !rejected && v.holding ? ["holding_notes"] : [] };
+    if (this.kind === "auto") row.result.ambiguous = !rejected && v.ambiguous === true;
+    row.pendingAmb = false;
+    flash("");
+    this.after();
+    return true;
+  },
+  after(redraw = true) {
+    this.save();
+    const all = this.rows.every(row => row.result);
+    touch(this.job, done.has(this.job.result) && !all ? "editing" : "started");
+    if (redraw) this.render();
+    if (all) {
+      const job = this.job, text = this.records();
+      queueSave(async () => {
+        if (!(await saveResult(job, text))) return;
+        touch(job, "done");
+        if (current === job) { this.save(); this.render(); }
+      }, 250);
+    }
+  },
+  records() {
+    const spec = KINDS[this.kind], reviewer = info.rater, at = new Date().toISOString(), clip = this.job.id;
+    return this.rows.map(({ draft, result }, i) => JSON.stringify({
+      format: spec.review, tier: spec.reviewed, clip_id: clip, manual_version: this.manual,
+      annotation_id: clip + "_" + reviewer + "_" + spec.suffix + (i + 1), reviewer_id: reviewer, reviewed_at: at,
+      source_annotation_id: draft?.annotation_id ?? null, original_draft: draft,
+      label_source: draft ? spec.source : "manual", verified: true, ...result,
+    })).join("\n") + "\n";
+  },
+  row() { return this.rows[this.sel]; },
+  // Enter and the green button: "this span is done, go on". A span not decided yet (or cut) takes the draft as it is;
+  // a span already changed or added keeps the change. Then the next open span is selected.
+  confirm() {
+    const row = this.row();
+    if (this.adding || !row) return;
+    const r = row.result, d = row.draft;
+    if (!r || r.review_action === "rejected") {
+      if (!d) return;
+      if (d.scope !== "span") return flash("ร่างช่วงนี้ไม่มีเวลาแน่นอน ให้ลากขอบให้ตรงภาพ หรือกดป้ายที่ถูกก่อน");
+      const v = { start: d.start_s, end: d.end_s, label: d.draft_label, holding: holdsNotes(d.flags), ambiguous: row.pendingAmb === true };
+      if (!this.decide(row, v, "accepted")) return;
+    }
+    this.next();
+  },
+  // Back to the draft: the span is undecided again and shows the draft.
+  revert() {
+    const row = this.row();
+    if (this.adding || !row?.draft || !row.result) return;
+    row.result = null;
+    row.pendingAmb = false;
+    this.after();
+    flash("กลับเป็นตามร่างแล้ว ช่วงนี้ยังไม่ตรวจ", "ok");
+  },
+  setLabel(code) {
+    if (this.adding) {
+      const row = { draft: null, result: null, note: "" };
+      const v = { ...this.adding, label: code, holding: false, ambiguous: false };
+      if (this.decideAdd(row, v)) this.adding = null;
+      return;
+    }
+    const row = this.row();
+    if (!row) return;
+    const v = { ...this.cur(row), label: code };
+    this.decide(row, v, this.classify(row, v));
+  },
+  decideAdd(row, v) {
+    this.rows.push(row);
+    if (this.decide(row, v, "added")) { this.sel = this.rows.length - 1; this.render(); return true; }
+    this.rows.pop();
+    return false;
+  },
+  setTimes(row, start, end) {
+    const v = { ...this.cur(row), start: round3(start), end: round3(end) };
+    if (!this.decide(row, v, this.classify(row, v))) this.render();
+  },
+  edge(which) {
+    const t = round3(media.currentTime);
+    if (this.adding) {
+      if (which === "start" && t < this.adding.end) this.adding.start = t;
+      if (which === "end" && t > this.adding.start) this.adding.end = Math.min(t, this.limit);
+      return this.render();
+    }
+    const row = this.row();
+    if (!row) return;
+    const v = this.cur(row);
+    if (which === "start") this.setTimes(row, t, v.end);
+    else this.setTimes(row, v.start, t);
+  },
+  toggleHolding() {
+    const row = this.row();
+    if (!row || this.cur(row).layer !== HAND) return;
+    const v = this.cur(row);
+    v.holding = !v.holding;
+    this.decide(row, v, this.classify(row, v));
+  },
+  // "Unsure" before a decision is held on the span and goes with the next decision, so Enter can still move on.
+  toggleAmbiguous() {
+    const row = this.row();
+    if (this.kind !== "auto" || !row || this.adding) return;
+    if (!row.result || row.result.review_action === "rejected") {
+      row.pendingAmb = !row.pendingAmb;
+      return this.render();
+    }
+    const v = this.cur(row);
+    v.ambiguous = !v.ambiguous;
+    this.decide(row, v, row.result.review_action);
+  },
+  reject() {
+    const row = this.row();
+    if (this.adding || !row) return;
+    if (!row.draft) {
+      this.rows.splice(this.sel, 1);
+      this.sel = this.firstOpen();
+      this.after();
+      return;
+    }
+    if (this.decide(row, {}, "rejected")) this.next();
+  },
+  pendingCalm() {
+    return this.rows.filter(row => row.draft && !row.result && !row.draft.check && row.draft.scope === "span" && row.draft.layer !== VOICE
+      && this.watched(row.draft.start_s, row.draft.end_s) >= WATCHED);
+  },
+  acceptAll() {
+    let accepted = 0, skipped = 0;
+    for (const row of this.pendingCalm()) {
+      const { layer, start_s: start, end_s: end } = row.draft;
+      if (this.overlaps(row, layer, start, end)) { skipped++; continue; }
+      row.result = { layer, review_action: "accepted", reason: row.note.trim(), start_s: start, end_s: end, final_label: row.draft.draft_label,
+        final_flags: layer === HAND && holdsNotes(row.draft.flags) ? ["holding_notes"] : [] };
+      if (this.kind === "auto") row.result.ambiguous = row.pendingAmb === true;
+      row.pendingAmb = false;
+      accepted++;
+    }
+    this.sel = this.firstOpen();
+    this.after();
+    flash("ยืนยันแล้ว " + accepted + " ช่วง" + (skipped ? " · ข้าม " + skipped + " ช่วงที่ทับช่วงที่แก้แล้ว ให้ตรวจทีละช่วง" : ""), skipped ? "bad" : "ok");
+  },
+  next() {
+    const open = this.rows.map((row, i) => i).filter(i => !this.rows[i].result);
+    const flagged = open.filter(i => this.rows[i].draft?.check);
+    const pool = flagged.length ? flagged : open;
+    const i = pool.find(k => k > this.sel) ?? pool[0];
+    if (i === undefined) return flash("ตรวจครบทุกช่วงแล้ว", "ok");
+    this.select(i, true);
+  },
+  select(i, jump) {
+    this.adding = null;
+    this.sel = i;
+    if (this.rows[i]) {
+      const v = this.cur(this.rows[i]);
+      winShow(this.view, v.start, v.end);
+      if (jump) seek(v.start);
+    }
+    this.render();
+  },
+  startAdd() {
+    const t = round3(media.currentTime), layer = this.row() ? this.cur(this.row()).layer : HAND;
+    this.adding = { layer, start: Math.min(t, Math.max(0, this.limit - 1)), end: Math.min(this.limit, Math.max(t, 0) + 1) };
+    winShow(this.view, this.adding.start, this.adding.end);
+    this.render();
+  },
+  // Zoom buttons: show the selected span in the new window if the red line can stay in view, else the red line.
+  zoom(size) {
+    this.view.size = size;
+    writeJSON(ZOOM_KEY("review"), size);
+    const t = media.currentTime, v = this.adding ?? (this.row() ? this.cur(this.row()) : null);
+    winShow(this.view, v ? v.start : t, v ? v.end : t);
+    const [a, b] = winRange(this.view);
+    if (t < a || (t >= b && b < duration() - 1e-6)) winShow(this.view, t);
+    this.render();
+  },
+  hit(id) {
+    if (id === "add") return;
+    this.select(Number(id.split(":")[1]), true);
+  },
+  drag(key, t, final) {
+    const [id, edge] = key.split("|");
+    if (id === "add") {
+      if (edge === "start") this.adding.start = round3(clamp(t, 0, this.adding.end - 0.1));
+      else this.adding.end = round3(clamp(t, this.adding.start + 0.1, this.limit));
+      return this.render();
+    }
+    const i = Number(id.split(":")[1]), row = this.rows[i], v = this.temp?.i === i ? this.temp : { i, ...this.cur(row) };
+    if (edge === "start") v.start = round3(clamp(t, 0, v.end - 0.1));
+    else v.end = round3(clamp(t, v.start + 0.1, this.limit));
+    this.sel = i;
+    if (!final) { this.temp = v; return this.render(); }
+    this.temp = null;
+    this.setTimes(row, v.start, v.end);
+  },
+  key(event) {
+    const n = digit(event), row = this.row(), layer = this.adding?.layer ?? (row ? this.cur(row).layer : HAND);
+    if (n >= 1 && n <= LABELS[layer].length) { this.setLabel(LABELS[layer][n - 1].code); return true; }
+    const act = { Enter: () => this.confirm(), NumpadEnter: () => this.confirm(), Delete: () => this.reject(), Backspace: () => this.reject(), KeyN: () => this.next(),
+      KeyP: () => row && playSpan(this.cur(row).start, this.cur(row).end), KeyH: () => this.toggleHolding(), KeyA: () => this.toggleAmbiguous(),
+      BracketLeft: () => this.edge("start"), BracketRight: () => this.edge("end"), Escape: () => { this.adding = null; this.render(); } }[event.code];
+    if (act) { act(); return true; }
+    return false;
+  },
+  tick() {
+    if (!this.rows || current !== this.job) return;
+    if (winFollow(this.view)) this.renderLanes();
+    if (!media.paused && Date.now() - (this.lastPaint ?? 0) > 700) {
+      this.lastPaint = Date.now();
+      this.seen = absorbPlayed(this.seen);
+      this.renderLanes();
+      this.renderWatch();
+      if (Date.now() - (this.lastSave ?? 0) > 2000) { this.lastSave = Date.now(); this.save(); }
+    }
+  },
+  renderLanes() {
+    const [t0, t1] = winRange(this.view);
+    const lanes = this.layers.map(layer => {
+      const body = this.rows.map((row, i) => {
+        const v = this.temp?.i === i ? { ...this.cur(row), ...this.temp } : this.cur(row);
+        if (v.layer !== layer) return "";
+        const r = row.result, selected = i === this.sel && !this.adding;
+        const cls = [r ? (r.review_action === "rejected" ? "rej" : "done") : "", selected ? "sel" : "", v.ambiguous ? "amb" : ""].join(" ");
+        const text = (row.draft?.check && !r ? ico("flag") : "") + (r && r.review_action !== "rejected" ? ico("check") : "") + esc(thOf(layer, v.label));
+        return seg({ id: "r:" + i, start: v.start, end: v.end, color: paint(layer, v.label), text, cls, t0, t1,
+          title: thOf(layer, v.label) + " " + fmtSpan(v.start, v.end) + (r ? " · " + ACTION_TEXT[r.review_action] : " · ยังไม่ตรวจ"),
+          handles: selected && (!r || r.review_action !== "rejected") });
+      }).join("") + (this.adding?.layer === layer ? seg({ id: "add", start: this.adding.start, end: this.adding.end, color: "#fff",
+        text: "ช่วงใหม่", cls: "pending sel", handles: true, t0, t1 }) : "");
+      return lane({ key: layer, name: LAYER_NAME[layer], body, t0, t1,
+        cls: this.adding?.layer === layer || (this.row() && this.cur(this.row()).layer === layer) ? "active" : "" });
+    }).join("");
+    const seen = this.seen.map(([a, b]) => seg({ start: a, end: Math.min(b, duration()), color: "", cls: "seen", t0, t1 })).join("");
+    const kept = this.rows.filter(row => row.result?.review_action !== "rejected").map(row => this.cur(row));
+    const strip = [HAND, LOOK].map(layer => kept.filter(v => v.layer === layer).map(v => ({ start: v.start, end: v.end, color: paint(layer, v.label) })));
+    zoomBar(this.view);
+    $("lanes").innerHTML = ruler(t0, t1) + lanes + lane({ key: "seen", name: "ดูแล้ว", body: seen, track: "thin", t0, t1 })
+      + overview(this.view, strip);
+    tick();
+  },
+  renderWatch() {
+    const box = $("watchMeter"), row = this.row();
+    if (!box || !row?.draft) return;
+    const part = this.watched(row.draft.start_s, row.draft.end_s);
+    box.innerHTML = "<span>ดูช่วงนี้แล้ว " + Math.floor(part * 100) + "%" + (this.kind === "auto" && part < WATCHED ? " · ต้องดูอย่างน้อย 90% ก่อนตัดสิน" : "")
+      + '</span><div class="bar"><i style="width:' + Math.min(100, part * 100) + '%"></i></div>';
+  },
+  render() {
+    if (!this.rows || current !== this.job) return;
+    this.renderLanes();
+    const row = this.adding ? null : this.row(), d = row?.draft, r = row?.result, v = row ? this.cur(row) : null;
+    const [w0, w1] = winRange(this.view);
+    $("laneHelp").textContent = "คลิกช่วงบนแถบเพื่อเลือกและไปที่ต้นช่วง · ลากขอบสีดำของช่วงที่เลือกเพื่อแก้เวลา · แถบเขียว = ส่วนที่ดูแล้ว"
+      + (v && (v.start < w0 || v.end > w1) ? " · ช่วงที่เลือกยาวกว่าแถบเวลา กด 30 วิ หรือ ทั้งคลิป เพื่อเห็นทั้งช่วง" : "");
+    const decided = this.rows.filter(item => item.result).length, flags = this.rows.filter(item => item.draft?.check && !item.result).length;
+    const calm = this.pendingCalm().length, isDone = done.has(this.job.result) && decided === this.rows.length;
+    const intro = this.kind === "auto"
+      ? "<p class=\"small\">ป้ายร่างชุดนี้เครื่องเสนอ เป็นแค่ข้อเสนอ คุณเป็นคนตัดสิน · ช่วงที่มีธง " + ico("flag") + " ต้องดูและตัดสินทีละช่วง · ทุกการตัดสินต้องเล่นวิดีโอช่วงนั้นแล้วอย่างน้อย 90%</p>"
+      : "<p class=\"small\">ป้ายร่างชุดนี้มาจากคำสั่งที่ผู้พูดได้รับ บอกแค่ว่าถูกสั่งให้ทำอะไร ไม่ได้บอกว่าทำจริง ตัดสินจากภาพเท่านั้น: ไม่ได้ทำตามคำสั่ง → กดป้ายที่ถูก · ทำช้าหรือหยุดก่อน → ลากขอบเวลา</p>";
+    let panel = "";
+    if (this.adding) {
+      panel = '<div class="card"><b>เพิ่มช่วงใหม่ในแถว' + LAYER_NAME[this.adding.layer] + "</b><p>" + fmtSpan(this.adding.start, this.adding.end)
+        + ' · ลากขอบบนแถบ หรือใช้ปุ่มจุดเริ่ม/จุดจบด้านล่าง แล้วกดป้ายของช่วงนี้</p><div class="row"><span class="small muted">แถว:</span>'
+        + this.layers.map(layer => '<button type="button" data-addlayer="' + layer + '"' + (layer === this.adding.layer ? ' aria-pressed="true"' : "") + ">" + LAYER_NAME[layer] + "</button>").join("")
+        + "</div>" + labelButtons(this.adding.layer, null) + '<div class="grid2"><button type="button" data-act="start">จุดเริ่ม = ตอนนี้ <kbd>[</kbd></button>'
+        + '<button type="button" data-act="end">จุดจบ = ตอนนี้ <kbd>]</kbd></button></div><button type="button" data-act="canceladd">ยกเลิก <kbd>Esc</kbd></button></div>';
+    } else if (row) {
+      const edited = Boolean(r) && r.review_action !== "rejected" && r.review_action !== "accepted";
+      const status = r ? ACTION_TEXT[r.review_action] + (r.review_action === "rejected" ? "" : ": " + thOf(v.layer, v.label) + " " + fmtSpan(v.start, v.end)) : "ยังไม่ตรวจ";
+      panel = '<div class="card"><div class="row between"><b>ช่วงที่ ' + (this.sel + 1) + " / " + this.rows.length + " · แถว" + LAYER_NAME[v.layer]
+        + '</b><span class="chip ' + (r ? "done" : "started") + '">' + esc(r ? ACTION_TEXT[r.review_action] : "ยังไม่ตรวจ") + "</span></div>"
+        + (d ? "<p>ร่างบอกว่า: <b>" + esc(thOf(d.layer, d.draft_label)) + "</b> " + fmtSpan(d.start_s, d.end_s) + (holdsNotes(d.flags) ? " · ถือโน้ต" : "")
+          + (d.check ? " · " + ico("flag") + " " + esc(CHECK_NAMES[d.check_reason] ?? "ต้องตรวจ") : "") + "</p>" : "<p>ช่วงที่คุณเพิ่มเอง</p>")
+        + '<p class="small">ผลตอนนี้: ' + esc(status) + "</p>" + (d ? '<div class="meter" id="watchMeter"></div>' : "")
+        + '<button type="button" data-act="play">' + ico("play") + "เล่นช่วงนี้ <kbd>P</kbd></button>"
+        + '<button type="button" class="ok big wide" data-act="accept"' + (edited || d?.scope === "span" ? "" : " disabled") + ">" + ico("check")
+        + (edited ? "ใช้ค่าที่แก้ → ถัดไป" : "ถูกต้อง → ถัดไป") + " <kbd>Enter</kbd></button>"
+        + '<p class="small muted">ถ้าร่างผิด: กดป้ายที่ถูก หรือลากขอบเวลาบนแถบ แล้วกดปุ่มเขียว · ไม่มีพฤติกรรมนี้เลย กด ตัดออก</p>'
+        + labelButtons(v.layer, r && r.review_action !== "rejected" ? v.label : null)
+        + '<div class="grid2"><button type="button" data-act="reject">' + ico("x") + (d ? "ตัดออก" : "ลบช่วงนี้") + " <kbd>Del</kbd></button>"
+        + '<button type="button" data-act="revert"' + (d && r ? "" : " disabled") + ">" + ico("undo") + "กลับเป็นตามร่าง</button>"
+        + '<button type="button" data-act="start">จุดเริ่ม = ตอนนี้ <kbd>[</kbd></button><button type="button" data-act="end">จุดจบ = ตอนนี้ <kbd>]</kbd></button></div>'
+        + '<div class="row">' + (v.layer === HAND ? '<button type="button" data-act="holding" aria-pressed="' + v.holding + '">ถือโน้ต <kbd>H</kbd></button>' : "")
+        + (this.kind === "auto" ? '<button type="button" data-act="ambiguous" aria-pressed="' + v.ambiguous + '">ไม่แน่ใจ (กำกวม) <kbd>A</kbd></button>' : "") + "</div>"
+        + '<input type="text" data-note maxlength="200" placeholder="หมายเหตุเพิ่ม (ไม่บังคับ) ระบบเขียนเหตุผลการแก้ให้แล้ว" value="' + esc(row.note) + '"></div>';
+    }
+    $("side").innerHTML = (isDone ? doneBox(this.job) : "") + panel
+      + '<div class="card"><div class="row between"><b>ตรวจแล้ว ' + decided + " / " + this.rows.length + " ช่วง</b>"
+      + (this.kind === "auto" ? '<span class="small">' + ico("flag") + " ที่ยังไม่ตรวจ " + flags + "</span>" : "") + "</div>"
+      + '<div class="bar"><i style="width:' + (100 * decided / this.rows.length) + '%"></i></div>'
+      + '<button type="button" class="primary wide" data-act="next"' + (decided === this.rows.length ? " disabled" : "") + ">ไปช่วงถัดไปที่ยังไม่ตรวจ <kbd>N</kbd></button>"
+      + '<button type="button" class="wide" data-act="all"' + (calm ? "" : " disabled") + ">" + ico("check") + "ยืนยันทีเดียว " + calm + " ช่วงที่ดูครบแล้ว"
+      + (this.kind === "auto" ? "และไม่มีธง" : "") + "</button>"
+      + '<p class="small muted">ใช้เมื่อดูแล้วว่าช่วงเหล่านั้นถูกทั้งหมด ช่วงที่ผิดให้แก้ก่อนกด</p>'
+      + '<button type="button" class="wide" data-act="add">' + ico("plus") + "เพิ่มช่วงที่ร่างไม่มี</button>"
+      + (decided === this.rows.length ? "" : '<p class="small muted">ตรวจครบทุกช่วงแล้วระบบบันทึกลง ' + RETURN + " เอง</p>") + "</div>"
+      + visualGuide(v?.layer ?? this.adding?.layer ?? HAND, intro);
+    this.renderWatch();
+  },
+};
+$("side").addEventListener("click", event => {
+  if (mod !== Review) return;
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.dataset.label) return Review.setLabel(button.dataset.label);
+  if (button.dataset.addlayer) { Review.adding.layer = button.dataset.addlayer; return Review.render(); }
+  const row = Review.row();
+  const acts = { play: () => row && playSpan(Review.cur(row).start, Review.cur(row).end), accept: () => Review.confirm(), reject: () => Review.reject(),
+    revert: () => Review.revert(),
+    start: () => Review.edge("start"), end: () => Review.edge("end"), holding: () => Review.toggleHolding(), ambiguous: () => Review.toggleAmbiguous(),
+    next: () => Review.next(), all: () => Review.acceptAll(), add: () => Review.startAdd(), canceladd: () => { Review.adding = null; Review.render(); } };
+  acts[button.dataset.act]?.();
+});
+// The note is kept as it is typed, so a decision made with the box still focused carries it.
+$("side").addEventListener("input", event => {
+  if (mod === Review && event.target.matches("[data-note]") && Review.row()) Review.row().note = event.target.value;
+});
+$("side").addEventListener("change", event => {
+  if (mod !== Review || !event.target.matches("[data-note]")) return;
+  const row = Review.row();
+  if (!row) return;
+  row.note = event.target.value;
+  if (row.result) {
+    row.result.reason = row.result.review_action === "accepted" ? row.note.trim() : Review.reason(row, { ...Review.cur(row) }, row.result.review_action);
+  }
+  // The note commits when the box loses focus, often on the press of a button: redrawing now would swallow that click.
+  Review.after(false);
+});
+
+// ---------------------------------------------------------------- job 3: label hands then gaze over the whole clip
+const SAME_POINT_S = 0.15;
+const Visual = {
+  storeKey(job) { return "labeller:" + info.manual_version + ":" + info.rater + ":" + job.id; },
+  async open(job, file) {
+    this.job = job;
+    const saved = readJSON(this.storeKey(job));
+    this.st = { duration: saved?.duration ?? 0, layers: saved?.layers ?? { [HAND]: [], [LOOK]: [] }, holding: saved?.holding ?? [],
+      openHolding: saved?.openHolding ?? null, reviewed: saved?.reviewed ?? { [HAND]: false, [LOOK]: false },
+      positions: saved?.positions ?? { [HAND]: 0, [LOOK]: 0 }, layer: saved?.layer === LOOK ? LOOK : HAND,
+      lag: saved?.lag ?? 0.3, work: saved?.work ?? 0, created_at: saved?.created_at ?? null };
+    this.last = null;
+    this.holdSel = -1;
+    this.active = Date.now();
+    this.view = { size: zoomOf("visual", 30), t0: 0 };
+    $("screen").hidden = false;
+    $("zoomView").hidden = true;
+    await loadMedia(file);
+    const length = Math.round(duration() * 1000) / 1000;
+    if (this.st.duration && Math.abs(this.st.duration - length) > 0.001) this.st.reviewed = { [HAND]: false, [LOOK]: false };
+    this.st.duration = length;
+    this.st.created_at ??= new Date().toISOString();
+    seek(this.st.positions[this.st.layer] ?? 0);
+    this.save();
+    this.render();
+  },
+  leave() { this.storePos(); this.save(); },
+  save() { writeJSON(this.storeKey(this.job), this.st); },
+  storePos() { if (this.st && duration()) this.st.positions[this.st.layer] = media.currentTime; },
+  pts(layer = this.st.layer) { return this.st.layers[layer]; },
+  spanAt(t, layer = this.st.layer) { return this.pts(layer).findLastIndex(p => p.t <= t + 1e-6); },
+  // The reaction lag is in the rater's time; at 0.5x speed it covers only half as much of the clip.
+  eventTime() { return Math.max(0, round1(media.currentTime - (media.paused ? 0 : this.st.lag * media.playbackRate))); },
+  problems(layer) {
+    const found = [], points = this.st.layers[layer];
+    if (!points.length) found.push("ยังไม่มีป้าย: กดป้ายของสิ่งที่เห็นตอนต้นคลิป");
+    else if (points[0].t > 0.1) found.push("ป้ายแรกต้องเริ่มที่ 0:00.0: ไปที่ 0:00.0 แล้วกดป้ายของสิ่งที่เห็นตอนต้นคลิป");
+    if (points.some((p, i) => !Number.isFinite(p.t) || p.t < 0 || p.t >= this.st.duration || (i && p.t <= points[i - 1].t)
+        || !labelOf(layer, p.label))) found.push("มีจุดเปลี่ยนที่เวลาซ้ำหรืออยู่นอกคลิป ให้ลากหรือลบจุดนั้น");
+    if (layer === HAND) {
+      if (this.st.openHolding !== null) found.push("กด H อีกครั้งเพื่อปิดช่วงถือโน้ต");
+      if (this.st.holding.some(([a, b]) => !Number.isFinite(a) || !Number.isFinite(b) || a < 0 || b <= a || b > this.st.duration)) found.push("แก้ช่วงถือโน้ตที่ผิด");
+    }
+    return found;
+  },
+  ready() { return this.st.duration > 0 && [HAND, LOOK].every(layer => this.st.reviewed[layer] && !this.problems(layer).length); },
+  change(layer, edit) {
+    this.last = structuredClone({ layers: this.st.layers, holding: this.st.holding, openHolding: this.st.openHolding, reviewed: this.st.reviewed });
+    edit();
+    this.st.reviewed[layer] = false;
+    if (done.has(this.job.result)) touch(this.job, "editing");
+    else touch(this.job);
+    this.commit();
+  },
+  commit() { this.active = Date.now(); this.storePos(); this.save(); this.render(); },
+  // The first label of a round always starts at 0:00.0 (the keylog format needs it), however late it is pressed.
+  setLabel(i) {
+    const points = this.pts(), layer = this.st.layer;
+    const t = !points.length ? 0 : this.eventTime(), code = LABELS[layer][i].code;
+    const near = points.find(p => Math.abs(p.t - t) <= SAME_POINT_S);
+    if (t >= this.st.duration || near?.label === code) return;
+    this.change(layer, () => {
+      if (near) near.label = code;
+      else points.push({ t, label: code, ambiguous: false });
+      points.sort((a, b) => a.t - b.t);
+    });
+  },
+  toggleAmbiguous() {
+    const i = this.spanAt(media.currentTime);
+    if (i >= 0) this.change(this.st.layer, () => { this.pts()[i].ambiguous = !this.pts()[i].ambiguous; });
+  },
+  deletePoint() {
+    if (this.holdSel >= 0) {
+      const k = this.holdSel;
+      this.holdSel = -1;
+      return this.change(HAND, () => this.st.holding.splice(k, 1));
+    }
+    const i = this.spanAt(media.currentTime);
+    if (i >= 0) this.change(this.st.layer, () => this.pts().splice(i, 1));
+  },
+  toggleHolding() {
+    if (this.st.layer !== HAND) return;
+    const t = Math.min(this.st.duration, this.eventTime());
+    this.change(HAND, () => {
+      if (this.st.openHolding === null) this.st.openHolding = t;
+      else {
+        const a = Math.min(this.st.openHolding, t), b = Math.max(this.st.openHolding, t);
+        if (b > a) this.st.holding.push([a, b]);
+        this.st.openHolding = null;
+      }
+    });
+  },
+  undo() {
+    if (!this.last) return;
+    Object.assign(this.st, this.last);
+    this.last = null;
+    this.commit();
+  },
+  setLayer(layer) {
+    if (layer === this.st.layer) return;
+    media.pause();
+    this.storePos();
+    this.st.layer = layer;
+    seek(this.st.positions[layer] ?? 0);
+    this.holdSel = -1;
+    this.save();
+    this.render();
+  },
+  async advance() {
+    const layer = this.st.layer;
+    if (this.problems(layer).length || (layer === LOOK && !this.st.reviewed[HAND])) return;
+    media.pause();
+    this.storePos();
+    this.st.reviewed[layer] = true;
+    this.last = null;
+    this.save();
+    if (!this.st.reviewed[LOOK]) {
+      this.st.positions[LOOK] = 0;
+      this.setLayer(LOOK);
+      return;
+    }
+    if (this.ready() && await saveResult(this.job, this.keylog())) touch(this.job, "done");
+    this.render();
+  },
+  keylog() {
+    const st = this.st;
+    return JSON.stringify({ format: "promptpres-keylog-v1", annotator_id: info.rater, ["bl" + "ind_id"]: this.job.id,
+      media_duration_s: st.duration, manual_version: info.manual_version, created_at: st.created_at, saved_at: new Date().toISOString(),
+      work_seconds: st.work, layers: st.layers, holding_notes: st.holding }, null, 1);
+  },
+  hit(id, t) {
+    if (id.startsWith("hold:")) { this.holdSel = Number(id.split(":")[1]); seek(t); return this.render(); }
+    this.holdSel = -1;
+    const layer = id.split(":")[1];
+    if (layer !== this.st.layer && (layer === HAND || layer === LOOK)) this.setLayer(layer);
+    seek(t);
+    this.render();
+  },
+  trackClick(lane) {
+    this.holdSel = -1;
+    if ((lane === HAND || lane === LOOK) && lane !== this.st.layer) this.setLayer(lane);
+    else this.render();
+  },
+  drag(key, t, final) {
+    const [id, edge] = key.split("|"), parts = id.split(":");
+    if (parts[0] === "pt") {
+      const layer = parts[1], i = Number(parts[2]), points = this.st.layers[layer];
+      if (!this.dragging) { this.dragging = true; this.last = structuredClone({ layers: this.st.layers, holding: this.st.holding, openHolding: this.st.openHolding, reviewed: this.st.reviewed }); }
+      points[i].t = round1(clamp(t, points[i - 1].t + 0.1, (points[i + 1]?.t ?? this.st.duration) - 0.1));
+    } else if (parts[0] === "hold") {
+      const k = Number(parts[1]), span = this.st.holding[k];
+      if (!this.dragging) { this.dragging = true; this.last = structuredClone({ layers: this.st.layers, holding: this.st.holding, openHolding: this.st.openHolding, reviewed: this.st.reviewed }); }
+      if (edge === "start") span[0] = round1(clamp(t, 0, span[1] - 0.1));
+      else span[1] = round1(clamp(t, span[0] + 0.1, this.st.duration));
+      this.holdSel = k;
+    }
+    if (!final) return this.renderLanes();
+    this.dragging = false;
+    const layer = parts[0] === "pt" ? parts[1] : HAND, kept = this.last;
+    this.change(layer, () => {});
+    this.last = kept;
+  },
+  key(event) {
+    const n = digit(event);
+    if (n >= 1 && n <= 4) { this.setLabel(n - 1); return true; }
+    const act = { KeyA: () => this.toggleAmbiguous(), KeyH: () => this.toggleHolding(), Backspace: () => this.deletePoint(),
+      Delete: () => this.deletePoint() }[event.code];
+    if (act) { this.active = Date.now(); act(); return true; }
+    return false;
+  },
+  tick() {
+    if (!this.st || current !== this.job) return;
+    if (winFollow(this.view)) this.renderLanes();
+    // "Now" follows the playback, and also a jump made while paused (arrow keys, a click on the timeline).
+    if (media.paused ? this.nowAt !== media.currentTime : Date.now() - (this.lastPaint ?? 0) > 250) { this.lastPaint = Date.now(); this.renderNow(); }
+  },
+  zoom(size) {
+    this.view.size = size;
+    writeJSON(ZOOM_KEY("visual"), size);
+    winShow(this.view, media.currentTime);
+    this.renderLanes();
+  },
+  renderLanes() {
+    const dur = this.st.duration || duration(), st = this.st, [t0, t1] = winRange(this.view);
+    const at = t => (100 * (t - t0) / Math.max(1e-9, t1 - t0)) + "%";
+    const rows = [HAND, LOOK].map(layer => {
+      const points = st.layers[layer];
+      const body = points.map((p, i) => seg({ id: "seg:" + layer + ":" + i, start: p.t, end: points[i + 1]?.t ?? dur, color: paint(layer, p.label), t0, t1,
+        text: esc(thOf(layer, p.label)), cls: p.ambiguous ? "amb" : "", title: thOf(layer, p.label) + " " + fmtSpan(p.t, points[i + 1]?.t ?? dur) })).join("")
+        + points.slice(1).map((p, k) => p.t < t0 || p.t > t1 ? "" : '<div class="bound" data-drag="pt:' + layer + ":" + (k + 1) + '|point" style="left:' + at(p.t)
+          + '" title="ลากเพื่อเลื่อนจุดเปลี่ยน ' + fmt(p.t) + '"></div>').join("");
+      return lane({ key: layer, name: (layer === HAND ? "1 " : "2 ") + LAYER_NAME[layer], body, cls: layer === st.layer ? "active" : "dim", t0, t1 });
+    });
+    const holds = st.holding.map(([a, b], k) => seg({ id: "hold:" + k, start: a, end: b, color: "#0f766e", text: "ถือโน้ต", cls: k === this.holdSel ? "sel" : "",
+      handles: k === this.holdSel, title: "ถือโน้ต " + fmtSpan(a, b), t0, t1 })).join("")
+      + (st.openHolding !== null ? seg({ start: Math.min(st.openHolding, media.currentTime), end: Math.max(st.openHolding, media.currentTime) + 0.01,
+        color: "#5eead4", text: "กำลังถือโน้ต…", cls: "pending", t0, t1 }) : "");
+    const strip = [HAND, LOOK].map(layer => st.layers[layer].map((p, i, points) => ({ start: p.t, end: points[i + 1]?.t ?? dur, color: paint(layer, p.label) })));
+    zoomBar(this.view);
+    $("lanes").innerHTML = ruler(t0, t1) + rows.join("") + lane({ key: "hold", name: "ถือโน้ต", body: holds, cls: st.layer === HAND ? "" : "dim", t0, t1 })
+      + overview(this.view, strip);
+    tick();
+  },
+  renderNow() {
+    const box = $("nowLabel");
+    if (!box) return;
+    this.nowAt = media.currentTime;
+    const layer = this.st.layer, i = this.spanAt(media.currentTime), p = this.pts()[i];
+    box.innerHTML = "ตอนนี้ " + fmt(media.currentTime) + " → " + (p ? '<span class="chip" style="background:' + paint(layer, p.label) + ';color:#fff">'
+      + esc(thOf(layer, p.label)) + "</span>" + (p.ambiguous ? " (ไม่แน่ใจ)" : "") : "ยังไม่มีป้าย");
+    if (this.st.openHolding !== null) this.renderLanes();
+  },
+  render() {
+    if (!this.st || current !== this.job) return;
+    this.renderLanes();
+    const st = this.st, layer = st.layer, issues = this.problems(layer), blocked = layer === LOOK && !st.reviewed[HAND];
+    const isDone = this.ready() && done.has(this.job.result);
+    $("laneHelp").textContent = "คลิกแถบเพื่อไปที่เวลานั้น · ลากเส้นดำระหว่างช่วงเพื่อเลื่อนจุดเปลี่ยน · คลิกช่วงถือโน้ตเพื่อเลือก แล้วลากขอบหรือลบ";
+    const p = this.pts()[this.spanAt(media.currentTime)];
+    const steps = '<div class="stepper"><div class="' + (layer === HAND ? "now" : st.reviewed[HAND] ? "ok" : "") + '">รอบ 1 มือ' + (st.reviewed[HAND] ? " ✓" : "")
+      + '</div><div class="' + (layer === LOOK ? "now" : st.reviewed[LOOK] ? "ok" : "") + '">รอบ 2 การมอง' + (st.reviewed[LOOK] ? " ✓" : "") + "</div></div>";
+    const lead = (layer === HAND
+      ? "เล่นวิดีโอจากต้นคลิป กดป้ายมือของสิ่งที่เห็นตอนต้นคลิป แล้วกดป้ายใหม่ทุกครั้งที่มือเปลี่ยนพฤติกรรม กด H ตอนเริ่มถือโน้ตและตอนวางโน้ต"
+      : "รอบนี้ดูทั้งคลิปอีกรอบจากต้นคลิป กดป้ายการมองของสิ่งที่เห็นตอนต้นคลิป แล้วกดทุกครั้งที่ทิศการมองเปลี่ยน")
+      + " · ป้ายแรกของรอบเริ่มที่ 0:00.0 เสมอ แม้กดช้า";
+    const advance = isDone ? "บันทึกแล้ว" : layer === HAND ? "จบรอบมือ → ไปรอบการมอง" : "จบรอบการมอง → บันทึกคลิปนี้";
+    $("side").innerHTML = (isDone ? doneBox(this.job) : "") + '<div class="card">' + steps + '<p class="small">' + lead + '</p>'
+      + '<p id="nowLabel"></p>' + labelButtons(layer, p?.label)
+      + '<div class="grid2"><button type="button" data-act="ambiguous" aria-pressed="' + Boolean(p?.ambiguous) + '">ไม่แน่ใจ <kbd>A</kbd></button>'
+      + (layer === HAND ? '<button type="button" data-act="holding" aria-pressed="' + (st.openHolding !== null) + '">'
+        + (st.openHolding === null ? "เริ่มถือโน้ต" : "จบถือโน้ต") + " <kbd>H</kbd></button>" : "<span></span>")
+      + '<button type="button" data-act="undo"' + (this.last ? "" : " disabled") + ">" + ico("undo") + "ย้อนกลับ <kbd>Ctrl+Z</kbd></button>"
+      + '<button type="button" data-act="delete">' + ico("x") + (this.holdSel >= 0 ? "ลบช่วงถือโน้ต" : "ลบจุดตรงนี้") + " <kbd>Del</kbd></button></div>"
+      + '<button type="button" class="primary big wide" data-act="advance"' + (issues.length || blocked || isDone ? " disabled" : "") + ">" + advance + ico("right") + "</button>"
+      + (issues.length ? '<div class="note warn small">' + list(issues.map(esc)) + "</div>" : "")
+      + (blocked ? '<p class="note warn small">ทำรอบมือให้จบก่อน</p>' : "")
+      + details("visualopts", false) + '<summary class="small">ตัวเลือก</summary><div class="row"><button type="button" data-layer="' + HAND + '">กลับไปรอบมือ</button>'
+      + '<button type="button" data-layer="' + LOOK + '"' + (st.reviewed[HAND] ? "" : " disabled") + '>ไปรอบการมอง</button></div>'
+      + '<label class="small">ย้อนเวลาจากตอนที่กด <select data-lag>' + [0, 0.2, 0.3, 0.4, 0.5].map(v => '<option value="' + v + '"'
+        + (v === st.lag ? " selected" : "") + ">" + v + " วินาที</option>").join("") + "</select></label>"
+      + '<p class="small muted">เวลาทำงานคลิปนี้ ' + Math.floor(st.work / 60) + " นาที</p></details></div>" + visualGuide(layer);
+    this.renderNow();
+  },
+};
+$("side").addEventListener("click", event => {
+  if (mod !== Visual) return;
+  const button = event.target.closest("button");
+  if (!button) return;
+  Visual.active = Date.now();
+  if (button.dataset.label) return Visual.setLabel(LABELS[Visual.st.layer].findIndex(item => item.code === button.dataset.label));
+  if (button.dataset.layer) return Visual.setLayer(button.dataset.layer);
+  ({ ambiguous: () => Visual.toggleAmbiguous(), holding: () => Visual.toggleHolding(), undo: () => Visual.undo(),
+    delete: () => Visual.deletePoint(), advance: () => Visual.advance() })[button.dataset.act]?.();
+});
+$("side").addEventListener("change", event => {
+  if (mod === Visual && event.target.matches("[data-lag]")) {
+    Visual.st.lag = Number(event.target.value);
+    Visual.save();
+  }
+});
+setInterval(() => {
+  if (mod !== Visual || !Visual.st || Visual.ready() || document.visibilityState !== "visible") return;
+  if (Date.now() - Visual.active >= 120000 && media.paused) return;
+  Visual.st.work++;
+  if (Visual.st.work % 10 === 0) { Visual.storePos(); Visual.save(); }
+}, 1000);
+document.addEventListener("pointerdown", () => { if (Visual.st) Visual.active = Date.now(); });
+window.addEventListener("pagehide", () => { flushSave(); mod?.leave?.(); mod?.save?.(); });
+
+const MODULES = { review: Review, listen: Listen, visual: Visual };
+window.workbench = { dirFromFiles, MemDir, fmt, get state() { return { mod: mod && Object.keys(MODULES).find(k => MODULES[k] === mod), job: current, done: [...done] }; } };
+setPlayButton();
+initHome();
+</script>
+</body>
+</html>

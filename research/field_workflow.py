@@ -236,8 +236,14 @@ def package(packet, target, jobs, clips, ffmpeg):
             source_mp4 = packet / clips[source]["mp4_path"]
             task_rows.append({"งาน": job["role"], "คลิป": source if cue else blind})
             if job["kind"] == "auto":
-                # The drafts come later from the frozen proposer (research.autolabel propose --into-packets).
+                # Drafts from the frozen proposer (research.autolabel propose --into-packets); the kit pairs each
+                # clip with its own rows, like the cue review. Before the proposer runs there is nothing to pair.
                 shutil.copyfile(source_mp4, folder / f"{source}.mp4")
+                drafts_path = packet / "drafts" / f"{clips[source]['speaker_id']}_auto_draft.jsonl"
+                if drafts_path.exists():
+                    drafts = [line for line in drafts_path.read_text(encoding="utf-8").splitlines()
+                              if line.strip() and json.loads(line)["clip_id"] == source]
+                    (folder / f"{source}.jsonl").write_text("\n".join(drafts) + "\n", encoding="utf-8")
             elif cue:
                 shutil.copyfile(source_mp4, folder / f"{source}.mp4")
                 drafts_path = packet / "drafts" / f"{clips[source]['speaker_id']}_cue_draft.jsonl"
@@ -267,6 +273,16 @@ def package(packet, target, jobs, clips, ffmpeg):
             shutil.copyfile(REPO / "research" / "listen" / "index.html", folder / "label_audio.html")
 
 
+def current_packets(field_root: Path) -> dict[str, Path]:
+    """Latest packet of every recorded speaker (current.json names it), demo packets left out."""
+    packets = {}
+    for pointer in sorted(field_root.glob("*/current.json")):
+        packet = pointer.parent / read_json(pointer)["sha256"]
+        if (packet / "status.json").is_file() and read_json(packet / "status.json").get("status") != "demo":
+            packets[pointer.parent.name] = packet
+    return packets
+
+
 def eligible_jobs(packet: Path, *, accept_legacy=False) -> list[dict]:
     state = read_json(packet / "status.json")
     rows = clip_states(packet, state)
@@ -283,8 +299,12 @@ def refresh(packet: Path, ffmpeg: str) -> Path | None:
     jobs = eligible_jobs(packet)
     if not jobs:
         return None
-    # The release names the jobs and the exact tool pages copied into it, so a fixed labeller gives a new kit.
+    # The release names the jobs, the exact tool pages and the proposer drafts copied into it, so a fixed
+    # labeller or newly written drafts give a new kit.
     tools = [hashlib.sha256((REPO / "research" / name / "index.html").read_bytes()).hexdigest() for name in ("labeler", "listen")]
+    auto_drafts = packet / "drafts" / f"{state['speaker_id']}_auto_draft.jsonl"
+    if auto_drafts.exists():
+        tools.append(hashlib.sha256(auto_drafts.read_bytes()).hexdigest())
     fingerprint = hashlib.sha256(json.dumps([jobs, tools], sort_keys=True).encode()).hexdigest()
     root = packet / "workflow" / "releases"
     root.mkdir(parents=True, exist_ok=True)

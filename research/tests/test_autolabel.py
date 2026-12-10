@@ -147,3 +147,24 @@ def test_speaker_links_ignore_rows_that_keep_the_same_id(tmp_path):
     path = tmp_path / "id_map.csv"
     path.write_text("source_id,speaker_key\n# N91,\nN01,N01\nN03,P05\n", encoding="utf-8")
     assert _links(path) == {"N03": "P05"}
+
+
+def test_t0_review_kit_pairs_each_clip_with_its_own_auto_drafts(tmp_path):
+    # D-082: the owner's T0 kit carries <clip>.jsonl next to <clip>.mp4, as the cue review kit does.
+    packet = tmp_path / "packet"
+    (packet / "media").mkdir(parents=True)
+    (packet / "drafts").mkdir()
+    for clip in ("N01_T0_01", "N01_T0_02"):
+        (packet / "media" / f"{clip}.mp4").write_bytes(b"video")
+    rows = [{"clip_id": clip, "annotation_id": f"{clip}-a{i}"} for clip in ("N01_T0_01", "N01_T0_02") for i in (1, 2)]
+    (packet / "drafts" / "N01_auto_draft.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n",
+                                                             encoding="utf-8")
+    clips = {clip: {"mp4_path": f"media/{clip}.mp4", "speaker_id": "N01"} for clip in ("N01_T0_01", "N01_T0_02")}
+    jobs = [{"kind": "auto", "source": "N01_T0_01", "blind": "X", "reviewer": "A1", "role": "ตรวจป้ายร่างอัตโนมัติ"}]
+    target = tmp_path / "release"
+    field_workflow.package(packet, target, jobs, clips, "ffmpeg")
+    kit = target / "auto_review" / "A1"
+    paired = [json.loads(line) for line in (kit / "N01_T0_01.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [r["annotation_id"] for r in paired] == ["N01_T0_01-a1", "N01_T0_01-a2"]
+    assert (kit / "N01_T0_01.mp4").exists() and (kit / "review_cues.html").exists()
+    assert not (kit / "N01_T0_02.jsonl").exists()
