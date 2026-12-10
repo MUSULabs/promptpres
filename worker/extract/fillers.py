@@ -17,6 +17,7 @@
   ผลทดลอง 14 พ.ย. (tools/explore_s3.py): ช่วงกำพร้าแบบเสียงสระพบพอ ๆ กันทุกฉาก (S01 S02 S03 S04 S05)
   เพราะส่วนใหญ่คือท้ายพยางค์ปกติที่เวลาคำของ Whisper ตัดก่อนจบ -> ยังไม่นับ (count_acoustic: false)
 config: thresholds-v0.yaml criteria.S3 (filler_tokens, max_filler_s, merge_gap_s, acoustic.*)
+คำติดปาก (contextual, D-050): pipeline-v0.yaml fillers; ช่วงหยุดระหว่างคำ = ช่วงเงียบที่ VAD พบ (pause_s, D-090)
 """
 from __future__ import annotations
 
@@ -90,8 +91,9 @@ def _context_tokens(words):
     return text, tokens
 
 
-def contextual_fillers(words: list[dict], cfg: dict) -> list[dict]:
-    """Longest token sequence first; lexical words need repetition or adjacent hesitation."""
+def contextual_fillers(words: list[dict], cfg: dict, speech: list[dict] | None = None) -> list[dict]:
+    """Longest token sequence first; lexical words need repetition or adjacent hesitation.
+    `speech` = VAD speech segments: a "pause" between two words is the silence VAD found between them (see pause_s)."""
     text, tokens = _context_tokens(words)
     # Protected compounds may be split by the tokenizer: block their complete character spans.
     protected = []
@@ -114,14 +116,14 @@ def contextual_fillers(words: list[dict], cfg: dict) -> list[dict]:
             continue
         # Do not glue a multiword phrase across a long ASR pause.
         indices = sorted({k for t in spans for k in t["indices"]})
-        if any(words[b]["start_s"] - words[a]["end_s"] > gap for a, b in zip(indices, indices[1:])):
+        if any(pause_s(words, a, b, speech) > gap for a, b in zip(indices, indices[1:])):
             i = stop
             continue
         if phrase in singles:
-            stop, repeats = _repeat_span(tokens, stop, phrase, words, protected, gap)
+            stop, repeats = _repeat_span(tokens, stop, phrase, words, protected, gap, speech)
             if repeats:
                 spans = tokens[i:stop]
-            elif not _adjacent_sound(tokens, i, stop, words, sounds, gap):
+            elif not _adjacent_sound(tokens, i, stop, words, sounds, gap, speech):
                 i = stop
                 continue
         indices = sorted({k for t in spans for k in t["indices"]})
@@ -137,7 +139,7 @@ def _protected(spans, protected) -> bool:
     return any(a < spans[-1]["end"] and b > spans[0]["start"] for a, b in protected)
 
 
-def _repeat_span(tokens, stop, phrase, words, protected, gap):
+def _repeat_span(tokens, stop, phrase, words, protected, gap, speech=None):
     """Extend over immediate repeats of `phrase` ("คือ คือ"). A repeat must start within `gap` seconds
     of the previous one and must not be part of a protected compound ("แบบ แบบจำลอง")."""
     repeats = 0
@@ -146,7 +148,7 @@ def _repeat_span(tokens, stop, phrase, words, protected, gap):
         if not repeated:
             break
         nxt = tokens[stop:repeated[1]]
-        pause = words[nxt[0]["indices"][0]]["start_s"] - words[tokens[stop - 1]["indices"][-1]]["end_s"]
+        pause = pause_s(words, tokens[stop - 1]["indices"][-1], nxt[0]["indices"][0], speech)
         if _protected(nxt, protected) or pause > gap:
             break
         stop, repeats = repeated[1], repeats + 1
@@ -165,22 +167,36 @@ def _match_phrase(tokens, start, phrases):
     return None
 
 
-def _adjacent_sound(tokens, start, stop, words, sounds, gap):
+def _adjacent_sound(tokens, start, stop, words, sounds, gap, speech=None):
     for neighbour, edge in ((start - 1, start), (stop, stop - 1)):
         if not 0 <= neighbour < len(tokens) or normalise(tokens[neighbour]["text"]) not in sounds:
             continue
         left, right = sorted((neighbour, edge))
-        end = words[tokens[left]["indices"][-1]]["end_s"]
-        begin = words[tokens[right]["indices"][0]]["start_s"]
-        if max(0, begin - end) <= gap:
+        if pause_s(words, tokens[left]["indices"][-1], tokens[right]["indices"][0], speech) <= gap:
             return True
     return False
 
 
-def text_fillers(words: list[dict], spec: dict, contextual: dict | None = None) -> list[dict]:
+def pause_s(words: list[dict], a: int, b: int, speech: list[dict] | None = None) -> float:
+    """Pause between piece a and the later piece b, in seconds.
+    With VAD segments: the part of [end of a, start of b] that VAD did not mark as speech. Since D-090 the pieces
+    are VISAI CTC tokens whose times are 80 ms points, not whole-word spans, so the plain gap between two pieces is
+    longer than the real pause ("คือเอ่อ" said in one breath: 0.85 s between the token times, no silence in VAD).
+    Without VAD (unit tests, old callers): the plain gap between the two pieces, as before D-090."""
+    t0, t1 = words[a]["end_s"], words[b]["start_s"]
+    if t1 <= t0:
+        return 0.0
+    if speech is None:
+        return t1 - t0
+    spoken = sum(max(0.0, min(t1, s["end_s"]) - max(t0, s["start_s"])) for s in speech)
+    return max(0.0, (t1 - t0) - spoken)
+
+
+def text_fillers(words: list[dict], spec: dict, contextual: dict | None = None,
+                 speech: list[dict] | None = None) -> list[dict]:
     events = [e | {"kind": "nonlexical"} for e in nonlexical_fillers(words, spec)]
     if contextual and words:
-        events.extend(contextual_fillers(words, contextual))
+        events.extend(contextual_fillers(words, contextual, speech))
     return sorted(events, key=lambda e: e["start_s"])
 
 
@@ -284,7 +300,8 @@ def detect(wav: Path, transcript: dict | None, vad: dict | None, out_json: Path,
     from worker.prep import load_wav   # noqa: PLC0415
 
     words = (transcript or {}).get("words") or []
-    text = text_fillers(words, spec, contextual)
+    speech = (vad or {}).get("segments")
+    text = text_fillers(words, spec, contextual, speech)
     acoustic = []
     if wav and Path(wav).exists() and vad and vad.get("segments"):
         samples, rate = load_wav(wav)

@@ -15,7 +15,7 @@ D-050 (Result Contract 1.3, rubric v0.9) makes it a cloud web app: accounts (`ap
 | C2 | content | semantic coverage: % confirmed topics clear / brief / not_mentioned, evidence quote verified in transcript | LLM + transcript |
 | S1 | speech | syllables/s excluding pauses | VISAI OpenSpeech Flash (D-090) + PyThaiNLP |
 | S2 | speech | long pauses/min + longest pause | Silero VAD |
-| S3 | speech | filled pauses (เอ่อ/อ่า/อืม/เอิ่ม/uh/um, list in thresholds yaml) + contextual verbal tics (D-050: 8 phrases such as แบบว่า/ก็แบบ; แบบ/ก็คือ/คือ only when repeated or within 0.5 s of a filler sound; compounds like แบบจำลอง never) per min; "เออ" = yes is not counted; S1 still excludes filler sounds only | VISAI OpenSpeech Flash (D-090) |
+| S3 | speech | filled pauses (เอ่อ/อ่า/อืม/เอิ่ม/uh/um, list in thresholds yaml) + contextual verbal tics (D-050: 8 phrases such as แบบว่า/ก็แบบ; แบบ/ก็คือ/คือ only when repeated or within 0.5 s of a filler sound (the pause is the VAD silence between the words since D-090); compounds like แบบจำลอง never) per min; "เออ" = yes is not counted; S1 still excludes filler sounds only | VISAI OpenSpeech Flash (D-090) |
 | N1 | body | continuous hand-still spans: spans/min + longest (hand-activity % = supporting info only) | MediaPipe Pose/Hand |
 | N2 | body | head direction every 1 s from yaw/pitch: down (checked first) / side / up-other / front; level from % front (NOT eye contact) | MediaPipe Face |
 | T1 | time | % deviation of speech span from the per-session target (same bands short or long); target entered by the user, default 15 min (programme rule 15–20 min) | ffprobe + VAD |
