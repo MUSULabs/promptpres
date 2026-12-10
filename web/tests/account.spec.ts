@@ -51,9 +51,16 @@ test("a member picks a preset avatar and a new name in Settings, and the header 
   await page.reload();
   await expect(chip.locator("[data-avatar]")).toHaveAttribute("data-avatar", "rocket");
 
-  // Password: a wrong current password is refused in Thai; the right one works and this browser stays signed in.
-  await page.getByRole("button", { name: "เปลี่ยนรหัสผ่าน" }).click();
+  // Password: cancel closes the form and focus goes back to the button that opened it.
+  const passButton = page.getByRole("button", { name: "เปลี่ยนรหัสผ่าน" });
+  await passButton.click();
   const pw = page.getByRole("form", { name: "เปลี่ยนรหัสผ่าน" });
+  await pw.getByRole("button", { name: "ยกเลิก" }).click();
+  await expect(pw).toHaveCount(0);
+  await expect(passButton).toBeFocused();
+
+  // A wrong current password is refused in Thai; the right one works and this browser stays signed in.
+  await passButton.click();
   await pw.getByLabel("รหัสผ่านปัจจุบัน").fill("not-my-password");
   await pw.getByLabel("รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)").fill("a-new-password-456");
   await pw.getByLabel("พิมพ์รหัสผ่านใหม่อีกครั้ง").fill("a-new-password-456");
@@ -62,6 +69,9 @@ test("a member picks a preset avatar and a new name in Settings, and the header 
   await pw.getByLabel("รหัสผ่านปัจจุบัน").fill(PASSWORD);
   await pw.getByRole("button", { name: "เปลี่ยนรหัสผ่าน" }).click();
   await expect(page.getByText("เปลี่ยนรหัสผ่านแล้ว")).toBeVisible();
+  // Saving closes the form after the server answers; focus still lands on the button (an effect after the render).
+  await expect(pw).toHaveCount(0);
+  await expect(passButton).toBeFocused();
   await expect(chip).toContainText("ฝนพร้อมพรีเซนต์");
   expect((await page.request.post("/api/auth/login", { data: { email, password: "a-new-password-456" } })).ok()).toBeTruthy();
 });
