@@ -64,6 +64,7 @@ def test_endpoint_is_safe_without_or_with_broken_files():
     write_run(sid, transcript="{not json")
     assert client.get(f"/api/sessions/{sid}/transcript").json() == []
     write_run(sid, transcript={"words": WORDS}, fillers="[]", vad="oops")        # transcript alone still works
-    assert [i["is_filler"] for i in client.get(f"/api/sessions/{sid}/transcript").json()] == [False] * 3
+    items = client.get(f"/api/sessions/{sid}/transcript").json()
+    assert "".join(i["text"] for i in items) == "สวัสดีเอ่อครับต่อไป" and not any(i["is_filler"] for i in items)
     assert client.get("/api/sessions/s_mock_ok/transcript").json() == []
     assert client.get("/api/sessions/s_nope/transcript").status_code == 404

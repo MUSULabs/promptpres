@@ -54,13 +54,17 @@ llm:                                # OpenRouter (D-037): used by topics (PDF ->
   max_tokens: 8000                  # DUMMY_VALUE: reply length cap
   pdf_max_pages: 120                # DUMMY_VALUE: topics read at most this many PDF pages (a full report is ~80)
   pdf_max_chars: 120000             # DUMMY_VALUE: token budget; over it every page is cut to the same length (topics.page_cap). An 80-page report is ~100k chars (~50k tokens, < 0.01 USD with flash-lite)
-  transcript_line_gap_s: 0.6        # DUMMY_VALUE: a pause this long starts a new transcript line for the LLM
+  transcript_line_gap_s: 1.2        # DUMMY_VALUE: a gap this long between ASR pieces starts a new transcript line for the LLM.
+                                    # D-090: CTC piece times are 80 ms spikes, so gaps look longer than with Whisper; 1.2 gives
+                                    # the 29 SC02 dev clips the same line structure as large-v3 at 0.6 (321 vs 335 lines, median 7.7 vs 7.5 s)
   transcript_line_max_s: 15         # DUMMY_VALUE: a line is cut after this many seconds
   topics_timeout_s: 25              # per request; malformed JSON can be retried within the total budget
   topics_deadline_s: 50             # PDF extraction and provider request budget, below the web timeout
 
 transcript_view:                    # D-046 interactive transcript (promptpres_shared/transcript.py, GET /api/sessions/{id}/transcript)
-  gap_s: 0.25                       # DUMMY_VALUE: a gap this long between Whisper pieces may end a phrase (only at a word boundary)
+  gap_s: 1.0                        # DUMMY_VALUE: a gap this long between ASR pieces may end a phrase (only at a word boundary).
+                                    # D-090: with CTC spike times 1.0 gives the 29 SC02 dev clips as many phrases as large-v3 at
+                                    # 0.25 (630 vs 636, median 57 vs 52 characters); 0.25 cut them into 2,621 pieces
   max_s: 6                          # DUMMY_VALUE: a phrase longer than this ends at the next word boundary
 
 coach:                              # D-046 evidence-grounded AI coach (worker/llm/coach.py, prompt coach-v2 since D-064); off in Pilot unless LLM approved
