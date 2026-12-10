@@ -40,7 +40,7 @@ def run(config: dict, clips: list, *, synthetic: bool) -> tuple[dict, list[dict]
     return report, folds, pd.concat(predictions, ignore_index=True) if predictions else pd.DataFrame()
 
 
-def main(argv=None) -> int:
+def main(argv=None) -> int:  # noqa: C901, PLR0912, PLR0915 (CLI entry: one branch per option, read top to bottom)
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--smoke", action="store_true", help="invented data only")

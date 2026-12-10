@@ -39,7 +39,7 @@ def _label_at(spans: list[dict], t: float) -> dict | None:
     return None
 
 
-def consensus_for(records: list[dict], blind: str, layer: str, duration: float, created_at: str, *,
+def consensus_for(records: list[dict], blind: str, layer: str, duration: float, created_at: str, *,  # noqa: C901, PLR0912 (field tool frozen with the D-071 collection (closed 4 Dec 2026): kept as it ran)
                   reviewer_id: str = ADJUDICATOR, adjudicator_id: str | None = ADJUDICATOR,
                   rule_note: str = RULE_NOTE, ambiguous_if: str = "two") -> list[dict]:
     """Consensus pieces of one clip and layer.

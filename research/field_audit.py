@@ -103,7 +103,7 @@ def pair_result(spans: dict, clips: dict, layer: str, a: str, b: str, drop: bool
             "confusion": matrix.tolist()}
 
 
-def build(field_root: Path, speakers: list[str], *, allow_partial: bool = False) -> dict:
+def build(field_root: Path, speakers: list[str], *, allow_partial: bool = False) -> dict:  # noqa: C901, PLR0912 (field tool frozen with the D-071 collection (closed 4 Dec 2026): kept as it ran)
     packets = workflow.current_packets(field_root)
     unknown = [speaker for speaker in speakers if speaker not in packets]
     if unknown:

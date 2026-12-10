@@ -34,7 +34,7 @@ def review_kind(record: dict) -> str | None:
     return next((kind for kind, spec in REVIEW_KINDS.items() if record.get("format") == spec["format"]), None)
 
 
-def _review_spans(reviews, drafts, clip_id, duration, manual, kind="cue"):
+def _review_spans(reviews, drafts, clip_id, duration, manual, kind="cue"):  # noqa: C901, PLR0912 (one check per provenance rule, in the order the protocol lists them)
     spec = REVIEW_KINDS[kind]
     expected = {d["annotation_id"]: d for d in drafts if d["clip_id"] == clip_id}
     if not expected or not reviews or len({r.get("reviewer_id") for r in reviews}) != 1:
@@ -94,7 +94,7 @@ def _action_summary(by_clip: dict) -> dict:
             "changed_or_rejected_fraction": (counts["modified"] + counts["rejected"]) / originals if originals else None}
 
 
-def load_d071(manifest_path: Path, labels, features: Path, config, *, register_path: Path,
+def load_d071(manifest_path: Path, labels, features: Path, config, *, register_path: Path,  # noqa: C901, PLR0912, PLR0915 (one check per provenance rule, in the order the protocol lists them)
               reviews, mapping, sc02_manifest=None, sc02_features=None, auto_drafts=()):
     """Main T1/T2 use cue reviews. A main T0 or an SC02 clip uses an auto-label review when one is supplied
     (with the frozen drafts it reviewed), otherwise GOLD consensus records. SC02 GOLD may use its own locked

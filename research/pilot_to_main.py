@@ -20,7 +20,7 @@ from research import collector_intake as ci
 MAIN = re.compile(r"^N(0[1-9]|[12][0-9]|30)$")
 
 
-def convert(source: Path, new_id: str, out_dir: Path) -> Path:
+def convert(source: Path, new_id: str, out_dir: Path) -> Path:  # noqa: C901 (field tool frozen with the D-071 collection (closed 4 Dec 2026): kept as it ran)
     data = ci.read_archive(source, allow_test=False)
     old_id = data["session"]["speaker_id"]
     if data["session"]["split"] != "pilot":

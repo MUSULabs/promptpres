@@ -265,7 +265,7 @@ def _labels_by_bin(spans: list[dict], n_bins: int) -> list[str | None]:
     return [core.gold_label_at(spans, (b + 0.5) * core.BIN_S) for b in range(n_bins)]
 
 
-def audit(args) -> int:
+def audit(args) -> int:  # noqa: C901, PLR0912 (field tool frozen with the D-071 collection (closed 4 Dec 2026): kept as it ran)
     drafts = load_records(args.drafts)
     reviews = defaultdict(list)
     for rec in load_records(args.reviews):

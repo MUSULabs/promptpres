@@ -48,7 +48,7 @@ def saved_speakers(private_root: Path) -> dict[str, Path]:
     return {path.parent.name: path for path in sorted((private_root / "field_reading").glob("*/current.json"))}
 
 
-def run_console(args):
+def run_console(args):  # noqa: C901, PLR0915 (field tool frozen with the D-071 collection (closed 4 Dec 2026): kept as it ran)
     from tkinter import StringVar, Tk, filedialog, messagebox, simpledialog, ttk
 
     sharp_on_windows()

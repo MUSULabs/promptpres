@@ -650,7 +650,7 @@ def run(items: list[Item], models: list[str], repeats: int, prices: dict, budget
     return doc
 
 
-def main(argv: list[str] | None = None, sender: Sender = openrouter_sender) -> int:
+def main(argv: list[str] | None = None, sender: Sender = openrouter_sender) -> int:  # noqa: C901, PLR0912, PLR0915 (CLI entry: one branch per option, read top to bottom)
     parser = argparse.ArgumentParser(description="เทียบ LLM ด้วยงาน C2 และ AI Coach (ดูกฎตัดสินในหัวไฟล์)")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true", help="ประเมินค่าใช้จ่าย ไม่ส่งข้อมูลใด")

@@ -36,7 +36,7 @@ TOPIC_IDS_BY_BANK = {
 }
 
 
-def slot_map(data: dict) -> dict[tuple[str, int], str]:
+def slot_map(data: dict) -> dict[tuple[str, int], str]:  # noqa: C901, PLR0912 (field tool frozen with the D-071 collection (closed 4 Dec 2026): kept as it ran)
     session, slots = data["session"], {}
     reading = session.get("scenario_version") == ci.READING_SCENARIO
     archive_tool = session.get("tool_version") in ARCHIVE_TOOLS
@@ -123,7 +123,7 @@ def make_wave(source: Path, target: Path, ffmpeg: str) -> None:
                     "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(target)], check=True, capture_output=True)
 
 
-def quality(packet: Path, row: dict, data: dict, args, config: dict) -> dict:
+def quality(packet: Path, row: dict, data: dict, args, config: dict) -> dict:  # noqa: C901, PLR0912, PLR0915 (field tool frozen with the D-071 collection (closed 4 Dec 2026): kept as it ran)
     from wave import open as open_wave
 
     from pandas import read_parquet
@@ -260,7 +260,7 @@ def copy_clip_artifacts(previous, path, row):
             shutil.copyfile(source, dest)
 
 
-def build_snapshot(archive, speaker, data, slots, digest, demo, args) -> Path:
+def build_snapshot(archive, speaker, data, slots, digest, demo, args) -> Path:  # noqa: C901, PLR0912, PLR0915 (field tool frozen with the D-071 collection (closed 4 Dec 2026): kept as it ran)
     from research.field_returns import rebuild_outputs
 
     session = data["session"]

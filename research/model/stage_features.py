@@ -21,7 +21,8 @@ from pathlib import Path
 from .windows import landmark_models, read_manifest
 
 
-def stage(src: Path, out: Path, *, expect: int | None = None, manifest: Path | None = None) -> tuple[int, str]:
+def _find(src: Path, expect: int | None, manifest: Path | None) -> list[Path]:
+    """Every clip's .meta.json under src (only the manifest's clips if given), checked once each."""
     metas = sorted(src.rglob("*.meta.json"))
     if manifest is not None:
         wanted = {row["source_clip_id"] for row in read_manifest(manifest).values()}
@@ -35,6 +36,11 @@ def stage(src: Path, out: Path, *, expect: int | None = None, manifest: Path | N
         raise ValueError("The same clip appears in more than one folder")
     if expect is not None and len(metas) != expect:
         raise ValueError(f"Expected {expect} clips, found {len(metas)}")
+    return metas
+
+
+def _one_model(metas: list[Path]) -> str:
+    """The landmark model files every clip was extracted with; a mixed set is refused (D-089)."""
     keys = {}
     for meta in metas:
         if not meta.with_name(meta.name.replace(".meta.json", ".parquet")).is_file():
@@ -42,6 +48,13 @@ def stage(src: Path, out: Path, *, expect: int | None = None, manifest: Path | N
         keys.setdefault(landmark_models(json.loads(meta.read_text(encoding="utf-8"))), []).append(meta.name)
     if len(keys) != 1:
         raise ValueError("Mixed landmark model files: " + "; ".join(f"{k} ({len(v)})" for k, v in keys.items()))
+    return next(iter(keys))
+
+
+def stage(src: Path, out: Path, *, expect: int | None = None, manifest: Path | None = None) -> tuple[int, str]:
+    metas = _find(src, expect, manifest)
+    names = [m.name.removesuffix(".meta.json") for m in metas]
+    key = _one_model(metas)
     out.mkdir(parents=True, exist_ok=False)
     for meta, name in zip(metas, names):
         for file in (meta, meta.with_name(f"{name}.parquet")):
@@ -49,7 +62,7 @@ def stage(src: Path, out: Path, *, expect: int | None = None, manifest: Path | N
                 os.link(file, out / file.name)
             except OSError:
                 shutil.copy2(file, out / file.name)
-    return len(metas), next(iter(keys))
+    return len(metas), key
 
 
 def main(argv: list[str] | None = None) -> int:

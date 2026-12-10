@@ -90,7 +90,7 @@ def job_list(reviewer: str, jobs: list[dict], sets: dict, positions: dict) -> li
                                          item.get("position", 0), item["id"]))
 
 
-def build(private_root: Path, ffmpeg: str, *, day: str | None = None) -> dict:
+def build(private_root: Path, ffmpeg: str, *, day: str | None = None) -> dict:  # noqa: C901, PLR0912, PLR0915 (field tool frozen with the D-071 collection (closed 4 Dec 2026): kept as it ran)
     field_root = private_root / "field_reading"
     packets = workflow.current_packets(field_root)
     if not packets:

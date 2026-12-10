@@ -81,7 +81,7 @@ def legacy_jobs(packet, clips, blind_map):
     return jobs
 
 
-def plan_jobs(packet, state, *, inherit=True):
+def plan_jobs(packet, state, *, inherit=True):  # noqa: C901 (field tool frozen with the D-071 collection (closed 4 Dec 2026): kept as it ran)
     previous = state["previous_sha256"] if inherit else None
     earlier = packet.parent / previous if previous else None
     old_jobs = []
@@ -222,7 +222,7 @@ def manifest_rows(jobs, clips):
     return list(rows.values())
 
 
-def package(packet, target, jobs, clips, ffmpeg):
+def package(packet, target, jobs, clips, ffmpeg):  # noqa: C901 (field tool frozen with the D-071 collection (closed 4 Dec 2026): kept as it ran)
     assigned = defaultdict(list)
     for job in jobs:
         assigned[(job["reviewer"], {"cue": "cue_review", "auto": "auto_review"}.get(job["kind"], "kits"))].append(job)
