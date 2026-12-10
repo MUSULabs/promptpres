@@ -102,6 +102,13 @@ def test_vercel_rewrites_api_and_serves_the_spa():
     cache = config["headers"][1]
     assert cache["source"] == r"/assets/(.*)\.(js|css|woff2)"
     assert cache["headers"] == [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
+    # every page and API reply: no framing (clickjacking on login), no MIME sniffing, origin-only referrer to
+    # other sites (chunk uploads go straight to Modal), camera and microphone only for this site (the recorder)
+    safety = {h["key"]: h["value"] for h in config["headers"][2]["headers"]}
+    assert config["headers"][2]["source"] == "/(.*)"
+    assert safety == {"X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff",
+                      "Referrer-Policy": "strict-origin-when-cross-origin",
+                      "Permissions-Policy": "camera=(self), microphone=(self), geolocation=()"}
 
 
 def test_vercel_git_build_installs_the_lockfile_and_keeps_the_web_sources():
